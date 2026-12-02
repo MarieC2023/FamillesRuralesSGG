@@ -3,8 +3,6 @@ import { NavLink } from 'react-router-dom';
 
 import './centre.css';
 
-import { Helmet } from "react-helmet";
-
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import PlanningCarrousel from '@partials/PlanningCarrousel';
@@ -28,7 +26,6 @@ const Centre = () => {
     return (
         <div className="wrapper centre-page">
 
-            <Helmet>
                 <title>Centre de loisirs - Familles Rurales Saint-Georges-des-Gardes</title>
                 <meta
                     name="description"
@@ -36,7 +33,6 @@ const Centre = () => {
                     Saint-Georges-des-Gardes pour les enfants pendant les vacances&nbsp; 
                     scolaires et les mercredis."
                 />
-            </Helmet>
 
             <h1 className="text-center mb-5">
                 Accueil de Loisirs — Mercredi et Vacances scolaires

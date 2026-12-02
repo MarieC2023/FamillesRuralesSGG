@@ -3,8 +3,6 @@ import { NavLink } from 'react-router-dom';
 
 import './peri.css';
 
-import { Helmet } from "react-helmet";
-
 import intPeri from '@/assets/peri1.webp';
 import extPeri from '@/assets/peri2.webp';
 
@@ -16,14 +14,12 @@ import CardDocument from "@partials/CardDocument";
 const Peri = () => {
     return (
         <div className="wrapper periscolaire-page">
-            <Helmet>
                 <title>Périscolaire - Familles Rurales Saint-Georges-des-Gardes</title>
                 <meta
                     name="description"
                     content="Infos sur l'accueil périscolaire à Saint-Georges-des-Gardes&nbsp;: 
                     horaires, encadrement, activités proposées aux enfants avant et après l'école."
                 />
-            </Helmet>
 
             <h1 className="text-center mb-5">
                 Périscolaire – Péricentre

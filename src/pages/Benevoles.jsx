@@ -1,5 +1,4 @@
 import React from 'react';
-import { Helmet } from "react-helmet";
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 
@@ -11,7 +10,6 @@ import './equipe.css';
 const Equipe = () => {
     return (
         <div className="wrapper equipe-page">
-            <Helmet>
                 <title>Bénévoles - Familles Rurales Saint-Georges-des-Gardes</title>
                 <meta
                     name="description"
@@ -19,7 +17,6 @@ const Equipe = () => {
                     Découvrez leur rôle, leur engagement et comment rejoindre l’association&nbsp; 
                     à Saint-Georges-des-Gardes."
                 />
-            </Helmet>
 
             <h1 className="text-center mb-5">
                 Rejoignez l’équipe des bénévoles&nbsp;!

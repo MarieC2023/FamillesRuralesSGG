@@ -1,6 +1,5 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Helmet } from "react-helmet";
 
 import BlocImageTexte from '@partials/BlocImageTexte';
 import Buttons from '@partials/Buttons';
@@ -13,14 +12,12 @@ import './index.css';
 const Index = () => {
     return (
         <div className="wrapper homepage">
-            <Helmet>
                 <title>Accueil - Familles Rurales Saint-Georges-des-Gardes</title>
                 <meta
                     name="description"
                     content="Bienvenue sur le site de Familles Rurales de Saint-Georges-des-Gardes. 
                     Découvrez nos services périscolaires, nos activités et notre engagement local."
                 />
-            </Helmet>
 
             {/* Titre seul, au-dessus */}
             <h1 className="text-center mb-5">

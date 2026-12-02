@@ -3,8 +3,6 @@ import { NavLink } from 'react-router-dom';
 
 import './resto.css';
 
-import { Helmet } from "react-helmet";
-
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import CardDocument from "@partials/CardDocument";
@@ -19,14 +17,12 @@ import allergenes from '@/assets/menu/allergenes.webp';
 const RestaurantScolaire = () => {
     return (
         <div className="wrapper resto-page">
-            <Helmet>
                 <title>Restauration scolaire - Familles Rurales Saint-Georges-des-Gardes</title>
                 <meta
                     name="description"
                     content="Tout savoir sur le service de restauration scolaire&nbsp;: 
                     menus, inscription, fonctionnement, équilibre alimentaire et sensibilisation."
                 />
-            </Helmet>
 
             <h1 className="text-center mb-5">
                 Restaurant scolaire
