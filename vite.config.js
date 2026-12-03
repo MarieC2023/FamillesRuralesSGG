@@ -12,7 +12,8 @@ export default defineConfig({
   plugins: [
     react(),
     Pages({
-      dirs: "src/pages"
+      dirs: "src/pages",
+      exclude: ["**/404.jsx"]
     })
   ],
   resolve: {
