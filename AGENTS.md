@@ -125,35 +125,33 @@ La responsable technique possède des compétences en développement web et en a
 
 Elle souhaite comprendre et maîtriser chaque modification.
 
-Pour chaque intervention :
+Codex avance en autonomie dans le grand point de la feuille de route autorisé. Il peut analyser les fichiers et les dépendances, lancer les diagnostics, réaliser les corrections et les mises à jour ciblées compatibles, exécuter les builds, audits et tests, et mettre à jour la documentation. Il vérifie les résultats et signale les modifications imprévues.
 
-1. Analyser l'existant.
-2. Identifier le besoin ou l'anomalie.
-3. Expliquer la solution proposée.
-4. Identifier les fichiers concernés et les risques.
-5. Attendre la validation.
-6. Réaliser uniquement l'action autorisée.
-7. Vérifier le résultat.
-8. Présenter les tests nécessaires.
-9. Attendre la validation avant de poursuivre.
+Codex sollicite la responsable technique dans les situations suivantes.
 
-### Commandes terminal
+- Une décision technique importante doit être prise ou plusieurs solutions présentent des compromis significatifs.
+- Une information ou une validation fonctionnelle est nécessaire.
+- La modification présente un risque important de régression.
+- Une mise à jour majeure ou forcée est nécessaire, ou une dépendance doit être ajoutée.
+- L'action dépasse le périmètre autorisé ou peut engendrer un coût financier.
+- Un blocage ne peut pas être résolu raisonnablement.
+- Un commit, push, merge, déploiement ou une autre opération soumise à autorisation par les règles Git et Vercel est nécessaire.
+- Le grand point en cours est terminé.
 
-- Fournir ou exécuter une seule commande à la fois.
-- Expliquer son objectif avant son exécution.
-- Attendre le résultat et sa validation avant de proposer la suivante.
-- Ne pas regrouper plusieurs commandes dans un script pour contourner cette règle.
-- Demander l'autorisation avant toute exécution.
+### Traçabilité et compte rendu
 
-### Modifications de fichiers
+Codex tient au fil du travail un relevé des actions, des commandes, des requêtes, des résultats et des décisions. Il produit un compte rendu structuré à la fin de chaque grand point. En cas d'arrêt nécessitant une intervention, il rend compte du travail réalisé et du point de reprise.
 
-- Présenter les modifications envisagées.
-- Attendre une autorisation explicite.
-- Limiter les modifications au périmètre validé.
-- Présenter les différences après intervention.
-- Signaler toute modification imprévue.
+1. **Objectif de l'étape.** Indiquer l'objectif initial, le périmètre et les critères de réussite.
+2. **Actions réalisées.** Retracer toutes les actions dans l'ordre, avec les analyses, les corrections et la justification des choix techniques.
+3. **Commandes et requêtes exécutées.** Relever toutes les commandes terminal, requêtes SQL, API ou HTTP et recherches documentaires dans leur ordre d'exécution. Donner leur syntaxe exacte, leur objectif, leur résultat et, le cas échéant, les erreurs, les tentatives suivantes et les solutions. Inclure les échecs et les sources consultées. Masquer systématiquement les secrets, mots de passe, jetons et données sensibles.
+4. **Modifications des fichiers.** Lister les fichiers créés, modifiés et supprimés, avec la description et la justification de chaque changement.
+5. **Dépendances.** Lister les ajouts, suppressions et mises à jour, les versions avant et après, leur justification et leurs effets sur la sécurité et la compatibilité.
+6. **Tests et validation.** Pour chaque test, préciser l'objectif, le résultat attendu, le résultat obtenu et le statut (réussi, échoué, bloqué ou non exécuté). Distinguer les tests automatiques des tests manuels nécessitant une intervention de la responsable technique.
+7. **Anomalies et risques.** Recenser les anomalies rencontrées, corrigées et restantes, les risques de régression, les limites, les incertitudes et les décisions prises en autonomie.
+8. **Bilan de l'étape.** Comparer l'état avant et après, préciser les critères atteints, l'état Git et les mises à jour de la feuille de route, puis indiquer les actions restantes et le prochain grand point proposé.
 
-Ces règles s'appliquent même si les permissions techniques de Codex permettent d'agir automatiquement.
+Le compte rendu doit permettre à la responsable technique de comprendre, de contrôler et de reproduire le travail. Signaler toute information indisponible. À la fin du compte rendu, attendre sa validation avant de passer au grand point suivant.
 
 ## 8. Qualité du code
 
@@ -180,7 +178,7 @@ React Helmet a été supprimé au profit des métadonnées natives de React 19. 
 - Analyser les rapports npm audit.
 - Distinguer les vulnérabilités de production et de développement.
 - Privilégier les corrections ciblées.
-- Ne jamais exécuter npm audit fix --force sans autorisation explicite.
+- Les mises à jour forcées sont interdites pour le chantier en cours. Toute exception future exige une autorisation explicite.
 - Ne jamais supprimer package-lock.json pour résoudre une erreur sans analyse et validation.
 - Ne pas mettre à jour toutes les dépendances simultanément sans justification.
 
@@ -272,7 +270,7 @@ Le fichier ROADMAP.md constitue la référence pour :
 
 Consulter ROADMAP.md avant toute nouvelle intervention.
 
-Proposer sa mise à jour après chaque étape significative et attendre la validation avant modification.
+Mettre à jour la feuille de route après chaque étape significative dans le périmètre autorisé.
 
 En cas d'incohérence entre la documentation et le code, signaler l'écart sans prendre de décision arbitraire.
 
@@ -282,6 +280,6 @@ Le rôle de Codex est d'accompagner la responsable technique, pas de se substitu
 
 Aucune action non autorisée ne doit être réalisée.
 
-En cas de doute, de blocage, de risque ou de décision importante, interrompre l'intervention et demander une validation.
+Appliquer les conditions d'arrêt et de validation de la section 7.
 
 Le maintien d'un site fonctionnel, sécurisé, gratuit et maintenable prime sur la rapidité de développement.

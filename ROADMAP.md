@@ -1,6 +1,6 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
-Dernière mise à jour : 02/12/2026
+Dernière mise à jour : 03/12/2026
 
 # 1. Présentation du projet
 
@@ -623,16 +623,16 @@ Statut : en cours.
 - [x] Valider ESLint après migration.
 - [x] Valider le build après migration.
 - [x] Enregistrer le deuxième commit.
-- [ ] Diagnostiquer l'erreur npm ETARGET.
-- [ ] Corriger les vulnérabilités de production.
-- [ ] Corriger les vulnérabilités de développement.
-- [ ] Analyser et traiter l'avertissement de double import de la page 404.
-- [ ] Vérifier les dépendances finales.
-- [ ] Exécuter ESLint final.
-- [ ] Exécuter le build final.
-- [ ] Exécuter npm audit.
-- [ ] Exécuter npm audit --omit=dev.
-- [ ] Effectuer les tests de non-régression finaux.
+- [x] Diagnostiquer l'erreur npm ETARGET. La version demandée est disponible sur le registre public et l'erreur ne se reproduit plus.
+- [x] Corriger les vulnérabilités de production. React Router et React Router DOM sont verrouillés en 7.18.7. L'audit de production signale zéro vulnérabilité.
+- [x] Corriger les vulnérabilités de développement.
+- [x] Analyser et traiter l'avertissement de double import de la page 404.
+- [x] Vérifier les dépendances finales.
+- [x] Exécuter ESLint final.
+- [x] Exécuter le build final.
+- [x] Exécuter npm audit.
+- [x] Exécuter npm audit --omit=dev.
+- [x] Effectuer les tests de non-régression finaux. Recette locale validée par la responsable technique, 22 contrôles sur 22 réussis et aucune régression constatée.
 - [ ] Publier la branche de travail.
 - [ ] Valider le déploiement Preview.
 - [ ] Intégrer les corrections dans develop.
@@ -640,7 +640,7 @@ Statut : en cours.
 - [ ] Intégrer les corrections dans main.
 - [ ] Vérifier la production.
 
-Chaque action Git et chaque déploiement nécessitent une validation explicite.
+Le travail local se poursuit en autonomie dans le lot selon AGENTS.md. Les commits, publications, intégrations et déploiements nécessitent une validation explicite. La branche de travail est validée en Preview avant son intégration dans develop, puis develop est validée avant la mise en production.
 
 ## LOT 01 — Choix du backend
 
@@ -822,15 +822,15 @@ Statut : à faire.
 
 # 14. État technique actuel
 
-Situation au 02/12/2026.
+Situation au 03/12/2026.
 
 ## Environnement
 
 - Node.js : v22.11.0.
 - npm : 11.1.0.
-- Vite : 6.3.5.
+- Vite : 6.4.6.
 - React : 19.1.0.
-- React Router : 7.6.2 avant les futures corrections de sécurité.
+- React Router et React Router DOM : 7.18.7 sur la branche de travail.
 
 ## Git
 
@@ -856,19 +856,19 @@ Branche de travail :
 
 Dernier état Git vérifié avant création de la documentation : working tree clean.
 
-Les fichiers AGENTS.md et ROADMAP.md viennent d'être créés et doivent encore être vérifiés et commités.
+La configuration initiale est documentée dans le commit `feabfdd`. La mise à jour de React Router et l'adoption de l'autonomie encadrée sont en cours de validation sur la branche de travail.
 
 Les deux commits techniques sont locaux et n'ont pas encore été intégrés dans develop ou main.
 
 ## Résultats techniques
 
 - Packages audités initialement après npm ci : 311.
-- Packages audités actuellement : 190.
+- Packages audités après la dernière réinstallation : 191.
 - ESLint : aucune erreur.
-- Dernier build : réussi en 3,89 secondes.
-- Modules transformés : 185.
+- Dernier build : réussi en 5,92 secondes, sans avertissement.
+- Modules transformés : 186.
 - Bundle JavaScript principal initial : 397,38 Ko.
-- Bundle JavaScript principal actuel : 379,67 Ko.
+- Bundle JavaScript principal actuel : 393,61 Ko.
 - Tests des métadonnées : 12/12 validés.
 - React Helmet : supprimé.
 - React Side Effect : supprimé.
@@ -884,37 +884,17 @@ Audit initial :
 - 13 élevées.
 - 2 critiques.
 
-Dernier résultat global :
+Après la mise à jour de React Router, l'audit de production signale zéro vulnérabilité. L'audit global signalait encore 17 vulnérabilités de développement, dont une critique dans `cross-spawn`.
 
-- 19 vulnérabilités.
-- 2 faibles.
-- 3 modérées.
-- 13 élevées.
-- 1 critique.
-
-Dernier audit spécifique à la production, réalisé après suppression de Swiper et avant suppression de React Helmet :
-
-- 2 vulnérabilités élevées.
-- Aucune vulnérabilité critique.
-- React Router et React Router DOM concernés.
-
-Un nouvel audit de production devra confirmer la situation actuelle.
-
-La vulnérabilité critique restante identifiée précédemment concerne cross-spawn dans les dépendances de développement.
+Après réinstallation, les audits global et production signalent zéro vulnérabilité. ESLint et le build réussissent.
 
 # 15. Anomalies et blocages
 
 ## TECH-001 — Vulnérabilités des dépendances
 
-Statut : ouvert.
+Statut : corrigé. Les audits global et production signalent zéro vulnérabilité.
 
-Dépendances à analyser notamment :
-
-- react-router.
-- react-router-dom.
-- cross-spawn.
-- vite.
-- Dépendances transitives signalées par npm audit.
+Les corrections restent dans les plages déjà déclarées pour les dépendances directes de développement. Vite passe de 6.3.5 à 6.4.6 et `cross-spawn` passe de 7.0.6 à 7.1.2.
 
 Privilégier les corrections ciblées et compatibles.
 
@@ -922,7 +902,7 @@ Ne pas exécuter npm audit fix --force.
 
 ## TECH-002 — Erreur npm ETARGET
 
-Statut : bloquant pour la correction automatique des vulnérabilités.
+Statut : erreur non reproduite après vérification sur le registre public npm. La simulation a résolu `@babel/code-frame` en version `7.29.17`. La cause de l'échec initial reste inconnue.
 
 Commande ayant rencontré l'erreur :
 
@@ -948,15 +928,7 @@ Ne pas forcer une mise à jour.
 
 ## TECH-003 — Double import de la page 404
 
-Statut : ouvert, non bloquant pour le build.
-
-Vite signale que src/pages/404.jsx est importé dynamiquement par vite-plugin-pages et statiquement par src/main.jsx.
-
-Conséquence signalée : le module ne peut pas être déplacé dans un chunk séparé.
-
-Analyser la configuration du routage avant de modifier les imports.
-
-Préserver le comportement de la page 404.
+Statut : avertissement corrigé. La page est exclue des routes générées par Vite et reste le composant de secours de la route `*`. Le build ne signale plus de double import. La recette fonctionnelle locale est validée.
 
 ## TECH-004 — Poids des images
 
@@ -1001,47 +973,9 @@ Ne pas modifier le fonctionnement actuel sans besoin identifié.
 
 # 16. Point de reprise
 
-## Étape immédiate
+La configuration initiale de Codex est terminée. Après la mise à jour de React Router, ESLint et le build ont réussi. La navigation, les accès directs aux pages et la route 404 ont été validés manuellement par la responsable technique.
 
-Terminer la configuration de Codex.
-
-- [x] Installer l'extension Codex.
-- [x] Connecter le compte ChatGPT.
-- [x] Configurer les permissions.
-- [x] Renseigner les instructions personnalisées.
-- [x] Recharger VS Code.
-- [x] Créer AGENTS.md.
-- [x] Renseigner AGENTS.md.
-- [x] Créer ROADMAP.md.
-- [ ] Enregistrer et vérifier ROADMAP.md.
-- [ ] Vérifier que Codex comprend les instructions.
-- [ ] Vérifier l'état Git.
-- [ ] Enregistrer la documentation dans un commit dédié après validation.
-
-## Reprise du développement
-
-Reprendre le lot 00 bis à partir du diagnostic de l'erreur ETARGET.
-
-Première commande à proposer :
-
-npm config get registry
-
-Attendre le résultat avant de poursuivre.
-
-Commandes de diagnostic envisagées ensuite :
-
-- npm view @babel/code-frame version
-- npm view @babel/core version
-- npm view @babel/code-frame@7.29.17 version
-- npm explain @babel/code-frame
-
-Ces commandes constituent une liste prévisionnelle.
-
-Elles ne doivent pas être exécutées en bloc.
-
-Une seule commande doit être proposée ou exécutée à la fois, après validation.
-
-Adapter les étapes suivantes aux résultats réellement obtenus.
+La réinstallation, ESLint, le build et les deux audits finaux ont réussi. La responsable technique a validé 22 contrôles fonctionnels locaux sur 22, sans régression constatée. Le serveur Preview local a été arrêté. Le prochain point est la validation du découpage des commits avant leur création, puis la publication et les validations Vercel Preview et Git prévues au lot 00 bis.
 
 # 17. Décisions restant à prendre
 
@@ -1074,7 +1008,9 @@ Après chaque étape significative :
 - Conserver les références des commits importants.
 - Distinguer les faits vérifiés des hypothèses.
 - Ne jamais déclarer une fonctionnalité terminée sans validation.
-- Demander l'autorisation avant toute modification du document.
+- Mettre à jour ce document en autonomie dans le périmètre du point en cours.
+- Présenter un bilan à la fin de chaque grand point et attendre sa validation avant de passer au suivant, selon les conditions définies dans AGENTS.md.
+- Tenir le relevé des actions et produire le compte rendu détaillé défini dans AGENTS.md.
 
 Les règles permanentes du projet sont définies dans AGENTS.md.
 
@@ -1107,3 +1043,8 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 - Installation et configuration de Codex.
 - Adoption d'une méthode de travail avec une seule commande à la fois.
 - Création de la documentation AGENTS.md et ROADMAP.md.
+
+## 03/12/2026
+
+- Adoption de l'autonomie encadrée par grand point de la feuille de route, avec maintien des validations définies dans AGENTS.md.
+- Adoption d'un compte rendu reproductible par grand point, fondé sur un relevé des actions et résultats tenu pendant le travail.
