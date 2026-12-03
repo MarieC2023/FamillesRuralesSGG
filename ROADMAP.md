@@ -633,8 +633,9 @@ Statut : en cours.
 - [x] Exécuter npm audit.
 - [x] Exécuter npm audit --omit=dev.
 - [x] Effectuer les tests de non-régression finaux. Recette locale validée par la responsable technique, 22 contrôles sur 22 réussis et aucune régression constatée.
-- [ ] Publier la branche de travail.
-- [ ] Valider le déploiement Preview.
+- [x] Publier la branche de travail.
+- [x] Valider le déploiement Preview de feature/technical-cleanup sur le commit `161b0c5`. La responsable technique a validé 24 contrôles sur 24, sans régression fonctionnelle. HTTPS est conforme et aucun contenu mixte n'a été observé.
+  - Les 22 avertissements CSS sur `-moz-column-gap` sont identiques à ceux observés en production. Ils sont préexistants, mineurs et non bloquants. Leur correction est hors du périmètre de ce lot. Le site de production reste fonctionnel selon la recette.
 - [ ] Intégrer les corrections dans develop.
 - [ ] Valider develop.
 - [ ] Intégrer les corrections dans main.
@@ -975,7 +976,7 @@ Ne pas modifier le fonctionnement actuel sans besoin identifié.
 
 La configuration initiale de Codex est terminée. Après la mise à jour de React Router, ESLint et le build ont réussi. La navigation, les accès directs aux pages et la route 404 ont été validés manuellement par la responsable technique.
 
-La réinstallation, ESLint, le build et les deux audits finaux ont réussi. La responsable technique a validé 22 contrôles fonctionnels locaux sur 22, sans régression constatée. Le serveur Preview local a été arrêté. Le prochain point est la validation du découpage des commits avant leur création, puis la publication et les validations Vercel Preview et Git prévues au lot 00 bis.
+La recette locale a obtenu 22 contrôles réussis sur 22. La recette Vercel Preview de la branche de travail a obtenu 24 contrôles réussis sur 24. Le prochain point est l'intégration dans develop, suivie des vérifications techniques, de la publication et de la recette Vercel Preview de develop.
 
 # 17. Décisions restant à prendre
 
