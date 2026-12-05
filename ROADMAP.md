@@ -582,7 +582,7 @@ Vérifier également l'éligibilité de l'association à l'offre Vercel Hobby.
 
 ## LOT 00 — Sécurisation de l'existant
 
-Statut : diagnostic réalisé, validation fonctionnelle globale à compléter.
+Statut : clôturé le 03/12/2026. Diagnostic de référence et validation fonctionnelle globale terminés.
 
 - [x] Vérifier le dépôt Git.
 - [x] Vérifier la branche main.
@@ -597,13 +597,13 @@ Statut : diagnostic réalisé, validation fonctionnelle globale à compléter.
 - [x] Exécuter ESLint.
 - [x] Exécuter les audits de sécurité.
 - [x] Identifier les anomalies techniques.
-- [ ] Compléter la recette fonctionnelle globale de référence.
+- [x] Valider le fonctionnement global du site à partir des campagnes de recette du lot 00 bis.
 
-Les anomalies techniques identifiées sont traitées dans le lot 00 bis.
+Le tag de référence préserve la version stable initiale. Les anomalies identifiées et leur suite sont documentées dans le lot 00 bis et dans la section 15.
 
 ## LOT 00 bis — Assainissement technique
 
-Statut : en cours.
+Statut : clôturé le 03/12/2026 après validation fonctionnelle en production.
 
 - [x] Créer la branche feature/technical-cleanup.
 - [x] Nettoyer les dépendances résiduelles avec npm ci.
@@ -638,10 +638,25 @@ Statut : en cours.
   - Les 22 avertissements CSS sur `-moz-column-gap` sont identiques à ceux observés en production. Ils sont préexistants, mineurs et non bloquants. Leur correction est hors du périmètre de ce lot. Le site de production reste fonctionnel selon la recette.
 - [x] Intégrer les corrections dans develop. Avance rapide vers le commit `5c0ca5d`.
 - [x] Valider develop. Réinstallation, ESLint, build et audits global et production réussis. La responsable technique a validé 9 contrôles sur 9 sur Vercel Preview, sans régression constatée.
-- [ ] Intégrer les corrections dans main.
-- [ ] Vérifier la production.
+- [x] Intégrer les corrections dans main. Avance rapide de `ced23de` vers `e567651`.
+- [x] Vérifier la production. Vercel confirme le commit `e567651` de `main` en environnement Production avec le statut Ready. La recette manuelle a obtenu 25 contrôles réussis sur 25.
 
-Le travail local se poursuit en autonomie dans le lot selon AGENTS.md. Les commits, publications, intégrations et déploiements nécessitent une validation explicite. La branche de travail est validée en Preview avant son intégration dans develop, puis develop est validée avant la mise en production.
+### Bilan de clôture
+
+- Dépendances inutilisées et ancienne configuration ESLint supprimées. Les huit pages utilisent les métadonnées natives de React 19. Les 12 contrôles des métadonnées ont réussi et figurent dans le suivi technique.
+- React Router et React Router DOM sont passés à 7.18.7. Les corrections de développement ont été verrouillées avec Vite 6.4.6 et sans mise à jour forcée. L'erreur ETARGET a cessé de se reproduire et les audits global et production signalent zéro vulnérabilité.
+- Le double import de la 404 est corrigé. La page est exclue des routes générées par Vite et reste le composant de secours. La réinstallation, ESLint et le build final ont réussi.
+- Les contrôles automatisés en production ont confirmé la redirection vers HTTPS, les réponses attendues sur les routes publiques, la disponibilité des ressources principales et celle des neuf PDF administratifs.
+
+| Recette manuelle | Réussis | Total |
+|---|---:|---:|
+| Locale | 22 | 22 |
+| Vercel Preview de la branche de travail | 24 | 24 |
+| Vercel Preview de develop | 9 | 9 |
+| Production | 25 | 25 |
+| **Bilan global** | **80** | **80** |
+
+Aucune régression fonctionnelle n'a été constatée. Les avertissements CSS et l'observation de performances sont consignés en section 15.
 
 ## LOT 01 — Choix du backend
 
@@ -831,42 +846,29 @@ Situation au 03/12/2026.
 - npm : 11.1.0.
 - Vite : 6.4.6.
 - React : 19.1.0.
-- React Router et React Router DOM : 7.18.7 sur la branche de travail.
+- React Router et React Router DOM : 7.18.7 en production.
 
-## Git
+## Références Git et Vercel
 
-Branche active : feature/technical-cleanup.
+| Référence | Commit | Vérification |
+|---|---|---|
+| Production, `main` | `e567651` | Vercel Production, Ready. |
+| Recette, `develop` | `e567651` | Recette sur `5c0ca5d`, puis commit limité à ROADMAP.md. |
+| Branche `feature/technical-cleanup` | `5c0ca5d` | Branche publiée et conservée. |
+| Version stable précédente, tag `v1.0-avant-backend` | `ced23de` | Tag annoté conservé, cible locale et distante confirmée. |
 
-Production :
-
-- Branche : main.
-- Commit : ced23de.
-- Tag : v1.0-avant-backend.
-- Message : Mise à jour menus.
-
-Recette :
-
-- Branche : develop.
-- Commit : a03d07b.
-- Message : chore: initialisation environnement de recette.
-
-Branche de travail :
-
-- Commit a36c033 : chore: suppression des dependances inutilisees et ancienne configuration ESLint.
-- Commit 1daf624 : refactor: remplacement de React Helmet par les metadonnees natives React 19.
-
-Dernier état Git vérifié avant création de la documentation : working tree clean.
-
-La configuration initiale est documentée dans le commit `feabfdd`. La mise à jour de React Router et l'adoption de l'autonomie encadrée sont en cours de validation sur la branche de travail.
-
-Les deux commits techniques sont locaux et n'ont pas encore été intégrés dans develop ou main.
+- Commits du nettoyage et de la recette : `a36c033` (dépendances inutilisées et ESLint), `1daf624` (métadonnées natives de React 19), `feabfdd` (documentation initiale), `eb959b1` (correctifs npm), `d58ee99` (404), `161b0c5` (méthode de travail et recette locale), `5c0ca5d` (recette Preview de la branche de travail), `e567651` (recette Preview de develop). L'intégration dans develop puis main s'est faite en avance rapide.
+- [Domaine public](https://familles-rurales-sgg.vercel.app/). Le déploiement courant de `e567651` est enregistré sous [8256640326](https://api.github.com/repos/MarieC2023/FamillesRuralesSGG/deployments/8256640326/statuses). [URL du build courant](https://familles-rurales-f319bgrcm-maries-projects-c8af82d2.vercel.app/).
+- Le déploiement précédent de `ced23de` est enregistré sous [8116271978](https://api.github.com/repos/MarieC2023/FamillesRuralesSGG/deployments/8116271978/statuses). [Déploiement de référence dans le tableau de bord Vercel](https://vercel.com/maries-projects-c8af82d2/familles-rurales-sgg/EtBrTNPKeipUmQrzTRu7jJJzoGPw).
+- Retour arrière Vercel après autorisation : réaffecter le domaine au build précédent éligible. Git conserve son historique et ses références. Une promotion explicite rétablit ensuite l'affectation automatique des domaines.
+- Retour arrière Git après autorisation : créer un commit d'annulation sur une branche hotfix, vérifier son arbre avec `ced23de` et faire valider l'intégration. Recalculer la plage si main a avancé depuis `e567651`. Le retour complet rétablit aussi les anciennes dépendances. Si un retour arrière Vercel a suspendu l'affectation automatique, prévoir la promotion explicite du build validé.
 
 ## Résultats techniques
 
 - Packages audités initialement après npm ci : 311.
 - Packages audités après la dernière réinstallation : 191.
 - ESLint : aucune erreur.
-- Dernier build : réussi en 5,92 secondes, sans avertissement.
+- Dernier build de contrôle sur main : réussi en 2,95 secondes, sans avertissement.
 - Modules transformés : 186.
 - Bundle JavaScript principal initial : 397,38 Ko.
 - Bundle JavaScript principal actuel : 393,61 Ko.
@@ -915,7 +917,7 @@ No matching version found for @babel/code-frame@^7.29.17.
 
 La cause exacte n'a pas encore été identifiée.
 
-Hypothèses à vérifier :
+Pistes de diagnostic à reprendre uniquement si l'erreur réapparaît.
 
 - Registre npm utilisé.
 - Disponibilité de la version demandée.
@@ -929,22 +931,16 @@ Ne pas forcer une mise à jour.
 
 ## TECH-003 — Double import de la page 404
 
-Statut : avertissement corrigé. La page est exclue des routes générées par Vite et reste le composant de secours de la route `*`. Le build ne signale plus de double import. La recette fonctionnelle locale est validée.
+Statut : avertissement corrigé. La page est exclue des routes générées par Vite et reste le composant de secours de la route `*`. Le build ne signale plus de double import. La recette fonctionnelle en production est validée.
 
-## TECH-004 — Poids des images
+## TECH-004 — Poids des images et observation de performances
 
-Statut : amélioration à étudier.
+Statut : observation non bloquante. Optimisation reportée à la conception de la gestion documentaire du backend.
 
-Certaines images dépassent 1 Mo, notamment :
-
-- menu.webp.
-- 404.webp.
-- vac1.webp.
-- vac2.webp.
-
-Cette observation devra être prise en compte lors du choix du stockage et de la définition des limites de téléversement.
-
-Aucune optimisation globale n'est demandée immédiatement.
+- Un chargement des images légèrement plus lent a été perçu après la mise en production. La comparaison de `ced23de` et `e567651` montre 34 images de contenu et de taille identiques, pour 24 682 253 octets dans le dépôt. Quatre images servies en production sont identiques octet pour octet aux fichiers des deux commits.
+- Certaines images restent lourdes : menu.webp (1 205 430 octets), 404.webp (1 296 430 octets), vac1.webp (1 651 526 octets) et vac2.webp (2 363 294 octets).
+- Les 36 requêtes de mesure sur la production actuelle étaient servies par le cache CDN, malgré les tentatives de contournement. Les six requêtes conditionnelles ont renvoyé 304. L'ancien déploiement exige une authentification Vercel. Les temps de rendu avant et après n'ont donc pas pu être comparés et le ralentissement reste non objectivé.
+- À la conception documentaire, utiliser les poids existants pour définir les limites de téléversement, les besoins de stockage et de transfert, puis étudier les miniatures et formats optimisés selon les usages.
 
 ## TECH-005 — Adaptation de PlanningCarrousel
 
@@ -972,11 +968,17 @@ Les protections contre les abus et la configuration du service devront être vé
 
 Ne pas modifier le fonctionnement actuel sans besoin identifié.
 
+## Avertissements CSS préexistants
+
+Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaient identiques à ceux de la production de référence. Ils sont mineurs, non bloquants et conservés sans correction immédiate.
+
 # 16. Point de reprise
 
-La configuration initiale de Codex est terminée. Après la mise à jour de React Router, ESLint et le build ont réussi. La navigation, les accès directs aux pages et la route 404 ont été validés manuellement par la responsable technique.
+Les lots 00 et 00 bis sont clôturés. La configuration de Codex et les règles de collaboration sont documentées dans AGENTS.md. La prochaine intervention, après validation, est le lot 01 consacré au choix de la solution backend.
 
-Bilan de recette du lot 00 bis : 55 contrôles réussis sur 55. La recette locale a obtenu 22 sur 22, la Preview de la branche de travail 24 sur 24 et la Preview de develop 9 sur 9. La prochaine décision porte sur la mise en production et ses vérifications.
+1. Relever les besoins du projet à partir des sections 4 à 8 et 12, notamment les volumes de stockage et de transfert, les trois profils, la récupération des accès et l'isolation entre recette et production.
+2. Préparer une comparaison de Supabase, Firebase et Appwrite fondée sur leurs documentations officielles au moment de l'étude. Vérifier la gratuité, les quotas, les conditions applicables à l'association, la sécurité, les autorisations de fichiers, la séparation des environnements, les sauvegardes et la portabilité. Vérifier aussi l'éligibilité de l'association à Vercel Hobby.
+3. Présenter les hypothèses, les limites et les compromis pour validation. Le livrable attendu est un comparatif argumenté et une recommandation soumise à la responsable technique.
 
 # 17. Décisions restant à prendre
 
@@ -1049,3 +1051,4 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 
 - Adoption de l'autonomie encadrée par grand point de la feuille de route, avec maintien des validations définies dans AGENTS.md.
 - Adoption d'un compte rendu reproductible par grand point, fondé sur un relevé des actions et résultats tenu pendant le travail.
+- Clôture des lots 00 et 00 bis après validation de 80 contrôles manuels sur 80. Report de l'optimisation des images à la conception documentaire.
