@@ -34,12 +34,17 @@ Le site est actuellement fonctionnel et doit le rester pendant toute la durée d
 - ESLint 9 avec configuration flat config.
 - Git et GitHub.
 - Vercel pour l'hébergement.
-- Node.js 22.11.0.
-- npm 11.1.0.
+- Node.js : 22.23.5 LTS.
+- npm : 11.1.0.
+- Neon CLI : 9.15.0.
+- Plugin officiel `neon-postgres` : 3.1.1, avec sept Skills Neon disponibles.
+- Serveur MCP Neon authentifié et fonctionnement confirmé par des lectures.
+
+Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Un projet Neon indépendant sera créé ultérieurement pour la recette. Aucune connexion applicative à Neon n'a encore été configurée.
 
 Les versions exactes des dépendances doivent être vérifiées dans package.json et package-lock.json.
 
-Aucune technologie backend n'a encore été sélectionnée.
+Le site en service est statique. L'architecture retenue pour la conception utilise Vercel Functions, Vercel Blob privé pour les fichiers et métadonnées documentaires JSON, Better Auth pour les comptes locaux et Neon PostgreSQL Free en région UE avec l'adaptateur PostgreSQL officiel. Neon est réservé à l'authentification et aux mécanismes de sécurité. Une confirmation écrite de l'éligibilité de l'association à Vercel Hobby et la réussite des validations techniques en recette lors des prochains lots conditionnent l'adoption en production.
 
 Ne pas introduire de nouvelle technologie, bibliothèque ou dépendance sans justification et validation préalable.
 
@@ -52,6 +57,15 @@ Permettre aux responsables de l'association de gérer les documents et publicati
 L'interface d'administration doit être accessible à des utilisateurs non techniques.
 
 La responsable technique du projet restera disponible pendant plusieurs années pour assurer le support et la maintenance.
+
+### Périmètre fonctionnel validé pour la V1
+
+- Publication immédiate ou programmée, avec une date de fin facultative.
+- Prévisualisation avant publication et modification des documents déjà publiés.
+- Gestion de plusieurs documents simultanément et classement chronologique et manuel.
+- Corbeille avec conservation de sept jours et journal des actions avec conservation de trois mois.
+
+Toute remise en question d'une fonctionnalité validée exige une contrainte technique, financière ou de sécurité démontrée et la validation de la responsable technique. Les notifications par e-mail sont différées au-delà de la V1.
 
 ## 4. Priorités et contraintes
 
@@ -113,7 +127,7 @@ Déploiement Vercel Preview associé à develop.
 
 Déploiement Vercel associé à main.
 
-Les futures données de recette et de production devront être isolées.
+Isoler strictement la recette et la production avec des stores Blob, des projets Neon, des secrets et des données distincts. Vérifier en recette l'impossibilité d'atteindre les ressources de production depuis une Preview. Toute intervention sur l'environnement de production requiert l'autorisation explicite de la responsable technique.
 
 Ne jamais utiliser les données de production pour effectuer des tests destructifs.
 
@@ -188,14 +202,19 @@ React Helmet a été supprimé au profit des métadonnées natives de React 19. 
 - Contrôler les autorisations côté serveur ou via les politiques de sécurité du backend.
 - Ne jamais considérer un contrôle frontend comme une protection suffisante.
 - Ne jamais exposer de secrets ou de clés privilégiées dans le frontend.
-- Ne jamais enregistrer de secrets dans Git.
+- Ne jamais enregistrer de secrets ni d'identifiants de connexion dans Git.
+- Le MCP Neon dispose de droits de lecture et d'écriture.
+- La branche Neon `production` est actuellement non protégée. Étudier les mécanismes de protection avant la mise en production.
 - Valider les fichiers téléversés : format, taille et contenu.
-- Prévoir une procédure de récupération des comptes.
+- Conserver les routes publiques indépendantes de Neon et de Better Auth. Vérifier les droits de diffusion dans le catalogue privé côté serveur pour chaque accès contrôlé.
+- Utiliser des comptes nominatifs avec identifiant et mot de passe locaux, sans fournisseur d'identité externe.
+- Prévoir une récupération hiérarchique sans SMTP et une procédure technique de secours pour l'Admin+. Appliquer le TOTP à l'Admin+.
+- Limiter les tentatives d'authentification avant le hachage, avec des compteurs persistants dans Neon. Les tentatives de connexion ne doivent consommer aucune opération Blob.
 - Permettre la désactivation des comptes.
 - Protéger les opérations administratives.
 - Vérifier les accès directs aux documents non publiés.
 - Limiter la collecte et la conservation des données personnelles.
-- Prévoir une journalisation adaptée aux besoins de l'association.
+- Prévoir un journal des actions adapté aux besoins de l'association, avec une conservation de trois mois.
 
 Les choix de sécurité devront être documentés et testés.
 

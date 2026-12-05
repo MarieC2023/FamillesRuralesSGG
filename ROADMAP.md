@@ -1,6 +1,6 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
-Dernière mise à jour : 03/12/2026
+Dernière mise à jour : 05/12/2026
 
 # 1. Présentation du projet
 
@@ -38,6 +38,7 @@ Mettre en place un backend et un espace d'administration sécurisé permettant a
 - Conservation de l'identité visuelle du site.
 - Maintenance raisonnable.
 - Séparation des environnements de recette et de production.
+- Accès aux documents déjà publiés sans dépendance au service de connexion ni à sa base de données, y compris pendant les vacances scolaires.
 - Absence de régression sur les fonctionnalités existantes.
 
 ## Arbitrages
@@ -62,7 +63,7 @@ L'autonomie fonctionnelle des utilisateurs est prioritaire sur l'autonomie techn
 - Hébergement Vercel.
 - Dépôt GitHub.
 
-## Architecture envisagée
+## Architecture fonctionnelle cible
 
 ### Site public
 
@@ -81,7 +82,7 @@ L'autonomie fonctionnelle des utilisateurs est prioritaire sur l'autonomie techn
 - Gestion des documents.
 - Gestion des publications.
 - Tableau de bord.
-- Journal des actions, selon faisabilité.
+- Journal des actions conservé trois mois.
 
 ### Backend
 
@@ -93,18 +94,20 @@ L'autonomie fonctionnelle des utilisateurs est prioritaire sur l'autonomie techn
 - Contrôle des publications.
 - Journalisation.
 
-## Choix techniques
+## Choix techniques du lot 01
 
-Aucune technologie backend n'a encore été sélectionnée.
+La responsable technique a validé cette architecture pour la conception. Son adoption en production reste conditionnée à une confirmation écrite de l'éligibilité de l'association à Vercel Hobby et à la réussite des validations techniques lors des prochains lots. Le site en service est encore statique.
 
-Solutions à étudier :
+| Composant | Choix et justification |
+|---|---|
+| Frontend | React, Vite et JavaScript existants. La migration documentaire se fera progressivement en conservant la navigation et l'identité visuelle. |
+| Backend | Vercel Functions pour la diffusion des documents et les opérations d'administration. L'intégration conserve l'hébergement actuel et évite un service de diffusion supplémentaire. |
+| Documents | Vercel Blob privé pour les fichiers et leurs métadonnées JSON. Pour une vingtaine de documents, le principe retenu est un catalogue JSON avec un numéro de révision et des écritures conditionnelles. |
+| Authentification | Better Auth pour les comptes nominatifs, l'identifiant et le mot de passe propres au site, la révocation des sessions et le TOTP obligatoire pour l'Admin+. La récupération est hiérarchique et sans SMTP. |
+| Base d'authentification | Neon PostgreSQL Free en région UE, via l'adaptateur PostgreSQL officiel de Better Auth. Elle héberge les comptes, rôles, sessions et mécanismes de sécurité. Les transactions protègent les opérations sensibles. Après inactivité, le calcul se réveille automatiquement à la première requête. |
+| Environnements | Séparation stricte de la recette et de la production, avec des projets Neon, des stores Blob privés et des secrets distincts. La recette utilise des comptes et fichiers de test. |
 
-- Supabase.
-- Firebase.
-- Appwrite.
-- Autres solutions pertinentes si nécessaire.
-
-Supabase constitue une piste intéressante, notamment pour son fonctionnement relationnel et SQL, mais ne constitue pas un choix validé.
+Les routes publiques ne consultent jamais Neon ou Better Auth, même pour déterminer si un document peut être servi. Elles vérifient la publication et les dates côté serveur à partir du catalogue Blob. Une indisponibilité de l'authentification affecte les opérations d'administration. Une indisponibilité de Vercel, de ses fonctions ou de Blob peut affecter les téléchargements publics.
 
 # 4. Gestion des utilisateurs
 
@@ -137,7 +140,7 @@ Droits prévus :
 - Gestion des documents administratifs.
 - Création des comptes responsables de restauration.
 - Désactivation des comptes responsables de restauration.
-- Consultation du journal global, si disponible.
+- Consultation du journal global.
 
 Restrictions :
 
@@ -168,11 +171,12 @@ Restrictions :
 
 Fonctionnalités prévues :
 
-- Connexion par adresse email et mot de passe.
+- Connexion par identifiant et mot de passe propres au site, sur des comptes nominatifs créés par l'administration.
+- TOTP obligatoire pour l'Admin+, avec codes de secours conservés hors ligne.
 - Déconnexion.
-- Réinitialisation du mot de passe.
-- Désactivation des comptes.
-- Gestion des sessions.
+- Récupération hiérarchique sans SMTP. L'Admin+ récupère le compte du directeur, et le directeur les comptes de restauration après vérification de l'identité. Le titulaire choisit lui-même son nouveau mot de passe.
+- Procédure technique distincte de récupération de l'Admin+, réservée à la propriétaire des comptes techniques, avec révocation des sessions et réenrôlement TOTP si nécessaire.
+- Désactivation des comptes et révocation des sessions concernées après désactivation, changement de rôle ou réinitialisation.
 - Protection des routes administratives.
 - Contrôle des permissions côté backend.
 
@@ -194,13 +198,12 @@ Fonctionnalités :
 
 - Ajouter plusieurs documents simultanément.
 - Remplacer un document.
-- Modifier son titre.
-- Prévisualiser le document.
-- Publier immédiatement.
-- Programmer une publication, selon faisabilité.
+- Modifier le document et son titre, y compris après publication.
+- Prévisualiser le document avant publication.
+- Publier immédiatement ou programmer la publication.
 - Définir une date de fin facultative.
 - Retirer une publication.
-- Organiser l'ordre d'affichage.
+- Organiser l'affichage par ordre chronologique et par classement manuel.
 
 Le visuel actuellement représenté par 0menu.webp doit pouvoir être remplacé selon les périodes de vacances ou de fermeture.
 
@@ -248,8 +251,8 @@ Leur gestion depuis l'espace d'administration est obligatoire.
 Fonctionnalités :
 
 - Remplacer le fichier existant.
-- Prévisualiser le document.
-- Modifier son titre si nécessaire.
+- Prévisualiser le document avant publication.
+- Modifier son titre si nécessaire, y compris après publication.
 - Conserver son emplacement fonctionnel sur le site.
 - Permettre son téléchargement depuis le site public.
 - Éviter les liens cassés lors d'un remplacement.
@@ -301,19 +304,19 @@ Cette liste constitue une base fonctionnelle, pas un modèle de données défini
 
 ## Actions
 
-- Ajouter.
-- Prévisualiser.
-- Modifier.
+- Ajouter et gérer plusieurs documents simultanément.
+- Prévisualiser avant publication.
+- Modifier les documents, y compris après publication.
 - Remplacer.
-- Publier.
+- Publier immédiatement ou programmer la publication.
 - Dépublier.
 - Supprimer.
-- Restaurer, si la corbeille est mise en œuvre.
+- Restaurer depuis la corbeille dans le délai de conservation.
 
 ## Affichage
 
 - Plusieurs documents peuvent être publiés simultanément.
-- Le classement pourra combiner ordre chronologique et ordre manuel.
+- Le classement combine ordre chronologique et ordre manuel.
 - Les documents non publiés ne doivent pas apparaître sur le site public.
 - Les documents expirés ne doivent plus être affichés.
 - Les sections sans publication doivent être masquées ou présenter un état adapté.
@@ -347,7 +350,7 @@ Fonctionnalité obligatoire.
 
 Le document devient visible à partir d'une date définie.
 
-Fonctionnalité souhaitée, à conserver si sa mise en œuvre reste simple et gratuite.
+Fonctionnalité obligatoire pour la V1.
 
 Privilégier une logique de visibilité basée sur les dates plutôt qu'une infrastructure de tâches planifiées complexe.
 
@@ -363,9 +366,7 @@ Une date de fin peut être renseignée.
 
 ## Corbeille
 
-Durée souhaitée : 7 jours.
-
-Fonctionnalités envisagées :
+La corbeille conserve les documents pendant sept jours. Elle permet les opérations suivantes.
 
 - Suppression temporaire.
 - Restauration.
@@ -381,9 +382,7 @@ Une purge manuelle pourra être envisagée si nécessaire.
 
 ## Journal des actions
 
-Fonctionnalité souhaitée.
-
-Actions à journaliser selon faisabilité :
+Le journal des actions fait partie du périmètre validé de la V1. Il consigne les actions suivantes.
 
 - Création d'un document.
 - Modification.
@@ -402,7 +401,7 @@ Informations envisagées :
 - Type d'action.
 - Élément concerné.
 
-Durée de conservation souhaitée : 3 mois.
+Les entrées du journal sont conservées trois mois.
 
 Aucun historique complet des anciennes versions des fichiers n'est demandé.
 
@@ -418,11 +417,10 @@ Canaux envisagés :
 
 - Tableau de bord.
 - Notifications internes.
-- Email.
 
-Les notifications fonctionnelles par email sont optionnelles et pourront être abandonnées si elles entraînent des coûts ou une complexité excessive.
+Les notifications fonctionnelles par e-mail sont différées au-delà de la V1.
 
-Les emails nécessaires à la récupération des comptes doivent rester fonctionnels.
+La récupération des comptes repose sur une procédure hiérarchique sans SMTP. Le formulaire de contact EmailJS reste une fonctionnalité distincte.
 
 # 9. Espace d'administration
 
@@ -493,12 +491,18 @@ Un document non publié ne doit pas rester accessible publiquement par une URL d
 ## Données
 
 - Aucun secret dans le code frontend.
-- Aucun secret dans Git.
+- Aucun secret ni identifiant de connexion dans Git.
 - Utilisation de variables d'environnement.
-- Isolation des données de recette et de production.
+- Séparation stricte des environnements de recette et de production, y compris de leurs données et de leurs accès.
 - Limitation des données personnelles collectées.
 - Politique de conservation adaptée.
 - Procédure de récupération des accès.
+
+## Accès à Neon
+
+- Le MCP Neon dispose de droits de lecture et d'écriture.
+- Toute intervention sur l'environnement de production exige l'autorisation explicite de la responsable technique.
+- La branche Neon `production` est actuellement non protégée. Les mécanismes de protection devront être étudiés avant la mise en production.
 
 # 11. Priorisation des fonctionnalités
 
@@ -512,32 +516,31 @@ Un document non publié ne doit pas rester accessible publiquement par une URL d
 - Gestion des documents de restauration.
 - Gestion des documents du centre de loisirs.
 - Gestion des neuf documents administratifs.
-- Ajout de plusieurs documents.
-- Prévisualisation.
-- Modification et remplacement.
-- Publication immédiate.
+- Gestion de plusieurs documents simultanément.
+- Prévisualisation avant publication.
+- Modification et remplacement des documents, y compris après publication.
+- Publication immédiate ou programmée, avec une date de fin facultative.
 - Retrait d'une publication.
-- Gestion de l'ordre d'affichage.
+- Classement chronologique et manuel.
+- Corbeille avec conservation de sept jours.
+- Journal des actions avec conservation de trois mois.
 - Interface d'administration simple.
 - Contrôles de sécurité.
+- Contrôle des quotas Vercel en recette et suivi de leur consommation en exploitation.
 - Maintien du fonctionnement du site public.
+
+Toute remise en question d'une fonctionnalité validée exige une contrainte technique, financière ou de sécurité démontrée et la validation de la responsable technique.
 
 ## Souhaitées, sous réserve de faisabilité
 
-- Publication programmée.
-- Expiration automatique.
-- Corbeille de 7 jours.
 - Purge automatique.
-- Journal des actions.
-- Conservation du journal pendant 3 mois.
 - Tableau de bord enrichi.
 - Notifications internes.
 
 ## Optionnelles
 
-- Notifications fonctionnelles par email.
 - Conversion automatique en WebP.
-- Surveillance des quotas.
+- Automatisation du suivi des quotas.
 - Statistiques avancées.
 - Autonomie technique complète de l'association.
 
@@ -549,34 +552,35 @@ Un document non publié ne doit pas rester accessible publiquement par une URL d
 - Infrastructure payante.
 - Refonte graphique complète du site public.
 
-# 12. Choix du backend
+# 12. Bilan du choix du backend
 
-## Critères de comparaison
+## Besoins retenus
 
-- Gratuité réelle.
-- Conditions d'utilisation pour une association.
-- Quotas de stockage.
-- Quotas de transfert.
-- Quotas de base de données.
-- Quotas d'authentification.
-- Restrictions liées à l'inactivité.
-- Conditions de suspension.
-- Gestion des emails d'authentification.
-- Sécurité et gestion des permissions.
-- Simplicité d'intégration avec React.
-- Compatibilité avec Vercel.
-- Facilité de maintenance.
-- Documentation.
-- Pérennité.
-- Possibilité de séparer recette et production.
-- Facilité de récupération des données.
-- Transfert futur de la propriété des services.
+- L'inventaire du lot 01 a recensé environ 12,3 Mo de fichiers référencés et 15,4 Mo avec réserve, pour environ vingt documents. Le plus gros fichier pesait 2,36 Mo. L'enveloppe de travail de 500 Mo pour la croissance et la recette reste à affiner au lot 02.
+- Transfert estimé à 1,09, 2,93 ou 6,50 Go par mois selon le scénario, marge de 30 % comprise. Ces ordres de grandeur ne proviennent pas de mesures de fréquentation et ne suffisent pas à estimer les opérations Blob, notamment les lectures sans cache.
+- Les documents déjà publiés doivent rester accessibles pendant une indisponibilité de l'administration. Le site diffuse des informations, des tarifs et des formulaires. Les inscriptions et paiements ont lieu hors du site. La maintenance technique est bénévole, les publications sont gérées par des salariés dans le cadre de leurs fonctions et le site ne génère ni revenu ni publicité. La responsable technique conserve la propriété des comptes techniques.
 
-Les conditions commerciales et quotas doivent être vérifiés à partir de la documentation officielle au moment du choix.
+## Solutions écartées
 
-Ne pas considérer les offres gratuites comme garanties à vie.
+| Solution étudiée | Motif du choix |
+|---|---|
+| Firebase pour la V1 | Cloud Storage nécessite une offre avec facturation activée, incompatible avec la contrainte retenue. |
+| Supabase ou Appwrite comme origine des documents publics | Les restrictions d'inactivité créent un risque d'indisponibilité publique. Appwrite reste une alternative étudiée et écartée pour cette V1. |
+| Supabase pour l'authentification ou sa base seule | Pour la base dédiée, PostgreSQL est compatible, mais la pause Free peut exiger une réactivation manuelle. L'authentification locale est confiée à Better Auth. |
+| Supabase et diffusion Cloudflare Workers, D1 et KV ou R2 | La dissociation est faisable, mais ajoute des composants et une synchronisation disproportionnés. KV présente un délai de propagation et R2 active une facturation à l'usage. |
+| Déploiements statiques ou URL Blob publiques comme mode de diffusion | Une ancienne URL directe peut rester accessible. Le retrait, l'expiration et le contrôle de publication exigent un accès par une fonction à un store privé. |
+| Vercel Blob comme stockage d'authentification | Un adaptateur transactionnel spécifique et des compteurs de sécurité dans Blob augmenteraient la maintenance et exposeraient le quota documentaire aux tentatives de connexion. |
+| Turso comme base d'authentification | Alternative viable via Drizzle et libSQL, avec davantage de couches à vérifier que l'adaptateur PostgreSQL direct. |
+| Auth.js Credentials, fournisseur d'identité externe ou SMTP en V1 | Le parcours Credentials laisserait davantage de logique sensible au projet. La connexion Microsoft ou autre a été écartée au profit de comptes locaux. La récupération sans SMTP répond au besoin des trois profils. |
 
-Vérifier également l'éligibilité de l'association à l'offre Vercel Hobby.
+Références des études, consultées le 05/12/2026. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Conditions Vercel](https://vercel.com/legal/terms) · [Vercel Blob privé](https://vercel.com/docs/vercel-blob/private-storage) · [Lectures cohérentes Blob](https://vercel.com/changelog/vercel-blob-now-supports-consistent-reads-on-private-storage) · [Better Auth et PostgreSQL](https://better-auth.com/docs/adapters/postgresql) · [Neon Free](https://neon.com/pricing)
+
+## Simplifications et reports de la V1
+
+- La publication immédiate ou programmée, la date de fin facultative, le retrait et la gestion des neuf documents administratifs font partie de la V1. La programmation et l'expiration reposent sur les dates contrôlées à la lecture. Aucun ordonnanceur dédié n'est prévu.
+- La corbeille conserve les documents sept jours et le journal conserve les entrées trois mois. Une purge manuelle par l'Admin+ est la piste de départ. Le nettoyage automatique et l'historique complet des versions sont hors du périmètre initial.
+- Le directeur doit pouvoir déclencher une sauvegarde documentaire en une action sans accès technique. La restauration reste réservée à l'Admin+. La sauvegarde des données d'authentification relève d'une procédure technique séparée.
+- Reporter les notifications par e-mail, les statistiques avancées, la conversion automatique et le tableau de bord enrichi. Étudier l'optimisation des images au lot 02 à partir des poids existants. Le suivi des quotas dans Vercel est un contrôle d'exploitation nécessaire. L'automatisation de ce suivi reste facultative.
 
 # 13. Feuille de route technique
 
@@ -660,26 +664,39 @@ Aucune régression fonctionnelle n'a été constatée. Les avertissements CSS et
 
 ## LOT 01 — Choix du backend
 
-Statut : à faire.
+Statut : étude terminée le 05/12/2026. Bilan documentaire finalisé et soumis à validation. Le passage au lot 02 attend cette validation. L'adoption de l'architecture en production reste soumise à la confirmation écrite de Vercel Hobby et à la réussite des validations techniques des prochains lots.
 
-- [ ] Comparer les solutions disponibles.
-- [ ] Vérifier les offres gratuites.
-- [ ] Vérifier les conditions d'utilisation.
-- [ ] Estimer les besoins de stockage.
-- [ ] Estimer les besoins de transfert.
-- [ ] Étudier l'authentification.
-- [ ] Étudier les mécanismes de sécurité.
-- [ ] Étudier la séparation des environnements.
-- [ ] Identifier les limites techniques.
-- [ ] Sélectionner la solution.
-- [ ] Documenter le choix.
+- [x] Comparer les solutions et documenter les arbitrages, les offres gratuites et leurs limites.
+- [x] Inventorier les documents et estimer les besoins de stockage et de transfert.
+- [x] Retenir l'architecture, l'authentification locale et l'isolation des environnements.
+- [x] Consigner les risques résiduels et les critères de recette.
+- [x] Vérifier l'installation et le fonctionnement du MCP Neon par des lectures, puis confirmer l'offre, la région et les branches du projet.
+- [x] Confirmer le périmètre fonctionnel validé de la V1.
+- [ ] Obtenir une confirmation écrite de Vercel sur l'éligibilité de l'association à Hobby.
+- [ ] Réaliser les validations techniques de l'architecture lors des prochains lots, dont la séparation stricte des environnements et l'indépendance des routes publiques vis-à-vis de Neon.
+
+### Critères techniques à valider en recette
+
+| Contrôle | Résultat attendu |
+|---|---|
+| Indépendance publique | Base Neon indisponible et Better Auth hors service. Un visiteur sans cookie peut consulter le catalogue et télécharger les documents publiés. Les dates et retraits restent appliqués. La connexion échoue de façon contrôlée. |
+| Publication et retrait | Un brouillon, une publication future, expirée ou retirée et un accès direct non autorisé sont bloqués. Aucun nouvel accès via le lien géré ne rend un fichier retiré. Recenser les anciennes URL de déploiement avant la migration. |
+| Gestion documentaire | Prévisualiser avant publication, modifier un document publié, gérer plusieurs documents simultanément et vérifier le classement chronologique et manuel. Vérifier la restauration depuis la corbeille pendant sept jours et la conservation des entrées du journal pendant trois mois. |
+| Intégrité documentaire | Deux écritures concurrentes ne s'écrasent pas. Une panne entre dépôt du fichier privé et mise à jour du catalogue ne rend aucun brouillon visible. Les pièces et les métadonnées restaurées correspondent. |
+| Permissions et sessions | Contrôler les trois profils sur les appels directs au serveur. Un responsable restauration ne sort pas de son périmètre. Le directeur ne modifie pas l'Admin+. Une ancienne session est rejetée après désactivation, changement de rôle ou réinitialisation. |
+| Récupération et TOTP | Un jeton de réinitialisation expire et ne peut être consommé deux fois. Une panne ne laisse pas un changement partiel. Démontrer la récupération hiérarchique sans SMTP et la récupération de l'Admin+ en recette, y compris le TOTP. |
+| Protection de l'authentification | Vérifier le refus CSRF, la limitation WAF, les compteurs persistants sous concurrence, le blocage avant hachage des demandes rejetées et l'absence d'opération Blob sur les routes d'authentification. |
+| Quotas et disponibilité | Mesurer opérations Blob, transfert, invocations et CPU Vercel, en usage normal et lors d'un test d'abus borné. Distinguer les requêtes bloquées au WAF des fonctions réellement invoquées. Vérifier la marge disponible pour les documents et le comportement de la connexion à froid. |
+| Isolation et non-régression | Une Preview ne peut ni lire ni modifier le store ou la base de production, même avec leurs identifiants de ressource. Vérifier la restauration documentaire et le parcours public existant, notamment les PDF, menus et allergènes. |
+
+Ces critères sont des résultats attendus. Aucun test de cette architecture n'a été exécuté pendant le lot 01.
 
 ## LOT 02 — Conception technique
 
 Statut : à faire.
 
-- [ ] Définir l'architecture cible.
-- [ ] Concevoir le modèle de données.
+- [ ] Détailler l'architecture retenue, ses flux publics et administratifs et ses frontières de sécurité.
+- [ ] Concevoir les métadonnées JSON, le cycle des fichiers Blob et le schéma Better Auth dans Neon.
 - [ ] Définir les catégories de documents.
 - [ ] Définir les statuts de publication.
 - [ ] Définir les relations entre les entités.
@@ -732,12 +749,12 @@ Statut : à faire.
 - [ ] Créer le formulaire d'ajout.
 - [ ] Gérer les téléversements.
 - [ ] Valider les fichiers.
-- [ ] Gérer la prévisualisation.
-- [ ] Gérer les modifications.
+- [ ] Gérer la prévisualisation avant publication.
+- [ ] Gérer les modifications, y compris sur les documents publiés.
 - [ ] Gérer les remplacements.
 - [ ] Gérer la publication immédiate.
 - [ ] Gérer la dépublication.
-- [ ] Gérer l'ordre d'affichage.
+- [ ] Gérer le classement chronologique et manuel.
 - [ ] Gérer les suppressions.
 - [ ] Tester les fonctionnalités.
 
@@ -792,21 +809,21 @@ Statut : à faire.
 
 ## LOT 09 — Fonctionnalités complémentaires
 
-Statut : à faire, sous réserve de validation.
+Statut : à faire.
 
-- [ ] Publication programmée.
-- [ ] Gestion des dates d'expiration.
-- [ ] Corbeille.
-- [ ] Restauration.
-- [ ] Purge des documents.
-- [ ] Journal des actions.
-- [ ] Purge du journal.
+### Fonctionnalités validées pour la V1
+
+- [ ] Publication programmée et date de fin facultative.
+- [ ] Corbeille avec conservation de sept jours, restauration et purge.
+- [ ] Journal des actions avec conservation de trois mois et purge.
+
+### Fonctionnalités complémentaires à évaluer
+
 - [ ] Notifications internes.
-- [ ] Notifications par email, si retenues.
-- [ ] Surveillance des quotas, si retenue.
+- [ ] Automatisation du suivi des quotas, si nécessaire.
 - [ ] Optimisation des fichiers, si retenue.
 
-Chaque fonctionnalité doit être évaluée au regard de la gratuité, de la sécurité et de la maintenabilité.
+Les modalités de mise en œuvre doivent respecter la gratuité, la sécurité et la maintenabilité. Les notifications fonctionnelles par e-mail sont différées au-delà de la V1.
 
 ## LOT 10 — Recette finale et mise en production
 
@@ -838,17 +855,28 @@ Statut : à faire.
 
 # 14. État technique actuel
 
-Situation au 03/12/2026.
+Situation au 05/12/2026. Les résultats techniques ci-dessous retracent les contrôles de clôture du lot 00 bis.
 
 ## Environnement
 
-- Node.js : v22.11.0.
+- Node.js : 22.23.5 LTS.
 - npm : 11.1.0.
+- Neon CLI : 9.15.0.
+- Plugin officiel `neon-postgres` : 3.1.1, avec sept Skills Neon disponibles.
+- Serveur MCP Neon authentifié et fonctionnement confirmé par des lectures.
 - Vite : 6.4.6.
 - React : 19.1.0.
 - React Router et React Router DOM : 7.18.7 en production.
 
+## Projet Neon
+
+Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Un projet Neon indépendant sera créé ultérieurement pour la recette. Aucune connexion applicative à Neon n'a encore été configurée.
+
+La lecture MCP a confirmé que `production` est l'unique branche du projet, qu'elle est la branche par défaut et qu'elle est actuellement non protégée.
+
 ## Références Git et Vercel
+
+Au 05/12/2026, la branche locale `develop` et sa référence de suivi locale `origin/develop` pointent sur `25027f2`. La branche locale `main` et sa référence de suivi locale `origin/main` pointent sur `3a82bfa`, mise à jour des menus et allergènes. Les déploiements correspondants ont été validés manuellement par la responsable technique. Les références ci-dessous sont celles de la clôture du lot 00 bis et servent d'historique.
 
 | Référence | Commit | Vérification |
 |---|---|---|
@@ -858,7 +886,7 @@ Situation au 03/12/2026.
 | Version stable précédente, tag `v1.0-avant-backend` | `ced23de` | Tag annoté conservé, cible locale et distante confirmée. |
 
 - Commits du nettoyage et de la recette : `a36c033` (dépendances inutilisées et ESLint), `1daf624` (métadonnées natives de React 19), `feabfdd` (documentation initiale), `eb959b1` (correctifs npm), `d58ee99` (404), `161b0c5` (méthode de travail et recette locale), `5c0ca5d` (recette Preview de la branche de travail), `e567651` (recette Preview de develop). L'intégration dans develop puis main s'est faite en avance rapide.
-- [Domaine public](https://familles-rurales-sgg.vercel.app/). Le déploiement courant de `e567651` est enregistré sous [8256640326](https://api.github.com/repos/MarieC2023/FamillesRuralesSGG/deployments/8256640326/statuses). [URL du build courant](https://familles-rurales-f319bgrcm-maries-projects-c8af82d2.vercel.app/).
+- Le déploiement de clôture de `e567651` est enregistré sous [8256640326](https://api.github.com/repos/MarieC2023/FamillesRuralesSGG/deployments/8256640326/statuses). [Domaine public](https://familles-rurales-sgg.vercel.app/) · [URL du build de clôture](https://familles-rurales-f319bgrcm-maries-projects-c8af82d2.vercel.app/)
 - Le déploiement précédent de `ced23de` est enregistré sous [8116271978](https://api.github.com/repos/MarieC2023/FamillesRuralesSGG/deployments/8116271978/statuses). [Déploiement de référence dans le tableau de bord Vercel](https://vercel.com/maries-projects-c8af82d2/familles-rurales-sgg/EtBrTNPKeipUmQrzTRu7jJJzoGPw).
 - Retour arrière Vercel après autorisation : réaffecter le domaine au build précédent éligible. Git conserve son historique et ses références. Une promotion explicite rétablit ensuite l'affectation automatique des domaines.
 - Retour arrière Git après autorisation : créer un commit d'annulation sur une branche hotfix, vérifier son arbre avec `ced23de` et faire valider l'intégration. Recalculer la plage si main a avancé depuis `e567651`. Le retour complet rétablit aussi les anciennes dépendances. Si un retour arrière Vercel a suspendu l'affectation automatique, prévoir la promotion explicite du build validé.
@@ -968,34 +996,36 @@ Les protections contre les abus et la configuration du service devront être vé
 
 Ne pas modifier le fonctionnement actuel sans besoin identifié.
 
+## TECH-007 — Réserves et risques de l'architecture retenue
+
+- **Éligibilité Vercel Hobby en attente.** Faire confirmer par Vercel l'usage associatif avec tarifs ou consignes de paiement hors site et édition des publications par des salariés. Garder la réponse comme condition de décision. [Conditions de Vercel](https://vercel.com/legal/terms) · [Règles d'usage](https://vercel.com/docs/limits/fair-use-guidelines)
+- **Quotas Vercel.** L'étude a relevé 1 Go de stockage Blob, 10 Go de transfert Blob, 10 000 opérations simples et 2 000 avancées sur Hobby. Les contrôles de diffusion sans cache et le transfert via les fonctions peuvent également solliciter Fast Origin Transfer. Un dépassement peut rendre Blob inaccessible avec un délai de reprise annoncé de 30 jours. Vérifier les compteurs et la marge avant migration. [Tarifs et limites Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing)
+- **Abus de l'authentification.** Appliquer une limitation WAF aux routes sensibles et des compteurs atomiques persistants dans Neon. Les tentatives n'utilisent ni le catalogue ni le journal documentaire Blob. Un trafic distribué peut encore consommer des ressources Vercel partagées. Un second projet Vercel ne garantit pas une nouvelle enveloppe Hobby. [Limitation WAF](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) · [Suivi de l'usage Vercel](https://vercel.com/docs/pricing/manage-and-optimize-usage)
+- **Disponibilité et retrait.** L'indépendance de Neon protège le public pendant une panne de l'administration. Un blocage de Blob ou des fonctions Vercel reste un risque commun. Contrôler les retraits via la fonction et recenser les URL statiques historiques. Prévoir une procédure de récupération pour l'Admin+ et vérifier en conception la possibilité d'un retrait urgent pendant une panne de l'authentification.
+- **Restauration et isolement.** Une sauvegarde ancienne ne doit pas réactiver une publication retirée, un compte désactivé ou une session révoquée. Valider séparément la restauration documentaire et celle de l'authentification, avec les secrets et accès de chaque environnement.
+
 ## Avertissements CSS préexistants
 
 Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaient identiques à ceux de la production de référence. Ils sont mineurs, non bloquants et conservés sans correction immédiate.
 
 # 16. Point de reprise
 
-Les lots 00 et 00 bis sont clôturés. La configuration de Codex et les règles de collaboration sont documentées dans AGENTS.md. La prochaine intervention, après validation, est le lot 01 consacré au choix de la solution backend.
+Après validation de ce bilan, ouvrir le **lot 02 — Conception technique** à partir de l'architecture retenue et des critères de la section 13. Les lots 00 et 00 bis sont clôturés et les comparatifs du lot 01 sont terminés.
 
-1. Relever les besoins du projet à partir des sections 4 à 8 et 12, notamment les volumes de stockage et de transfert, les trois profils, la récupération des accès et l'isolation entre recette et production.
-2. Préparer une comparaison de Supabase, Firebase et Appwrite fondée sur leurs documentations officielles au moment de l'étude. Vérifier la gratuité, les quotas, les conditions applicables à l'association, la sécurité, les autorisations de fichiers, la séparation des environnements, les sauvegardes et la portabilité. Vérifier aussi l'éligibilité de l'association à Vercel Hobby.
-3. Présenter les hypothèses, les limites et les compromis pour validation. Le livrable attendu est un comparatif argumenté et une recommandation soumise à la responsable technique.
+1. Décrire les flux de consultation, de publication, de retrait et de récupération d'accès. Placer les limites entre les routes publiques, Blob, les fonctions d'administration et Neon.
+2. Concevoir le catalogue JSON, le cycle des fichiers et des publications, le schéma Better Auth et la matrice des permissions. Définir les règles de validation, de concurrence, de cache et de reprise après erreur.
+3. Définir la séparation recette et production, les sauvegardes, le plan de sécurité et les cas de recette mesurables. Fixer la stratégie de migration et de retour arrière des documents en conservant les liens utiles.
+4. Livrer la conception et la soumettre à validation. Suivre séparément la réponse Vercel Hobby et l'exécution ultérieure de la recette technique. Le lot 02 ne comprend ni création de service, ni installation, ni implémentation.
 
 # 17. Décisions restant à prendre
 
-- Choix définitif du backend.
-- Éligibilité aux offres gratuites.
-- Modèle de données.
-- Limites de taille des fichiers.
-- Architecture du stockage.
-- Matrice détaillée des permissions.
-- Modalités de publication programmée.
-- Modalités de purge de la corbeille.
-- Modalités de journalisation.
-- Notifications retenues.
-- Gestion précise des documents administratifs par profil.
-- Maquettes définitives de l'administration.
-- Procédure de sauvegarde et récupération.
-- Procédure de transfert futur des accès techniques.
+- Obtenir une confirmation écrite de Vercel sur l'éligibilité de l'association à Hobby.
+- Valider l'architecture lors des prochains lots, notamment la séparation stricte entre recette et production et l'indépendance des routes publiques vis-à-vis de Neon.
+- Étudier les mécanismes de protection de la branche Neon `production` avant la mise en production.
+- Détailler le catalogue JSON, les états, les limites de fichiers, la matrice des permissions et les procédures de récupération.
+- Définir les modalités de programmation et d'expiration, de restauration et de purge de la corbeille, ainsi que de conservation et de purge du journal, dans le périmètre V1 validé.
+- Valider les maquettes, les sauvegardes, le retrait d'urgence, la migration et le retour arrière.
+- Formaliser les accès de secours et la continuité de la maintenance sous la responsabilité de la propriétaire des comptes techniques.
 
 # 18. Règles de mise à jour de la roadmap
 
@@ -1052,3 +1082,11 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 - Adoption de l'autonomie encadrée par grand point de la feuille de route, avec maintien des validations définies dans AGENTS.md.
 - Adoption d'un compte rendu reproductible par grand point, fondé sur un relevé des actions et résultats tenu pendant le travail.
 - Clôture des lots 00 et 00 bis après validation de 80 contrôles manuels sur 80. Report de l'optimisation des images à la conception documentaire.
+
+## 05/12/2026
+
+- Validation pour la conception de React/Vite, Vercel Functions, Blob privé et métadonnées JSON, avec Better Auth local et Neon PostgreSQL Free en UE limité à l'authentification.
+- Validation des comptes nominatifs, de la récupération hiérarchique sans SMTP, du TOTP pour l'Admin+, de l'isolement des environnements et de l'indépendance des routes publiques.
+- Validation des outils Neon après authentification du MCP et vérification en lecture seule du projet destiné à la production.
+- Validation du périmètre documentaire de la V1, dont la programmation, la date de fin facultative, la corbeille de sept jours et le journal de trois mois. Les notifications par e-mail sont différées.
+- Finalisation du bilan documentaire du lot 01, soumise à validation. La confirmation écrite de l'éligibilité à Vercel Hobby et la réussite des validations techniques en recette restent ouvertes.
