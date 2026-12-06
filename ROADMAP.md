@@ -374,9 +374,7 @@ La corbeille conserve les documents pendant sept jours. Elle permet les opérati
 
 La restauration doit respecter les dates de publication du document.
 
-La purge automatique est conditionnée par la faisabilité technique et la gratuité.
-
-Une purge manuelle pourra être envisagée si nécessaire.
+À la fin des sept jours, la restauration devient impossible. La purge physique est quotidienne et automatique, avec rattrapage des passages manqués. L'Admin+ peut relancer exceptionnellement la purge. Le fonctionnement isolé et gratuit est à vérifier en recette.
 
 # 8. Journalisation et notifications
 
@@ -401,7 +399,7 @@ Informations envisagées :
 - Type d'action.
 - Élément concerné.
 
-Les entrées du journal sont conservées trois mois.
+Les entrées du journal sont consultables pendant trois mois. Après leur échéance, la purge quotidienne élimine les entrées du journal documentaire et du journal de sécurité dans leurs stockages respectifs.
 
 Aucun historique complet des anciennes versions des fichiers n'est demandé.
 
@@ -524,6 +522,7 @@ Un document non publié ne doit pas rester accessible publiquement par une URL d
 - Classement chronologique et manuel.
 - Corbeille avec conservation de sept jours.
 - Journal des actions avec conservation de trois mois.
+- Purge automatique quotidienne, indépendante pour Blob et Neon.
 - Interface d'administration simple.
 - Contrôles de sécurité.
 - Contrôle des quotas Vercel en recette et suivi de leur consommation en exploitation.
@@ -533,7 +532,6 @@ Toute remise en question d'une fonctionnalité validée exige une contrainte tec
 
 ## Souhaitées, sous réserve de faisabilité
 
-- Purge automatique.
 - Tableau de bord enrichi.
 - Notifications internes.
 
@@ -577,9 +575,9 @@ Références des études, consultées le 05/12/2026. [Vercel Hobby](https://verc
 
 ## Simplifications et reports de la V1
 
-- La publication immédiate ou programmée, la date de fin facultative, le retrait et la gestion des neuf documents administratifs font partie de la V1. La programmation et l'expiration reposent sur les dates contrôlées à la lecture. Aucun ordonnanceur dédié n'est prévu.
-- La corbeille conserve les documents sept jours et le journal conserve les entrées trois mois. Une purge manuelle par l'Admin+ est la piste de départ. Le nettoyage automatique et l'historique complet des versions sont hors du périmètre initial.
-- Le directeur doit pouvoir déclencher une sauvegarde documentaire en une action sans accès technique. La restauration reste réservée à l'Admin+. La sauvegarde des données d'authentification relève d'une procédure technique séparée.
+- La publication immédiate ou programmée, la date de fin facultative, le retrait et la gestion des neuf documents administratifs font partie de la V1. La programmation et l'expiration reposent sur les dates contrôlées à la lecture. Le traitement planifié sert à la purge physique et n'intervient pas dans la visibilité publique.
+- La corbeille permet la restauration pendant sept jours et le journal conserve les entrées trois mois. La purge quotidienne et autonome est validée au lot 02. Vercel Cron Jobs est retenu sous réserve de recette, avec rattrapage et exécution indépendante pour Blob et Neon. L'historique complet des versions reste hors périmètre.
+- L'association conserve les fichiers originaux et pourra les téléverser à nouveau. Le site assure leur diffusion. La V1 prévoit uniquement des copies techniques protégées du catalogue JSON, des métadonnées nécessaires et de Neon PostgreSQL, avec reprise exceptionnelle réservée à la responsable technique. La récupération des octets perdus n'est pas garantie.
 - Reporter les notifications par e-mail, les statistiques avancées, la conversion automatique et le tableau de bord enrichi. Étudier l'optimisation des images au lot 02 à partir des poids existants. Le suivi des quotas dans Vercel est un contrôle d'exploitation nécessaire. L'automatisation de ce suivi reste facultative.
 
 # 13. Feuille de route technique
@@ -688,31 +686,37 @@ La responsable technique maintient Vercel Hobby en connaissance de cette incerti
 | Indépendance publique | Base Neon indisponible et Better Auth hors service. Un visiteur sans cookie peut consulter le catalogue et télécharger les documents publiés. Les dates et retraits restent appliqués. La connexion échoue de façon contrôlée. |
 | Publication et retrait | Un brouillon, une publication future, expirée ou retirée et un accès direct non autorisé sont bloqués. Aucun nouvel accès via le lien géré ne rend un fichier retiré. Recenser les anciennes URL de déploiement avant la migration. |
 | Gestion documentaire | Prévisualiser avant publication, modifier un document publié, gérer plusieurs documents simultanément et vérifier le classement chronologique et manuel. Vérifier la restauration depuis la corbeille pendant sept jours et la conservation des entrées du journal pendant trois mois. |
-| Intégrité documentaire | Deux écritures concurrentes ne s'écrasent pas. Une panne entre dépôt du fichier privé et mise à jour du catalogue ne rend aucun brouillon visible. Les pièces et les métadonnées restaurées correspondent. |
-| Permissions et sessions | Contrôler les trois profils sur les appels directs au serveur. Un responsable restauration ne sort pas de son périmètre. Le directeur ne modifie pas l'Admin+. Une ancienne session est rejetée après désactivation, changement de rôle ou réinitialisation. |
+| Intégrité documentaire | Deux écritures concurrentes ne s'écrasent pas. Une panne entre dépôt du fichier privé et mise à jour du catalogue ne rend aucun brouillon visible. Une reprise du catalogue n'expose aucun fichier manquant, supprimé ou d'état récent inconnu. |
+| Permissions et sessions | Contrôler les trois profils sur les appels directs au serveur. Un responsable restauration ne sort pas de son périmètre. Le directeur ne modifie pas l'Admin+. Une session est rejetée dès l'échéance absolue de huit heures ou après désactivation, changement de rôle ou réinitialisation. |
 | Récupération et TOTP | Un jeton de réinitialisation expire et ne peut être consommé deux fois. Une panne ne laisse pas un changement partiel. Démontrer la récupération hiérarchique sans SMTP et la récupération de l'Admin+ en recette, y compris le TOTP. |
 | Protection de l'authentification | Vérifier le refus CSRF, la limitation WAF, les compteurs persistants sous concurrence, le blocage avant hachage des demandes rejetées et l'absence d'opération Blob sur les routes d'authentification. |
-| Quotas et disponibilité | Mesurer opérations Blob, transfert, invocations et CPU Vercel, en usage normal et lors d'un test d'abus borné. Distinguer les requêtes bloquées au WAF des fonctions réellement invoquées. Vérifier la marge disponible pour les documents et le comportement de la connexion à froid. |
-| Isolation et non-régression | Une Preview ne peut ni lire ni modifier le store ou la base de production, même avec leurs identifiants de ressource. Vérifier la restauration documentaire et le parcours public existant, notamment les PDF, menus et allergènes. |
+| Quotas et disponibilité | Mesurer opérations Blob, transfert, invocations et CPU Vercel, en usage normal et lors d'un test d'abus borné. Distinguer les requêtes bloquées au WAF des fonctions réellement invoquées. Vérifier la marge de 30 % sur chaque enveloppe, purge et rattrapage inclus, et le comportement de la connexion à froid. |
+| Isolation et non-régression | Une Preview ne peut ni lire ni modifier le store ou la base de production, même avec leurs identifiants de ressource. Vérifier la reprise technique du catalogue et le parcours public existant, notamment les PDF, menus et allergènes. |
 
 Ces critères sont des résultats attendus. Aucun test de cette architecture n'a été exécuté pendant le lot 01.
 
 ## LOT 02 — Conception technique
 
-Statut : à faire.
+Statut : clôturé le 06/12/2026 après validation finale de la conception et de sa révision. Aucun essai d'implémentation ou d'exploitation n'a été exécuté dans le lot 02.
 
-- [ ] Détailler l'architecture retenue, ses flux publics et administratifs et ses frontières de sécurité.
-- [ ] Concevoir les métadonnées JSON, le cycle des fichiers Blob et le schéma Better Auth dans Neon.
-- [ ] Définir les catégories de documents.
-- [ ] Définir les statuts de publication.
-- [ ] Définir les relations entre les entités.
-- [ ] Définir la matrice des permissions.
-- [ ] Concevoir le stockage.
-- [ ] Définir les règles de sécurité.
-- [ ] Définir les routes administratives.
-- [ ] Concevoir les maquettes.
-- [ ] Définir les critères de recette.
-- [ ] Valider la conception.
+Paramètres initiaux validés, à éprouver en recette : purge quotidienne à 02 h UTC, avertissement dès 48 heures sans exécution réussie par traitement et conservation maximale des copies techniques pendant 30 jours à partir de leur création.
+
+- [Conception technique du lot 02](CONCEPTION-TECHNIQUE.md).
+- [Maquettes et plan de recette du lot 02](RECETTE-LOT-02.md).
+
+- [x] Détailler l'architecture retenue, ses flux publics et administratifs et ses frontières de sécurité.
+- [x] Concevoir les métadonnées JSON, le cycle des fichiers Blob et le schéma Better Auth dans Neon.
+- [x] Définir les catégories de documents.
+- [x] Définir les statuts de publication.
+- [x] Définir les relations entre les entités.
+- [x] Définir la matrice des permissions.
+- [x] Concevoir le stockage.
+- [x] Définir les règles de sécurité.
+- [x] Définir les routes administratives.
+- [x] Concevoir les maquettes.
+- [x] Définir les critères de recette.
+- [x] Consigner les paramètres validés et concevoir la purge quotidienne et la reprise technique simplifiée.
+- [x] Valider la révision finale de la conception.
 
 ## LOT 03 — Mise en place du backend
 
@@ -822,6 +826,8 @@ Statut : à faire.
 - [ ] Publication programmée et date de fin facultative.
 - [ ] Corbeille avec conservation de sept jours, restauration et purge.
 - [ ] Journal des actions avec conservation de trois mois et purge.
+- [ ] Configurer et éprouver la purge automatique quotidienne, son rattrapage, son isolation et son indicateur de suivi.
+- [ ] Tester les copies techniques protégées du catalogue et de PostgreSQL, leur rotation et la reprise exceptionnelle.
 
 ### Fonctionnalités complémentaires à évaluer
 
@@ -1008,7 +1014,8 @@ Ne pas modifier le fonctionnement actuel sans besoin identifié.
 - **Quotas Vercel.** L'étude a relevé 1 Go de stockage Blob, 10 Go de transfert Blob, 10 000 opérations simples et 2 000 avancées sur Hobby. Les contrôles de diffusion sans cache et le transfert via les fonctions peuvent également solliciter Fast Origin Transfer. Un dépassement peut rendre Blob inaccessible avec un délai de reprise annoncé de 30 jours. Vérifier les quotas gratuits en vigueur et la marge disponible avant la migration, puis suivre leur évolution et la consommation en exploitation. [Tarifs et limites Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing)
 - **Abus de l'authentification.** Appliquer une limitation WAF aux routes sensibles et des compteurs atomiques persistants dans Neon. Les tentatives n'utilisent ni le catalogue ni le journal documentaire Blob. Un trafic distribué peut encore consommer des ressources Vercel partagées. Un second projet Vercel ne garantit pas une nouvelle enveloppe Hobby. [Limitation WAF](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) · [Suivi de l'usage Vercel](https://vercel.com/docs/pricing/manage-and-optimize-usage)
 - **Disponibilité et retrait.** L'indépendance de Neon protège le public pendant une panne de l'administration. Un blocage de Blob ou des fonctions Vercel reste un risque commun. Contrôler les retraits via la fonction et recenser les URL statiques historiques. Prévoir une procédure de récupération pour l'Admin+ et vérifier en conception la possibilité d'un retrait urgent pendant une panne de l'authentification.
-- **Restauration et isolement.** Une sauvegarde ancienne ne doit pas réactiver une publication retirée, un compte désactivé ou une session révoquée. Valider séparément la restauration documentaire et celle de l'authentification, avec les secrets et accès de chaque environnement.
+- **Reprise et isolement.** Une copie ancienne ne doit réactiver ni publication retirée, ni compte désactivé, ni session révoquée. Valider séparément la reprise du catalogue et celle de l'identité. Le catalogue ne garantit pas la récupération des fichiers. Les originaux restent auprès de l'association.
+- **Purge quotidienne.** Vérifier les limites de Cron Jobs sur Hobby et l'exécution effective en recette isolée. Les Previews ordinaires permettent de rejouer l'appel technique et de vérifier la relance manuelle. Le rattrapage couvre les passages manqués et les indisponibilités indépendantes de Blob et Neon. [Limites de Cron Jobs](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
 
 ## Avertissements CSS préexistants
 
@@ -1016,20 +1023,19 @@ Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaien
 
 # 16. Point de reprise
 
-Après validation du bilan de clôture du lot 01, ouvrir le **lot 02 - Conception technique** à partir de l'architecture retenue et des critères de la section 13. Les lots 00, 00 bis et 01 sont clôturés.
+Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 commence par l'inventaire en lecture seule et la préparation d'un plan d'exécution soumis à validation avant toute création ou configuration cloud.
 
-1. Décrire les flux de consultation, de publication, de retrait et de récupération d'accès. Placer les limites entre les routes publiques, Blob, les fonctions d'administration et Neon.
-2. Concevoir le catalogue JSON, le cycle des fichiers et des publications, le schéma Better Auth et la matrice des permissions. Définir les règles de validation, de concurrence, de cache et de reprise après erreur.
-3. Définir la séparation recette et production, les sauvegardes, le plan de sécurité et les cas de recette mesurables. Fixer la stratégie de migration et de retour arrière des documents en conservant les liens utiles.
-4. Livrer la conception et la soumettre à validation. Assurer le suivi de Vercel Hobby selon TECH-007 et prévoir l'exécution ultérieure de la recette technique. Le lot 02 ne comprend ni création de service, ni installation, ni implémentation.
+1. Relire la [conception technique](CONCEPTION-TECHNIQUE.md), les [maquettes et les critères de recette](RECETTE-LOT-02.md).
+2. Dresser l'état des ressources et préparer l'ordre de mise en place en recette. Le projet Neon existant est réservé à la future production, qui reste déconnectée.
+3. Après validation du plan et autorisation, mettre en place le **lot 03 — Mise en place du backend** en recette. Vérifier en priorité l'isolation, les quotas, la lecture cohérente du catalogue et les écritures conditionnelles.
 
 # 17. Décisions restant à prendre
 
 - Valider l'architecture lors des prochains lots, notamment la séparation stricte entre recette et production et l'indépendance des routes publiques vis-à-vis de Neon.
 - Étudier les mécanismes de protection de la branche Neon `production` avant la mise en production.
-- Détailler le catalogue JSON, les états, les limites de fichiers, la matrice des permissions et les procédures de récupération.
-- Définir les modalités de programmation et d'expiration, de restauration et de purge de la corbeille, ainsi que de conservation et de purge du journal, dans le périmètre V1 validé.
-- Valider les maquettes, les sauvegardes, le retrait d'urgence, la migration et le retour arrière.
+- Éprouver en recette le catalogue JSON, les états, la matrice des permissions, les procédures de récupération et les paramètres initiaux validés.
+- Vérifier les modalités de programmation, de restauration en corbeille et de purge automatique, ainsi que l'isolement et le rattrapage en cas de panne.
+- Valider les maquettes, la cadence et la conservation des copies techniques, le retrait d'urgence, la migration et le retour arrière.
 - Formaliser les accès de secours et la continuité de la maintenance sous la responsabilité de la propriétaire des comptes techniques.
 
 # 18. Règles de mise à jour de la roadmap
@@ -1099,3 +1105,6 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 ## 06/12/2026
 
 - Consignation de la décision de la responsable technique de maintenir Vercel Hobby avec acceptation explicite de l'incertitude sur l'éligibilité de l'association. Clôture du lot 01 et levée du blocage lié à l'éligibilité pour le lot 02. La surveillance des conditions et quotas gratuits et la recette technique des prochains lots restent requises.
+- Livraison de la conception du lot 02 et du plan de recette.
+- Validation de la conception générale et des valeurs initiales. Validation de la purge quotidienne et du retrait de l'export complet et de l'interface de restauration documentaire de la V1.
+- Validation finale et clôture du lot 02. Horaire de purge fixé à 02 h UTC, avertissement dès 48 heures sans succès et conservation maximale des copies techniques de 30 jours, sous réserve de recette.

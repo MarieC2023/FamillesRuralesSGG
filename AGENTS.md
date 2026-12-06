@@ -65,7 +65,7 @@ La responsable technique du projet restera disponible pendant plusieurs années 
 - Publication immédiate ou programmée, avec une date de fin facultative.
 - Prévisualisation avant publication et modification des documents déjà publiés.
 - Gestion de plusieurs documents simultanément et classement chronologique et manuel.
-- Corbeille avec conservation de sept jours et journal des actions avec conservation de trois mois.
+- Corbeille avec restauration pendant sept jours et journal des actions avec conservation de trois mois. Purge quotidienne automatique, avec rattrapage et relance exceptionnelle réservée à l'Admin+.
 
 Toute remise en question d'une fonctionnalité validée exige une contrainte technique, financière ou de sécurité démontrée et la validation de la responsable technique. Les notifications par e-mail sont différées au-delà de la V1.
 
@@ -217,6 +217,8 @@ React Helmet a été supprimé au profit des métadonnées natives de React 19. 
 - Vérifier les accès directs aux documents non publiés.
 - Limiter la collecte et la conservation des données personnelles.
 - Prévoir un journal des actions adapté aux besoins de l'association, avec une conservation de trois mois.
+- Isoler la purge Blob de la purge Neon afin qu'une panne d'un service ne bloque pas la maintenance de l'autre. Contrôler les échéances indépendamment de la suppression physique.
+- Prévoir des copies techniques chiffrées du catalogue et de Neon, à durée de conservation limitée, et une reprise exceptionnelle qui préserve retraits, désactivations et révocations. Les originaux restent conservés par l'association, qui peut les téléverser à nouveau.
 
 Les choix de sécurité devront être documentés et testés.
 
