@@ -44,7 +44,9 @@ Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfo
 
 Les versions exactes des dépendances doivent être vérifiées dans package.json et package-lock.json.
 
-Le site en service est statique. L'architecture retenue pour la conception utilise Vercel Functions, Vercel Blob privé pour les fichiers et métadonnées documentaires JSON, Better Auth pour les comptes locaux et Neon PostgreSQL Free en région UE avec l'adaptateur PostgreSQL officiel. Neon est réservé à l'authentification et aux mécanismes de sécurité. Une confirmation écrite de l'éligibilité de l'association à Vercel Hobby et la réussite des validations techniques en recette lors des prochains lots conditionnent l'adoption en production.
+Le site en service est statique. L'architecture retenue pour la conception utilise Vercel Functions, Vercel Blob privé pour les fichiers et métadonnées documentaires JSON, Better Auth pour les comptes locaux et Neon PostgreSQL Free en région UE avec l'adaptateur PostgreSQL officiel. Neon est réservé à l'authentification et aux mécanismes de sécurité. L'adoption de cette architecture en production reste soumise à la réussite des validations techniques en recette lors des prochains lots.
+
+La responsable technique a validé le maintien de Vercel Hobby et accepté explicitement l'incertitude résiduelle sur l'éligibilité de l'association. Les réponses de l'équipe Vercel sur son forum officiel sont favorables à des projets associatifs à but non lucratif développés bénévolement. Le support Vercel n'a pas confirmé l'éligibilité de Familles Rurales et n'a pas pu ouvrir de demande auprès du support humain. La décision relève du projet. Une autorisation officielle de Vercel fait toujours défaut. L'incertitude est un point de vigilance et le lot 02 peut être engagé après validation du bilan de clôture. Suivre l'évolution des conditions d'utilisation et des quotas gratuits. Voir le lot 01 et TECH-007 dans [ROADMAP.md](ROADMAP.md).
 
 Ne pas introduire de nouvelle technologie, bibliothèque ou dépendance sans justification et validation préalable.
 

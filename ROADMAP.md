@@ -1,6 +1,6 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
-Dernière mise à jour : 05/12/2026
+Dernière mise à jour : 06/12/2026
 
 # 1. Présentation du projet
 
@@ -96,7 +96,7 @@ L'autonomie fonctionnelle des utilisateurs est prioritaire sur l'autonomie techn
 
 ## Choix techniques du lot 01
 
-La responsable technique a validé cette architecture pour la conception. Son adoption en production reste conditionnée à une confirmation écrite de l'éligibilité de l'association à Vercel Hobby et à la réussite des validations techniques lors des prochains lots. Le site en service est encore statique.
+La responsable technique a validé cette architecture pour la conception et le maintien de Vercel Hobby avec l'incertitude d'éligibilité documentée au lot 01 et dans TECH-007. Son adoption en production reste conditionnée à la réussite des validations techniques en recette lors des prochains lots. Le site en service est encore statique.
 
 | Composant | Choix et justification |
 |---|---|
@@ -664,7 +664,7 @@ Aucune régression fonctionnelle n'a été constatée. Les avertissements CSS et
 
 ## LOT 01 — Choix du backend
 
-Statut : étude terminée le 05/12/2026. Bilan documentaire finalisé et soumis à validation. Le passage au lot 02 attend cette validation. L'adoption de l'architecture en production reste soumise à la confirmation écrite de Vercel Hobby et à la réussite des validations techniques des prochains lots.
+Statut : clôturé le 06/12/2026. La responsable technique a validé le maintien de Vercel Hobby et accepté explicitement l'incertitude résiduelle sur l'éligibilité de l'association. Le blocage lié à l'éligibilité est levé pour le lot 02, qui pourra commencer après validation du bilan de clôture.
 
 - [x] Comparer les solutions et documenter les arbitrages, les offres gratuites et leurs limites.
 - [x] Inventorier les documents et estimer les besoins de stockage et de transfert.
@@ -672,8 +672,14 @@ Statut : étude terminée le 05/12/2026. Bilan documentaire finalisé et soumis 
 - [x] Consigner les risques résiduels et les critères de recette.
 - [x] Vérifier l'installation et le fonctionnement du MCP Neon par des lectures, puis confirmer l'offre, la région et les branches du projet.
 - [x] Confirmer le périmètre fonctionnel validé de la V1.
-- [ ] Obtenir une confirmation écrite de Vercel sur l'éligibilité de l'association à Hobby.
-- [ ] Réaliser les validations techniques de l'architecture lors des prochains lots, dont la séparation stricte des environnements et l'indépendance des routes publiques vis-à-vis de Neon.
+- [x] Consigner les retours du forum officiel et l'issue de la démarche auprès du support Vercel.
+- [x] Consigner la décision de maintenir Vercel Hobby et l'acceptation explicite de l'incertitude résiduelle.
+
+### Décision sur Vercel Hobby
+
+Des réponses de l'équipe Vercel sur son forum officiel sont favorables à des projets associatifs à but non lucratif développés bénévolement. Le support Vercel n'a pas confirmé l'éligibilité spécifique de Familles Rurales de Saint-Georges-des-Gardes et n'a pas pu ouvrir de demande auprès du support humain. L'incertitude porte notamment sur le cas où le site présente des tarifs ou des consignes de paiement hors site et où des salariés gèrent les publications dans le cadre de leurs fonctions. [Question sur l’usage commercial](https://community.vercel.com/t/question-about-commercial-usage/23321) · [Association à but non lucratif collectant des cotisations](https://community.vercel.com/t/hobby-plan-eligibility-non-profit-association-collecting-membership-fees/51027)
+
+La responsable technique maintient Vercel Hobby en connaissance de cette incertitude et l'accepte explicitement. Cet arbitrage interne clôt le lot 01. Une autorisation officielle de Vercel fait toujours défaut. Le suivi des conditions d'utilisation et des quotas gratuits relève de TECH-007. Les validations techniques ci-dessous restent à réaliser lors des prochains lots avant l'adoption de l'architecture en production.
 
 ### Critères techniques à valider en recette
 
@@ -876,7 +882,7 @@ La lecture MCP a confirmé que `production` est l'unique branche du projet, qu'e
 
 ## Références Git et Vercel
 
-Au 05/12/2026, la branche locale `develop` et sa référence de suivi locale `origin/develop` pointent sur `25027f2`. La branche locale `main` et sa référence de suivi locale `origin/main` pointent sur `3a82bfa`, mise à jour des menus et allergènes. Les déploiements correspondants ont été validés manuellement par la responsable technique. Les références ci-dessous sont celles de la clôture du lot 00 bis et servent d'historique.
+Au 06/12/2026, `develop` pointe sur `997d68b` en local et sur GitHub. `main` pointe sur `3a82bfa` en local et sur GitHub, commit de mise à jour des menus et allergènes. La documentation précédente consignait la validation manuelle des déploiements de `25027f2` sur `develop` et de `3a82bfa` sur `main`. Les références ci-dessous sont celles de la clôture du lot 00 bis et servent d'historique.
 
 | Référence | Commit | Vérification |
 |---|---|---|
@@ -998,8 +1004,8 @@ Ne pas modifier le fonctionnement actuel sans besoin identifié.
 
 ## TECH-007 — Réserves et risques de l'architecture retenue
 
-- **Éligibilité Vercel Hobby en attente.** Faire confirmer par Vercel l'usage associatif avec tarifs ou consignes de paiement hors site et édition des publications par des salariés. Garder la réponse comme condition de décision. [Conditions de Vercel](https://vercel.com/legal/terms) · [Règles d'usage](https://vercel.com/docs/limits/fair-use-guidelines)
-- **Quotas Vercel.** L'étude a relevé 1 Go de stockage Blob, 10 Go de transfert Blob, 10 000 opérations simples et 2 000 avancées sur Hobby. Les contrôles de diffusion sans cache et le transfert via les fonctions peuvent également solliciter Fast Origin Transfer. Un dépassement peut rendre Blob inaccessible avec un délai de reprise annoncé de 30 jours. Vérifier les compteurs et la marge avant migration. [Tarifs et limites Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing)
+- **Éligibilité Vercel Hobby, vigilance non bloquante pour le lot 02.** La responsable technique accepte l'incertitude résiduelle documentée au lot 01. Suivre les évolutions des conditions d'utilisation de Hobby et réexaminer la décision si ces conditions ou l'usage du site évoluent. [Conditions de Vercel](https://vercel.com/legal/terms) · [Règles d’usage](https://vercel.com/docs/limits/fair-use-guidelines)
+- **Quotas Vercel.** L'étude a relevé 1 Go de stockage Blob, 10 Go de transfert Blob, 10 000 opérations simples et 2 000 avancées sur Hobby. Les contrôles de diffusion sans cache et le transfert via les fonctions peuvent également solliciter Fast Origin Transfer. Un dépassement peut rendre Blob inaccessible avec un délai de reprise annoncé de 30 jours. Vérifier les quotas gratuits en vigueur et la marge disponible avant la migration, puis suivre leur évolution et la consommation en exploitation. [Tarifs et limites Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing)
 - **Abus de l'authentification.** Appliquer une limitation WAF aux routes sensibles et des compteurs atomiques persistants dans Neon. Les tentatives n'utilisent ni le catalogue ni le journal documentaire Blob. Un trafic distribué peut encore consommer des ressources Vercel partagées. Un second projet Vercel ne garantit pas une nouvelle enveloppe Hobby. [Limitation WAF](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) · [Suivi de l'usage Vercel](https://vercel.com/docs/pricing/manage-and-optimize-usage)
 - **Disponibilité et retrait.** L'indépendance de Neon protège le public pendant une panne de l'administration. Un blocage de Blob ou des fonctions Vercel reste un risque commun. Contrôler les retraits via la fonction et recenser les URL statiques historiques. Prévoir une procédure de récupération pour l'Admin+ et vérifier en conception la possibilité d'un retrait urgent pendant une panne de l'authentification.
 - **Restauration et isolement.** Une sauvegarde ancienne ne doit pas réactiver une publication retirée, un compte désactivé ou une session révoquée. Valider séparément la restauration documentaire et celle de l'authentification, avec les secrets et accès de chaque environnement.
@@ -1010,16 +1016,15 @@ Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaien
 
 # 16. Point de reprise
 
-Après validation de ce bilan, ouvrir le **lot 02 — Conception technique** à partir de l'architecture retenue et des critères de la section 13. Les lots 00 et 00 bis sont clôturés et les comparatifs du lot 01 sont terminés.
+Après validation du bilan de clôture du lot 01, ouvrir le **lot 02 - Conception technique** à partir de l'architecture retenue et des critères de la section 13. Les lots 00, 00 bis et 01 sont clôturés.
 
 1. Décrire les flux de consultation, de publication, de retrait et de récupération d'accès. Placer les limites entre les routes publiques, Blob, les fonctions d'administration et Neon.
 2. Concevoir le catalogue JSON, le cycle des fichiers et des publications, le schéma Better Auth et la matrice des permissions. Définir les règles de validation, de concurrence, de cache et de reprise après erreur.
 3. Définir la séparation recette et production, les sauvegardes, le plan de sécurité et les cas de recette mesurables. Fixer la stratégie de migration et de retour arrière des documents en conservant les liens utiles.
-4. Livrer la conception et la soumettre à validation. Suivre séparément la réponse Vercel Hobby et l'exécution ultérieure de la recette technique. Le lot 02 ne comprend ni création de service, ni installation, ni implémentation.
+4. Livrer la conception et la soumettre à validation. Assurer le suivi de Vercel Hobby selon TECH-007 et prévoir l'exécution ultérieure de la recette technique. Le lot 02 ne comprend ni création de service, ni installation, ni implémentation.
 
 # 17. Décisions restant à prendre
 
-- Obtenir une confirmation écrite de Vercel sur l'éligibilité de l'association à Hobby.
 - Valider l'architecture lors des prochains lots, notamment la séparation stricte entre recette et production et l'indépendance des routes publiques vis-à-vis de Neon.
 - Étudier les mécanismes de protection de la branche Neon `production` avant la mise en production.
 - Détailler le catalogue JSON, les états, les limites de fichiers, la matrice des permissions et les procédures de récupération.
@@ -1089,4 +1094,8 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 - Validation des comptes nominatifs, de la récupération hiérarchique sans SMTP, du TOTP pour l'Admin+, de l'isolement des environnements et de l'indépendance des routes publiques.
 - Validation des outils Neon après authentification du MCP et vérification en lecture seule du projet destiné à la production.
 - Validation du périmètre documentaire de la V1, dont la programmation, la date de fin facultative, la corbeille de sept jours et le journal de trois mois. Les notifications par e-mail sont différées.
-- Finalisation du bilan documentaire du lot 01, soumise à validation. La confirmation écrite de l'éligibilité à Vercel Hobby et la réussite des validations techniques en recette restent ouvertes.
+- Finalisation du bilan documentaire du lot 01, soumis à validation. À cette date, la confirmation écrite de l'éligibilité à Vercel Hobby était encore attendue.
+
+## 06/12/2026
+
+- Consignation de la décision de la responsable technique de maintenir Vercel Hobby avec acceptation explicite de l'incertitude sur l'éligibilité de l'association. Clôture du lot 01 et levée du blocage lié à l'éligibilité pour le lot 02. La surveillance des conditions et quotas gratuits et la recette technique des prochains lots restent requises.
