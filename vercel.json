@@ -1,5 +1,9 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
-  ]
+    { "source": "/:path((?!api/recette-(?:neon|blob)(?:/|$)).*)", "destination": "/" }
+  ],
+  "functions": {
+    "api/recette-neon.js": { "regions": ["fra1"] },
+    "api/recette-blob.js": { "regions": ["fra1"] }
+  }
 }
