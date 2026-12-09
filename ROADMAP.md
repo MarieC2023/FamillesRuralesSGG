@@ -1,6 +1,6 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
-Dernière mise à jour : 06/12/2026
+Dernière mise à jour : 09/12/2026
 
 # 1. Présentation du projet
 
@@ -720,7 +720,7 @@ Paramètres initiaux validés, à éprouver en recette : purge quotidienne à 02
 
 ## LOT 03 — Mise en place du backend
 
-Statut : à faire.
+Statut : en cours au 09/12/2026. La [migration Better Auth](db/migrations/001_app_auth.sql) est appliquée et vérifiée sur Neon recette. Les permissions du service, le pooler local et la lecture via l'adaptateur sont validés. La sonde locale a négocié TLS 1.3. Les quatre variables des sondes sont vérifiées dans le tableau de bord sur `Preview / develop`. Les sondes Neon et Blob sont prêtes localement. Les communications depuis Vercel restent à éprouver. [Bilan du lot 03](PLAN-LOT-03.md).
 
 - [ ] Créer l'environnement de recette.
 - [ ] Configurer la base de données.
@@ -747,6 +747,17 @@ Statut : à faire.
 - [ ] Gérer la récupération des mots de passe.
 - [ ] Tester les permissions.
 - [ ] Tester les tentatives d'accès non autorisées.
+
+### Critères techniques issus de la revue `app_auth`
+
+- [ ] Exiger un `username` pour chaque compte applicatif.
+- [ ] Garantir un compte credential et un facteur TOTP au plus par utilisateur, y compris lors d’opérations concurrentes. Étudier des contraintes SQL compatibles avec Better Auth avant de retenir un contrôle applicatif seul.
+- [ ] Mesurer les besoins réels de `UPDATE` sur `verification` dans les parcours retenus.
+- [ ] Vérifier le chiffrement des secrets TOTP et la protection des codes de secours.
+- [ ] Vérifier la protection et l’expiration des jetons de session et de vérification, ainsi que leur absence des journaux.
+- [ ] Vérifier la minimisation de la collecte de `ipAddress` et `userAgent`.
+- [ ] Vérifier l’atomicité de la récupération de compte et de la révocation des sessions.
+- [ ] Vérifier la résolution de `app_auth` sur plusieurs connexions serveur et transactions mutualisées, puis avec l’adaptateur Better Auth. En cas d’instabilité, étudier la configuration explicite du schéma en évitant les `SET` de session.
 
 ## LOT 05 — Administration et gestion documentaire
 
@@ -1023,11 +1034,10 @@ Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaien
 
 # 16. Point de reprise
 
-Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 commence par l'inventaire en lecture seule et la préparation d'un plan d'exécution soumis à validation avant toute création ou configuration cloud.
+Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 est en cours sur `feature/preparation-environnements`. La migration, les droits du service et le pooler local sont validés en recette. Le lot 04 reste à faire.
 
-1. Relire la [conception technique](CONCEPTION-TECHNIQUE.md), les [maquettes et les critères de recette](RECETTE-LOT-02.md).
-2. Dresser l'état des ressources et préparer l'ordre de mise en place en recette. Le projet Neon existant est réservé à la future production, qui reste déconnectée.
-3. Après validation du plan et autorisation, mettre en place le **lot 03 — Mise en place du backend** en recette. Vérifier en priorité l'isolation, les quotas, la lecture cohérente du catalogue et les écritures conditionnelles.
+1. Faire relire et valider les changements locaux. Préparer le commit de la branche de travail après autorisation explicite, puis vérifier sa Preview sans les variables de recette après autorisation de publication.
+2. Après autorisation d'intégration et de déploiement, vérifier sur la Preview de `develop` la région, la connexion sécurisée Neon, le pooler, le stockage Blob privé, l'isolation, les quotas et la non-régression. La préférence de partage des données Vercel reste une décision distincte.
 
 # 17. Décisions restant à prendre
 

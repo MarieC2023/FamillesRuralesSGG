@@ -40,7 +40,7 @@ Le site est actuellement fonctionnel et doit le rester pendant toute la durée d
 - Plugin officiel `neon-postgres` : 3.1.1, avec sept Skills Neon disponibles.
 - Serveur MCP Neon authentifié et fonctionnement confirmé par des lectures.
 
-Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Un projet Neon indépendant sera créé ultérieurement pour la recette. Aucune connexion applicative à Neon n'a encore été configurée.
+Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Le projet indépendant `familles-rurales-recette` existe et les connexions locales `pg` y ont été vérifiées. Les connexions depuis le runtime Vercel restent à vérifier. L’état du schéma de recette, les validations et le point de reprise sont suivis dans [PLAN-LOT-03.md](PLAN-LOT-03.md).
 
 Les versions exactes des dépendances doivent être vérifiées dans package.json et package-lock.json.
 
@@ -134,6 +134,8 @@ Isoler strictement la recette et la production avec des stores Blob, des projets
 Ne jamais utiliser les données de production pour effectuer des tests destructifs.
 
 Ne jamais modifier les paramètres Vercel ou déclencher un déploiement sans autorisation.
+
+La responsable technique a écarté le MCP Vercel pour ce projet. L'écran de consentement présentait 30 permissions de lecture et d'écriture et 5 de lecture seule, sans choix individuel malgré la demande du scope `openid` et la possibilité de limiter l'accès au projet. La responsable a refusé le consentement et révoqué l'accès. La déclaration locale a été retirée. L'inventaire Vercel du lot 03 se fait manuellement, en lecture seule dans le tableau de bord, à partir de captures sans valeurs sensibles. Ne pas substituer de connecteur, de jeton d'accès ou de CLI Vercel à cette procédure.
 
 ## 7. Méthode de collaboration
 
