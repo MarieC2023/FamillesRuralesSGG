@@ -12,6 +12,17 @@ dist
 dist-ssr
 *.local
 
+# Local environment and PostgreSQL credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+.pgpass
+pgpass.conf
+.pg_service.conf
+pg_service.conf
+.vercel
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
