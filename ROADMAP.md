@@ -720,7 +720,7 @@ Paramètres initiaux validés, à éprouver en recette : purge quotidienne à 02
 
 ## LOT 03 — Mise en place du backend
 
-Statut : en cours au 09/12/2026. La [migration Better Auth](db/migrations/001_app_auth.sql) est appliquée et vérifiée sur Neon recette. Les permissions du service, le pooler local et la lecture via l'adaptateur sont validés. La sonde locale a négocié TLS 1.3. Les quatre variables des sondes sont vérifiées dans le tableau de bord sur `Preview / develop`. Les sondes Neon et Blob sont prêtes localement. Les communications depuis Vercel restent à éprouver. [Bilan du lot 03](PLAN-LOT-03.md).
+Statut : en cours au 09/12/2026. La [migration Better Auth](db/migrations/001_app_auth.sql) est appliquée et vérifiée sur Neon recette. Les permissions du service, le pooler local et la lecture via l'adaptateur sont validés. La sonde locale a négocié TLS 1.3. Les quatre variables des sondes sont vérifiées dans le tableau de bord sur `Preview / develop`. Les sondes Neon et Blob sont prêtes localement. La branche de travail est publiée à `26117ee`. Sa Preview protégée est validée pour le build, le refus des sondes, la portée des variables et les parcours publics contrôlés. `develop` a été intégrée en avance rapide et publiée à `26117ee`. GitHub confirme la réussite de sa Preview protégée. La responsable a validé les Build Logs de `develop` à `26117ee`. Installation et déploiement réussis, Vite 6.4.6 avec 186 modules, build Vite en 4,15 s et build Vercel en 10 s, sans erreur ni avertissement. Le cache a été créé et téléversé depuis la machine de compilation en `iad1`. L’exécution des fonctions en `fra1` et les communications avec les fournisseurs restent à éprouver. Les extensions des sondes ont été éprouvées en local. [Bilan du lot 03](PLAN-LOT-03.md) · [Campagne de recette](RECETTE-LOT-03.md).
 
 - [ ] Créer l'environnement de recette.
 - [ ] Configurer la base de données.
@@ -735,7 +735,7 @@ Statut : en cours au 09/12/2026. La [migration Better Auth](db/migrations/001_ap
 
 ## LOT 04 — Authentification et utilisateurs
 
-Statut : à faire.
+Statut : développement local anticipé dans un répertoire de travail distinct. Les migrations complémentaires et la validation connectée restent en attente d’autorisation.
 
 - [ ] Créer l'interface de connexion.
 - [ ] Gérer la déconnexion.
@@ -778,6 +778,13 @@ Statut : à faire.
 - [ ] Gérer le classement chronologique et manuel.
 - [ ] Gérer les suppressions.
 - [ ] Tester les fonctionnalités.
+- [ ] Valider l’identité du store Blob avant le raccordement des routes documentaires.
+
+### Critère d’intégration Blob du lot 05
+
+Au raccordement de l’adaptateur Blob, associer côté serveur chaque environnement autorisé à l’identifiant exact de son store privé approuvé. Faire valider cette référence à partir de l’inventaire des ressources et la gérer séparément de la paire jeton/identifiant fournie au runtime. Un changement de référence exige une revue dédiée. La garde vérifie l’environnement, compare l’identifiant configuré à la référence et vérifie que le jeton correspond au même store. Si la référence ou une donnée manque, ou en cas d’écart, la garde bloque toute lecture, écriture ou suppression avant le premier appel au SDK.
+
+Tester hors réseau, avec des cibles synthétiques, la paire attendue, les valeurs manquantes ou divergentes et le remplacement simultané par un jeton et un identifiant cohérents d’un autre store. La paire attendue franchit la garde. Tous les refus laissent le compteur d’appels au fournisseur à zéro. En recette connectée, vérifier la référence et l’affectation du déploiement selon la campagne du lot 03 avant le premier accès Blob. [Contrôle de campagne](RECETTE-LOT-03.md#contrôle-indépendant-du-store-avant-le-premier-post-blob)
 
 ## LOT 06 — Migration de la restauration scolaire
 
@@ -1034,10 +1041,29 @@ Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaien
 
 # 16. Point de reprise
 
-Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 est en cours sur `feature/preparation-environnements`. La migration, les droits du service et le pooler local sont validés en recette. Le lot 04 reste à faire.
+Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 est en cours sur `feature/preparation-environnements`. La migration, les droits du service et le pooler local sont validés en recette. Les lots 04 et 05 ont des travaux locaux anticipés dans des répertoires distincts. Leur intégration et leurs validations connectées restent à autoriser.
 
-1. Faire relire et valider les changements locaux. Préparer le commit de la branche de travail après autorisation explicite, puis vérifier sa Preview sans les variables de recette après autorisation de publication.
-2. Après autorisation d'intégration et de déploiement, vérifier sur la Preview de `develop` la région, la connexion sécurisée Neon, le pooler, le stockage Blob privé, l'isolation, les quotas et la non-régression. La préférence de partage des données Vercel reste une décision distincte.
+1. Après validation du bilan des deux commits locaux et autorisation de publication, publier les sondes étendues sur la branche de travail. Les **Build Logs** de la Preview `develop` à `26117ee` sont validés.
+2. Après validation des changements locaux et autorisation d'une nouvelle Preview, exécuter la [campagne connectée](RECETTE-LOT-03.md) sur l'alias protégé de `develop`. Vérifier `fra1`, la connexion sécurisée Neon, l'écriture annulée, la cible indépendante avant le premier POST Blob, le store privé, le nettoyage, l'isolation, les quotas et la non-régression.
+3. Soumettre le bilan avant les opérations Git de clôture et la suppression des sondes temporaires. La préférence de partage des données Vercel reste une décision distincte.
+
+## Échéance de mise en production du 27 décembre 2026
+
+Le dernier suivi local du lot 05 estime la charge à **38–65 h actives**, dont **16–27 h** de Codex autonome, **8–14 h** d’interventions hors recette et **14–24 h** de validation et recette. Ce total dépend des résultats connectés et des décisions techniques. Le tableau ci-dessous conserve l’estimation générale d’origine à titre d’historique. [Traçabilité inter-lots](PLAN-LOT-03.md#écarts-inter-lots-à-conserver-pour-les-prochains-passages)
+
+Estimation initiale au 09/12/2026, en heures de travail effectif pour la V1 validée. Les plages supposent les décisions et accès disponibles au moment des jalons, la réutilisation des composants du site et des corrections ordinaires en recette. Les dates de passage ci-dessous sont des hypothèses de séquencement.
+
+| Lots | Travaux restants | Charge | Fenêtre cible |
+| --- | --- | --- | --- |
+| 03 | Recette Vercel connectée, preuves d'isolation, bilan et retrait des sondes après accord | 6–10 h | 10–11 décembre |
+| 04 | Schéma, sessions, profils, TOTP, récupération et tests de sécurité | 24–36 h | 12–16 décembre |
+| 05 | Catalogue Blob, diffusion, administration et gestion documentaire | 30–44 h | 17–21 décembre |
+| 06 à 08 | Migration par famille, liens historiques et droits | 14–24 h | 21–23 décembre |
+| 09 | Programmation, corbeille, journaux, purge, copies techniques et reprise | 20–32 h | 21–24 décembre, selon disponibilité des socles |
+| 10 | Recette globale, retour arrière, documentation, formation et production après accord | 16–28 h | 25–27 décembre |
+| **Total** | **Charge cumulée, hors attente des validations ou incident majeur** | **110–174 h** | **18 jours calendaires après le 09/12** |
+
+La date est un objectif serré. Le chemin critique passe par la recette Vercel de `develop`, la preuve de sécurité de l'authentification, les flux documentaires et la recette de mise en production. La purge réelle et la reprise ont leurs propres dépendances et validations. La préparation des inventaires et la prise de rendez-vous de recette peuvent avancer pendant les décisions techniques. En cas de dérive, soumettre immédiatement la charge, les risques et les échéances à la responsable. Le périmètre et les critères de sécurité restent ceux de la V1 validée.
 
 # 17. Décisions restant à prendre
 
