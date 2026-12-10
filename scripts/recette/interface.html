@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Essai React du lot 03</title>
+  </head>
+  <body>
+    <div id="recette"></div>
+    <script type="module">
+      import { createElement } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { InterfaceRecette } from './interface.js'
+
+      const scenarios = new URLSearchParams(location.search)
+      const requete = async service => {
+        await new Promise(resolve => setTimeout(resolve, 250))
+        if (scenarios.get(service) === 'indisponible') throw new Error('Simulation')
+        return service === 'blob'
+          ? { statut: 'OK', document: { titre: 'Document synthétique du lot 03', texte: 'Sonde lot 03, version 2A' } }
+          : { statut: 'OK' }
+      }
+
+      createRoot(document.querySelector('#recette')).render(createElement(InterfaceRecette, { requete }))
+    </script>
+  </body>
+</html>

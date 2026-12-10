@@ -3,6 +3,7 @@ import { env } from 'node:process'
 import { checkServerIdentity } from 'node:tls'
 import pg from 'pg'
 import { sondeRecette, verifier } from '../server/recette/sonde.js'
+import { verifierEcritureAnnulee } from '../server/recette/ecriture-neon.js'
 
 const empreinteHoteDirect = '315e2287f265000e2134159013fd410e1289caab1c427324f5d26a25404afd55'
 
@@ -106,7 +107,8 @@ export default sondeRecette(async () => {
     }
     const tls = [...new Set(clients.map(client => client.connection.stream.getProtocol()))]
     verifier(!erreurInactive && tls.every(version => /^TLSv1\.[23]$/.test(version)), 'CONTROLE_TLS_ECHOUE')
-    return { tls, scram: 'SCRAM-SHA-256-PLUS', transactions: 4, backends: backends.size }
+    const ecritureAnnulee = await verifierEcritureAnnulee(clients[0], clients[1])
+    return { tls, scram: 'SCRAM-SHA-256-PLUS', transactions: 4, backends: backends.size, ecritureAnnulee }
   } finally {
     for (const client of clients) client.release(true)
     await pool.end()
