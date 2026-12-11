@@ -1,22 +1,28 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { env } from 'node:process'
-import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob'
+import { BlobAccessError, BlobPreconditionFailedError, del, get, put } from '@vercel/blob'
 import { ErreurSonde, sondeRecette, verifier } from '../server/recette/sonde.js'
+import { lireStoreJetonBlob } from '../shared/blob-jeton.js'
+
+// Le SDK 2.4.0 lit la configuration de son diagnostic au chargement du module.
+const debugBlobActif = [env.DEBUG, env.NEXT_PUBLIC_DEBUG].some(valeur => valeur?.includes('blob'))
 
 export const creerSondeBlob = empreinteCible => sondeRecette(async () => {
   // Le SDK permet de rediriger son API via ces variables. La sonde utilise le point d'accès officiel.
   verifier(!env.VERCEL_BLOB_API_URL && !env.NEXT_PUBLIC_VERCEL_BLOB_API_URL &&
     !env.VERCEL_BLOB_PROXY_THROUGH_ALTERNATIVE_API &&
     !env.NEXT_PUBLIC_VERCEL_BLOB_PROXY_THROUGH_ALTERNATIVE_API, 'API_BLOB_ALTERNATIVE_REFUSEE')
-  const token = env.BLOB_RECETTE_READ_WRITE_TOKEN?.trim()
+  const token = env.BLOB_RECETTE_READ_WRITE_TOKEN
   const store = env.BLOB_RECETTE_STORE_ID?.trim().replace(/^store_/, '')
-  verifier(token && store && /^[a-z0-9]+$/i.test(store), 'CONFIGURATION_BLOB_ABSENTE')
+  verifier(store && /^[a-z0-9]+$/i.test(store), 'CONFIGURATION_BLOB_ABSENTE')
   // Référence indépendante du couple configuré dans la Function.
   verifier(createHash('sha256').update(store).digest('hex') === empreinteCible, 'CIBLE_BLOB_NON_APPROUVEE')
-  // Le SDK 2.4.0 extrait le quatrième segment sans changer sa casse.
-  const storeDuJeton = /^vercel_blob_rw_([A-Za-z0-9]+)_[A-Za-z0-9_-]+$/.exec(token)?.[1]
-  verifier(storeDuJeton, 'FORMAT_JETON_BLOB_INATTENDU')
+  const { storeId: storeDuJeton, erreur } = lireStoreJetonBlob(token)
+  verifier(!erreur, erreur)
   verifier(storeDuJeton === store, 'STORE_BLOB_INATTENDU')
+  verifier(!debugBlobActif, 'DEBUG_BLOB_REFUSE')
+  // Sans réglage explicite, le SDK 2.4.0 peut relancer une mutation jusqu'à dix fois.
+  verifier(env.VERCEL_BLOB_RETRIES === '0', 'POLITIQUE_REJEU_BLOB_INVALIDE')
 
   const pathname = `sondes-lot-03/${randomUUID()}.txt`
   const url = `https://${store.toLowerCase()}.private.blob.vercel-storage.com/${pathname}`
@@ -35,17 +41,18 @@ export const creerSondeBlob = empreinteCible => sondeRecette(async () => {
   }
 
   async function nettoyer() {
+    // Une réponse de suppression perdue peut être réconciliée par la lecture à l'origine.
+    await del(url, { token, abortSignal: AbortSignal.timeout(4000) }).catch(() => {})
     try {
-      await del(url, { token, abortSignal: AbortSignal.timeout(4000) })
       const restant = await lire()
       await restant?.stream?.cancel()
-      verifier(restant === null, 'NETTOYAGE_BLOB_ECHOUE')
+      return restant === null
     } catch {
-      throw new ErreurSonde(`NETTOYAGE_BLOB_A_VERIFIER ${pathname}`)
+      return false
     }
   }
 
-  try {
+  async function sonder() {
     const initial = await put(pathname, 'Sonde lot 03, version 1', {
       ...optionsEcriture, abortSignal: AbortSignal.timeout(4000)
     })
@@ -74,9 +81,24 @@ export const creerSondeBlob = empreinteCible => sondeRecette(async () => {
       refusAnonyme: refusAnonyme.status, conflitETag: 412, objetSupprime: true,
       document: { titre: 'Document synthétique du lot 03', texte: document.texte }
     }
-  } finally {
-    await nettoyer()
   }
+
+  let resultat
+  let echec
+  try {
+    resultat = await sonder()
+  } catch (error) {
+    if (error instanceof ErreurSonde) echec = error.message
+    else if (error instanceof BlobAccessError) echec = 'ACCES_BLOB_REFUSE'
+    else echec = 'SONDE_BLOB_ECHOUEE'
+  }
+
+  const nettoye = await nettoyer()
+  if (!nettoye) {
+    throw new ErreurSonde(echec ? `${echec}_NETTOYAGE_NON_CONFIRME` : 'NETTOYAGE_BLOB_A_VERIFIER')
+  }
+  if (echec) throw new ErreurSonde(echec)
+  return resultat
 })
 
 // SHA-256 du Store ID nu relevé indépendamment sur la fiche du store de recette.

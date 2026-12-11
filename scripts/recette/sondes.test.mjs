@@ -167,6 +167,7 @@ globalThis.fetch = async (entree, options) => {
     if (!auth) return new Response(null, { status: 403 })
     assert.equal(auth, `Bearer ${jetonSdk}`)
     assert.equal(url.searchParams.get('cache'), '0')
+    if (panneBlob === 'jeton-refuse') return new Response(null, { status: 403 })
     return objet ? new Response(objet.texte, { headers: { etag: objet.etag } })
       : new Response(null, { status: 404 })
   }
@@ -177,6 +178,12 @@ globalThis.fetch = async (entree, options) => {
     const pathname = url.searchParams.get('pathname')
     assert.match(pathname, /^sondes-lot-03\/[0-9a-f-]+\.txt$/)
     const texte = await requete.text()
+    if (panneBlob === 'jeton-refuse') return Response.json({
+      error: { code: 'forbidden', message: 'detail-synthetique-a-ne-pas-exposer' }
+    }, { status: 403 })
+    if (panneBlob === 'indisponible') return Response.json({
+      error: { code: 'service_unavailable', message: 'detail-synthetique-a-ne-pas-exposer' }
+    }, { status: 503 })
     if (condition && condition !== objet.etag) return Response.json({
       error: { code: 'precondition_failed', message: 'ETag périmé' }
     }, { status: 412 })
@@ -190,11 +197,13 @@ globalThis.fetch = async (entree, options) => {
   assert.equal(requete.method, 'POST')
   assert.match(url.pathname, /\/delete$/)
   const corps = await requete.json()
-  assert.deepEqual(corps.urls, [`https://${domaine}/${objet.pathname}`])
-  if (panneBlob === 'nettoyage') return Response.json({
+  const pathname = traceBlob.findLast(requete => requete.methode === 'PUT').url.searchParams.get('pathname')
+  assert.deepEqual(corps.urls, [`https://${domaine}/${pathname}`])
+  if (panneBlob === 'nettoyage' || panneBlob === 'jeton-refuse') return Response.json({
     error: { code: 'forbidden', message: 'Suppression refusée' }
   }, { status: 403 })
   objet = null
+  if (panneBlob === 'suppression-reponse-perdue') throw new Error('detail-synthetique-a-ne-pas-exposer')
   return Response.json({})
 }
 
@@ -325,7 +334,7 @@ test('Neon ferme le pool sur les erreurs TLS, SCRAM, SQL et de nettoyage', async
 
 test('Blob refuse le jeton absent, un autre store et une API alternative avant tout fetch', async () => {
   delete env.BLOB_RECETTE_READ_WRITE_TOKEN
-  assert.equal((await appeler(blob)).corps.statut, 'CONFIGURATION_BLOB_ABSENTE')
+  assert.equal((await appeler(blob)).corps.statut, 'JETON_BLOB_ABSENT')
   env.BLOB_RECETTE_READ_WRITE_TOKEN = jeton
   env.BLOB_RECETTE_STORE_ID = 'store_autre'
   assert.equal((await appeler(blob)).corps.statut, 'CIBLE_BLOB_NON_APPROUVEE')
@@ -343,7 +352,7 @@ test('Blob exige la référence indépendante et conserve la casse du quatrième
     ['store_fixturemixte', 'vercel_blob_rw_FixtureMixte_fictif', 'CIBLE_BLOB_NON_APPROUVEE'],
     ['store_FixtureMixte', 'vercel_blob_rw_fixturemixte_fictif', 'STORE_BLOB_INATTENDU'],
     ['FixtureMixte', 'vercel_blob_rw_AutreFixture_fictif', 'STORE_BLOB_INATTENDU'],
-    ['FixtureMixte', 'vercel_blob_rw_FixtureMixte_', 'FORMAT_JETON_BLOB_INATTENDU'],
+    ['FixtureMixte', 'vercel_blob_rw_FixtureMixte_', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
     ['store_store_FixtureMixte', 'vercel_blob_rw_FixtureMixte_fictif', 'CONFIGURATION_BLOB_ABSENTE']
   ]) {
     env.BLOB_RECETTE_STORE_ID = store
@@ -351,6 +360,7 @@ test('Blob exige la référence indépendante et conserve la casse du quatrième
     const refus = await appeler(nominal)
     assert.equal(refus.code, 503)
     assert.deepEqual(refus.corps, { statut })
+    assert.deepEqual(traceBlob, [])
   }
   env.BLOB_RECETTE_STORE_ID = 'store_fixtures'
   env.BLOB_RECETTE_READ_WRITE_TOKEN = jeton
@@ -377,6 +387,53 @@ test('le SDK installé transmet la casse exacte à l’API et utilise le nom DNS
   assert(traceBlob.some(trace => trace.url.hostname === 'fixturemixte.private.blob.vercel-storage.com'))
 })
 
+test('le SDK transmet le suffixe Bearer opaque sans modifier le jeton ou le store', async () => {
+  for (const suffixe of ['fixture_a_b', 'fixture.test', 'fixture+test', 'fixture/test', 'fixture~test', 'fixture=', 'fixture==']) {
+    jetonSdk = 'vercel_blob_rw_fixtures_' + suffixe
+    env.BLOB_RECETTE_READ_WRITE_TOKEN = jetonSdk
+    const resultat = await appeler(blob)
+    assert.equal(resultat.code, 200)
+    assert.equal(resultat.corps.objetSupprime, true)
+  }
+})
+
+test('seule la sonde de recette renvoie la catégorie de refus sans aucune donnée du jeton', async () => {
+  for (const [token, statut] of [
+    [undefined, 'JETON_BLOB_ABSENT'],
+    ['', 'JETON_BLOB_ABSENT'],
+    [' \t\r\n', 'JETON_BLOB_ABSENT'],
+    ['vercel_blob_client_fixtures_fixture', 'PREFIXE_JETON_BLOB_INATTENDU'],
+    ['autre_blob_rw_fixtures_fixture', 'PREFIXE_JETON_BLOB_INATTENDU'],
+    ['jeton.oidc.fictif', 'PREFIXE_JETON_BLOB_INATTENDU'],
+    ['vercel_blob_rw_', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
+    ['vercel_blob_rw__fixture', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
+    ['vercel_blob_rw_fixtures', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
+    ['vercel_blob_rw_fixtures_', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
+    ['vercel_blob_rw_Fix-ture_fixture', 'STRUCTURE_JETON_BLOB_INATTENDUE'],
+    ['"vercel_blob_rw_fixtures_fixture"', 'JETON_BLOB_GUILLEMETS'],
+    ["'vercel_blob_rw_fixtures_fixture'", 'JETON_BLOB_GUILLEMETS'],
+    ['vercel_blob_rw_fixtures_fic"ture', 'JETON_BLOB_GUILLEMETS'],
+    [' vercel_blob_rw_fixtures_fixture', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_fixture\r\n', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_fic ture', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_fic\tture', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_fic\r\nture', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_fic\u00a0ture', 'JETON_BLOB_BLANCS'],
+    ['vercel_blob_rw_fixtures_=fixture', 'SUFFIXE_JETON_BLOB_INATTENDU'],
+    ['vercel_blob_rw_fixtures_fic=ture', 'SUFFIXE_JETON_BLOB_INATTENDU'],
+    ['vercel_blob_rw_fixtures_fixture==_extra', 'SUFFIXE_JETON_BLOB_INATTENDU'],
+    ['vercel_blob_rw_fixtures_fic%ture', 'SUFFIXE_JETON_BLOB_INATTENDU'],
+    ['vercel_blob_rw_fixtures_=', 'SUFFIXE_JETON_BLOB_INATTENDU']
+  ]) {
+    if (token === undefined) delete env.BLOB_RECETTE_READ_WRITE_TOKEN
+    else env.BLOB_RECETTE_READ_WRITE_TOKEN = token
+    const refus = await appeler(blob)
+    assert.equal(refus.code, 503)
+    assert.deepEqual(refus.corps, { statut })
+    assert.deepEqual(traceBlob, [])
+  }
+})
+
 test('le vrai SDK Blob envoie le jeton explicite, le cache désactivé et les deux écritures conditionnelles', async () => {
   delete env.DATABASE_URL
   const resultat = await appeler(blob)
@@ -394,17 +451,56 @@ test('le vrai SDK Blob envoie le jeton explicite, le cache désactivé et les de
 
 test('Blob nettoie après une réponse perdue et signale un nettoyage refusé', async () => {
   panneBlob = 'reponse-perdue'
-  assert.equal((await appeler(blob)).code, 503)
+  const perte = await appeler(blob)
+  assert.equal(perte.code, 503)
+  assert.deepEqual(perte.corps, { statut: 'SONDE_BLOB_ECHOUEE' })
   assert.equal(objet, null)
-  assert.deepEqual(traceBlob.slice(-2).map(x => x.methode), ['POST', 'GET'])
+  assert.deepEqual(traceBlob.map(x => x.methode), ['PUT', 'POST', 'GET'])
   traceBlob.length = 0
   storeSdk = 'fixtures'
   jetonSdk = jeton
   panneBlob = 'nettoyage'
   const refus = await appeler(blob)
   assert.equal(refus.code, 503)
-  assert.match(refus.corps.statut, /^NETTOYAGE_BLOB_A_VERIFIER sondes-lot-03\//)
+  assert.deepEqual(refus.corps, { statut: 'NETTOYAGE_BLOB_A_VERIFIER' })
   assert(objet)
+})
+
+test('le premier PUT refusé reste identifiable même si le nettoyage échoue', async t => {
+  const traces = ['log', 'error', 'warn', 'debug'].map(nom => t.mock.method(console, nom, () => {}))
+  panneBlob = 'jeton-refuse'
+  const refus = await appeler(blob)
+  assert.equal(refus.code, 503)
+  assert.deepEqual(refus.corps, { statut: 'ACCES_BLOB_REFUSE_NETTOYAGE_NON_CONFIRME' })
+  assert.deepEqual(traceBlob.map(x => x.methode), ['PUT', 'POST', 'GET'])
+  assert.equal(objet, null)
+  for (const trace of traces) assert.equal(trace.mock.callCount(), 0)
+})
+
+test('la politique exige zéro relance et borne un 503 fournisseur à un seul PUT', async () => {
+  for (const valeur of [undefined, '', '00', '10']) {
+    if (valeur === undefined) delete env.VERCEL_BLOB_RETRIES
+    else env.VERCEL_BLOB_RETRIES = valeur
+    const refus = await appeler(blob)
+    assert.equal(refus.code, 503)
+    assert.deepEqual(refus.corps, { statut: 'POLITIQUE_REJEU_BLOB_INVALIDE' })
+    assert.deepEqual(traceBlob, [])
+  }
+
+  env.VERCEL_BLOB_RETRIES = '0'
+  panneBlob = 'indisponible'
+  const resultat = await appeler(blob)
+  assert.equal(resultat.code, 503)
+  assert.deepEqual(resultat.corps, { statut: 'SONDE_BLOB_ECHOUEE' })
+  assert.deepEqual(traceBlob.map(x => x.methode), ['PUT', 'POST', 'GET'])
+})
+
+test('une suppression réussie dont la réponse est perdue est confirmée à l’origine', async () => {
+  panneBlob = 'suppression-reponse-perdue'
+  const resultat = await appeler(blob)
+  assert.equal(resultat.code, 200)
+  assert.equal(resultat.corps.objetSupprime, true)
+  assert.deepEqual(traceBlob.map(x => x.methode), ['PUT', 'GET', 'GET', 'PUT', 'PUT', 'GET', 'POST', 'GET'])
 })
 
 test('React affiche le document synthétique malgré une panne Neon et conserve un état indépendant', async () => {
