@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { Socket } from 'node:net'
 import { env } from 'node:process'
@@ -15,6 +16,8 @@ const hote = 'recette.example.invalid'
 const cibleMutualisee = 'fixture-pooler.example.invalid'
 const chaine = `postgresql://fr_recette_service:fixture@${cibleMutualisee}/neondb?sslmode=verify-full&channel_binding=require`
 const jeton = 'vercel_blob_rw_fixtures_essai'
+let storeSdk = 'fixtures'
+let jetonSdk = jeton
 const tracePg = []
 let pannePg
 let panneBlob
@@ -157,17 +160,18 @@ globalThis.fetch = async (entree, options) => {
   const auth = requete.headers.get('authorization')
   const condition = requete.headers.get('x-if-match')
   traceBlob.push({ methode: requete.method, auth, condition, url })
-  assert(['vercel.com', 'fixtures.private.blob.vercel-storage.com'].includes(url.hostname))
+  const domaine = `${storeSdk.toLowerCase()}.private.blob.vercel-storage.com`
+  assert(['vercel.com', domaine].includes(url.hostname))
   if (requete.method === 'GET') {
-    assert.equal(url.hostname, 'fixtures.private.blob.vercel-storage.com')
+    assert.equal(url.hostname, domaine)
     if (!auth) return new Response(null, { status: 403 })
-    assert.equal(auth, `Bearer ${jeton}`)
+    assert.equal(auth, `Bearer ${jetonSdk}`)
     assert.equal(url.searchParams.get('cache'), '0')
     return objet ? new Response(objet.texte, { headers: { etag: objet.etag } })
       : new Response(null, { status: 404 })
   }
-  assert.equal(auth, `Bearer ${jeton}`)
-  assert.equal(requete.headers.get('x-vercel-blob-store-id'), 'fixtures')
+  assert.equal(auth, `Bearer ${jetonSdk}`)
+  assert.equal(requete.headers.get('x-vercel-blob-store-id'), storeSdk)
   if (requete.method === 'PUT') {
     assert.equal(requete.headers.get('x-vercel-blob-access'), 'private')
     const pathname = url.searchParams.get('pathname')
@@ -179,14 +183,14 @@ globalThis.fetch = async (entree, options) => {
     objet = { texte, etag: `"${++numero}"`, pathname }
     if (panneBlob === 'reponse-perdue') throw new Error('Réponse perdue après écriture')
     return Response.json({
-      url: `https://fixtures.private.blob.vercel-storage.com/${pathname}`,
+      url: `https://${domaine}/${pathname}`,
       pathname, etag: objet.etag
     })
   }
   assert.equal(requete.method, 'POST')
   assert.match(url.pathname, /\/delete$/)
   const corps = await requete.json()
-  assert.deepEqual(corps.urls, [`https://fixtures.private.blob.vercel-storage.com/${objet.pathname}`])
+  assert.deepEqual(corps.urls, [`https://${domaine}/${objet.pathname}`])
   if (panneBlob === 'nettoyage') return Response.json({
     error: { code: 'forbidden', message: 'Suppression refusée' }
   }, { status: 403 })
@@ -195,7 +199,8 @@ globalThis.fetch = async (entree, options) => {
 }
 
 const { default: neon } = await import('../../api/recette-neon.js')
-const { default: blob } = await import('../../api/recette-blob.js')
+const { creerSondeBlob, default: sondeDeployee } = await import('../../api/recette-blob.js')
+const blob = creerSondeBlob(createHash('sha256').update('fixtures').digest('hex'))
 
 beforeEach(() => {
   Object.assign(env, {
@@ -209,6 +214,8 @@ beforeEach(() => {
     'VERCEL_BLOB_PROXY_THROUGH_ALTERNATIVE_API', 'NEXT_PUBLIC_VERCEL_BLOB_PROXY_THROUGH_ALTERNATIVE_API']) delete env[nom]
   tracePg.length = 0
   traceBlob.length = 0
+  storeSdk = 'fixtures'
+  jetonSdk = jeton
   pannePg = panneBlob = objet = preuveInvisible = null
   numero = 0
 })
@@ -243,6 +250,34 @@ test('la garde refuse toutes les cibles hors recette avant un appel fournisseur'
   }
   assert.deepEqual(tracePg, [])
   assert.deepEqual(traceBlob, [])
+})
+
+test('l’URL unique du déploiement est refusée par les deux sondes avant accès fournisseur', async () => {
+  const deploiement = 'deploiement-unique.example.invalid'
+  const precedente = env.VERCEL_URL
+  env.VERCEL_URL = deploiement
+  try {
+    for (const handler of [neon, blob]) {
+      for (const headers of [
+        { host: deploiement, origin: `https://${deploiement}`, 'x-forwarded-host': deploiement },
+        { host: deploiement, origin: `https://${hote}`, 'x-forwarded-host': hote },
+        { host: hote, origin: `https://${deploiement}`, 'x-vercel-deployment-url': deploiement }
+      ]) {
+        const refus = await appeler(handler, { headers })
+        assert.equal(refus.code, 403)
+        assert.deepEqual(refus.corps, { statut: 'ORIGINE_REFUSEE' })
+      }
+    }
+    assert.deepEqual(tracePg, [])
+    assert.deepEqual(traceBlob, [])
+    const reponse = await appeler(neon, { headers: {
+      host: hote, origin: `https://${hote}`, 'x-forwarded-host': hote, 'x-vercel-deployment-url': deploiement
+    } })
+    assert.equal(reponse.code, 200)
+  } finally {
+    if (precedente === undefined) delete env.VERCEL_URL
+    else env.VERCEL_URL = precedente
+  }
 })
 
 test('Neon refuse les URL inattendues avant de créer le pool', async () => {
@@ -293,11 +328,53 @@ test('Blob refuse le jeton absent, un autre store et une API alternative avant t
   assert.equal((await appeler(blob)).corps.statut, 'CONFIGURATION_BLOB_ABSENTE')
   env.BLOB_RECETTE_READ_WRITE_TOKEN = jeton
   env.BLOB_RECETTE_STORE_ID = 'store_autre'
-  assert.equal((await appeler(blob)).corps.statut, 'STORE_BLOB_INATTENDU')
+  assert.equal((await appeler(blob)).corps.statut, 'CIBLE_BLOB_NON_APPROUVEE')
   env.BLOB_RECETTE_STORE_ID = 'store_fixtures'
   env.VERCEL_BLOB_API_URL = 'https://autre.invalid'
   assert.equal((await appeler(blob)).corps.statut, 'API_BLOB_ALTERNATIVE_REFUSEE')
   assert.deepEqual(traceBlob, [])
+})
+
+test('Blob exige la référence indépendante et conserve la casse du quatrième segment', async () => {
+  const cible = 'FixtureMixte'
+  const nominal = creerSondeBlob(createHash('sha256').update(cible).digest('hex'))
+  for (const [store, token, statut] of [
+    ['store_AutreFixture', 'vercel_blob_rw_AutreFixture_fictif', 'CIBLE_BLOB_NON_APPROUVEE'],
+    ['store_fixturemixte', 'vercel_blob_rw_FixtureMixte_fictif', 'CIBLE_BLOB_NON_APPROUVEE'],
+    ['store_FixtureMixte', 'vercel_blob_rw_fixturemixte_fictif', 'STORE_BLOB_INATTENDU'],
+    ['FixtureMixte', 'vercel_blob_rw_AutreFixture_fictif', 'STORE_BLOB_INATTENDU'],
+    ['FixtureMixte', 'vercel_blob_rw_FixtureMixte_', 'FORMAT_JETON_BLOB_INATTENDU'],
+    ['store_store_FixtureMixte', 'vercel_blob_rw_FixtureMixte_fictif', 'CONFIGURATION_BLOB_ABSENTE']
+  ]) {
+    env.BLOB_RECETTE_STORE_ID = store
+    env.BLOB_RECETTE_READ_WRITE_TOKEN = token
+    const refus = await appeler(nominal)
+    assert.equal(refus.code, 503)
+    assert.deepEqual(refus.corps, { statut })
+  }
+  env.BLOB_RECETTE_STORE_ID = 'store_fixtures'
+  env.BLOB_RECETTE_READ_WRITE_TOKEN = jeton
+  assert.deepEqual((await appeler(sondeDeployee)).corps, { statut: 'CIBLE_BLOB_NON_APPROUVEE' })
+  assert.deepEqual(traceBlob, [])
+})
+
+test('Blob accepte les deux formats de l’identifiant épinglé', async () => {
+  env.BLOB_RECETTE_STORE_ID = 'fixtures'
+  assert.equal((await appeler(blob)).code, 200)
+  env.BLOB_RECETTE_STORE_ID = 'store_fixtures'
+  assert.equal((await appeler(blob)).code, 200)
+})
+
+test('le SDK installé transmet la casse exacte à l’API et utilise le nom DNS canonique', async () => {
+  const manifeste = JSON.parse(readFileSync(new URL('../../node_modules/@vercel/blob/package.json', import.meta.url), 'utf8'))
+  assert.equal(manifeste.version, '2.4.0')
+  storeSdk = 'FixtureMixte'
+  jetonSdk = 'vercel_blob_rw_FixtureMixte_essai'
+  const nominal = creerSondeBlob(createHash('sha256').update(storeSdk).digest('hex'))
+  env.BLOB_RECETTE_READ_WRITE_TOKEN = jetonSdk
+  env.BLOB_RECETTE_STORE_ID = 'store_' + storeSdk
+  assert.equal((await appeler(nominal)).code, 200)
+  assert(traceBlob.some(trace => trace.url.hostname === 'fixturemixte.private.blob.vercel-storage.com'))
 })
 
 test('le vrai SDK Blob envoie le jeton explicite, le cache désactivé et les deux écritures conditionnelles', async () => {
@@ -321,6 +398,8 @@ test('Blob nettoie après une réponse perdue et signale un nettoyage refusé', 
   assert.equal(objet, null)
   assert.deepEqual(traceBlob.slice(-2).map(x => x.methode), ['POST', 'GET'])
   traceBlob.length = 0
+  storeSdk = 'fixtures'
+  jetonSdk = jeton
   panneBlob = 'nettoyage'
   const refus = await appeler(blob)
   assert.equal(refus.code, 503)
