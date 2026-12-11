@@ -874,6 +874,52 @@ Le diff par rapport à `26117ee` comprend quatre fichiers déjà suivis et huit 
 | Isolation Blob | Une paire jeton/store remplacée simultanément peut rester cohérente. Lot 03 : preuve indépendante avant le premier POST. Lot 05 : garde serveur avant tout appel Blob et test hors réseau d’une paire étrangère cohérente. [Critère d’intégration](ROADMAP.md#critère-dintégration-blob-du-lot-05) |
 | Estimation | La Roadmap conserve l’historique de 110–174 h. Le dernier suivi du lot 05 retient 38–65 h actives, dont 16–27 h de Codex autonome, 8–14 h d’interventions de la responsable et 14–24 h de validation et recette. Ce contrôle du lot 03 ne modifie pas cette estimation. |
 
+
+### Passage du 10/12/2026 — Publication des sondes étendues
+
+La responsable a approuvé les deux commits locaux et la publication de la seule branche de travail. Avant le push, `git --no-optional-locks status --short --branch --untracked-files=all` a relevé uniquement `PLAN-LOT-04.md` non suivi. `git --no-pager log --reverse --format='%H %P %s' --name-status origin/feature/preparation-environnements..HEAD` a retrouvé exclusivement les huit chemins du commit `a1926ac` et les trois du commit documentaire `b5004df`. Les références ont été comparées localement puis par `git -c credential.helper= -c http.extraHeader= ls-remote --heads https://github.com/MarieC2023/FamillesRuralesSGG.git refs/heads/main refs/heads/develop refs/heads/feature/preparation-environnements`.
+
+```powershell
+git -c push.followTags=false -c push.recurseSubmodules=no -c remote.origin.mirror=false push origin refs/heads/feature/preparation-environnements:refs/heads/feature/preparation-environnements
+```
+
+La commande a avancé la branche de travail de `26117ee` à `b5004df`. La lecture postérieure a confirmé `main` à `3a82bfa`, `develop` à `26117ee` et la branche de travail à `b5004df`. `git merge-base --is-ancestor develop feature/preparation-environnements` a réussi. Le répertoire isolé de `develop` était propre.
+
+Les ressources publiques GitHub `commits/{sha}/status`, `commits/{sha}/check-runs`, `deployments?sha={sha}&per_page=10` et `deployments/8448443232/statuses?per_page=3` ont d’abord indiqué `pending`, puis `success` pour la Preview du commit `b5004dfeea713f835607894ddaf56173dbe43f5b`. Trois GET sans cookie ni suivi des redirections, sur `/`, `/api/recette-neon` et `/api/recette-blob`, ont renvoyé `302` vers `https://vercel.com/sso-api`. Les GET n’exécutent aucune sonde. La fiche du déploiement répond en HTTP 200 anonymement sans journal de compilation dans la réponse exploitable. Les Build Logs sont à vérifier dans le tableau de bord authentifié. L’intégration est conditionnée au contrôle des Build Logs, des portées et aux deux POST authentifiés qui doivent retourner `404 INTROUVABLE`. [Déploiement Vercel](https://vercel.com/maries-projects-c8af82d2/familles-rurales-sgg/7p6CesjExm86b39biZ7ggF8zr8h7)
+
+
+**Preuves observées sur la Preview feature.** La responsable a ouvert le déploiement protégé et confirmé `feature/preparation-environnements`, `b5004df`, environnement Preview et statut Ready. Les Build Logs n’affichent aucune erreur ni aucun avertissement. L’installation a porté sur 294 packages, Vite 6.4.6 a transformé 186 modules et compilé en 3,73 s. Le déploiement et la création du cache ont réussi. Dans All Environments, les quatre variables étaient affectées exclusivement à Preview / develop, sans doublon visible ni variable partagée liée au projet. Le store `familles-rurales-sgg-recette` est privé en FRA1 et aucune liaison automatique Blob n’était visible. Le relevé du store indiquait 0 B stocké, 0/10 000 opérations simples, 16/2 000 avancées et 0 B/10 GB de transfert. Sur la Preview feature authentifiée, la console a renvoyé `neon 404 INTROUVABLE` et `blob 404 INTROUVABLE`.
+
+**Conclusions de la revue du code.** Le contrôle dans `server/recette/sonde.js` évalue environnement, branche et marqueur de recette avant l’appel du gestionnaire fournisseur. Dans les tests hors réseau, la trace des clients simulés est vide sur les branches refusées. Ces deux éléments étayent le refus avant appel au fournisseur. Les deux réponses HTTP et les compteurs agrégés ne mesurent pas directement les appels aux fournisseurs dans la Preview.
+
+**Intégration dans develop.** L’arbre isolé de `develop` était propre et ses références locale et distante pointaient sur `26117ee`. La comparaison a retrouvé les deux commits approuvés et leurs onze chemins, sans écart. `git diff --check develop..feature/preparation-environnements` et le contrôle d’ascendance ont réussi.
+
+```powershell
+git merge --ff-only b5004dfeea713f835607894ddaf56173dbe43f5b
+git -c push.followTags=false -c push.recurseSubmodules=no -c remote.origin.mirror=false push origin refs/heads/develop:refs/heads/develop
+```
+
+L’avance rapide n’a créé aucun commit de fusion. Après publication, la lecture GitHub et les références locales ont confirmé `develop` et la branche de travail à `b5004df`, ainsi que `main` à `3a82bfa`. Le répertoire isolé est propre et synchronisé. La recette connectée doit cibler le nouveau déploiement de `develop`.
+
+
+**Preview de develop après publication.** Les statuts GitHub du commit `b5004df` ont confirmé le succès Vercel à 18 h 31, heure de Paris. L’identifiant Vercel `cUHQwbHSVzUnc5VDtLQVrBvuZjZr` et l’hôte unique `familles-rurales-ebj5oyg6g-maries-projects-c8af82d2.vercel.app` diffèrent de ceux de la Preview feature. GitHub a réutilisé l’identifiant Preview `8448443232` et ajouté un statut pour ce nouvel hôte. Sur l’[alias develop](https://familles-rurales-sgg-git-develop-maries-projects-c8af82d2.vercel.app) et l’URL unique, les GET anonymes vers l’accueil et les deux routes ont tous renvoyé `302` vers Vercel Authentication. Les Build Logs de develop et la recette connectée restent à relever avec le compte autorisé. Aucun POST connecté Neon ou Blob n’a été exécuté par Codex. [Déploiement Vercel de develop](https://vercel.com/maries-projects-c8af82d2/familles-rurales-sgg/cUHQwbHSVzUnc5VDtLQVrBvuZjZr)
+
+**Relevé groupé pour la Preview de develop.** Utiliser la [campagne publiée](RECETTE-LOT-03.md) avec le commit et l’identifiant du déploiement `develop` effectivement testés. Consigner, dans cet ordre, les éléments suivants.
+
+1. Statut du build, protection, libellé de la branche et portées des quatre variables. Confirmer côté tableau de bord la cible Neon de recette autorisée et l’absence de lien vers la production. Relever les compteurs avant les deux POST.
+2. Sur l’alias authentifié, relever pour Neon `200 OK`, `fra1`, TLS, SCRAM-SHA-256-PLUS, quatre transactions, au moins deux backends et `ecritureAnnulee: true`. La sonde clôt le pool après avoir constaté l’absence de la ligne depuis l’autre connexion. Suspendre cette sonde si la cible ou la protection de la Preview est incertaine.
+3. Avant le premier POST de recette Blob, documenter le verdict de la comparaison avec l’Unique Store ID relevé séparément, la provenance masquée du jeton et le rattachement au déploiement identifié. En cas d’écart ou de doute, suspendre Blob.
+4. Appeler Blob séparément. Relever `200 OK`, `fra1`, refus anonyme, `conflitETag: 412`, version gagnante relue à l’origine et `objetSupprime: true`. Contrôler en lecture seule le préfixe temporaire. Si un résidu est signalé, suspendre le rejeu et relever le chemin expurgé avant toute décision de nettoyage.
+5. Les deux appels séparés prouvent les parcours nominaux depuis Vercel. Les simulations hors réseau couvrent l’absence de configuration de l’autre service et les pannes simulées. La campagne connectée ne provoque aucune panne. Rejouer les parcours publics et les neuf PDF, puis relever les écarts d’usage Vercel, Neon et Blob. Pour chaque compteur, calculer la marge sur le quota applicable. Relever une marge d’au moins 30 % ou documenter l’écart, y compris si un compteur est différé ou agrégé.
+
+#### Absence de résidu Blob et chronologie de configuration
+
+La responsable a confirmé l’absence d’objet sous `sondes-lot-03/` dans le store de recette. Les deux variables Blob existaient avant le déploiement `b5004df`. Aucune modification de configuration ni nouvelle tentative. Le détail des horodatages et leur portée probante figurent dans [la recette connectée](RECETTE-LOT-03.md#retour-connecté-sur-lalias-canonique-develop-b5004df).
+
+#### Premier POST connecté rapporté le 10/12/2026
+
+Le POST Neon effectué dans Firefox sur l’URL unique de develop à `b5004df` a renvoyé `403 ORIGINE_REFUSEE` après 526 ms. La revue du commit confirme que seul l’alias de branche satisfait la garde partagée. Le 403 intervient avant le contrôle de région et l’appel fournisseur selon le code. Reprendre sur l’alias authentifié associé à ce commit. Blob attend la vérification indépendante de son Unique Store ID. L’authentification et l’administration du lot 04 utilisent elles aussi une origine de recette canonique. Tester l’alias et le refus explicite de l’URL unique dans leur campagne. [Détail et reprise](RECETTE-LOT-03.md#premier-retour-connecté-du-10122026)
+
 ## 5. Ressources et ordre d'exécution après autorisation
 
 | Ressource de recette | Configuration proposée et contrôle avant de continuer |
