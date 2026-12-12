@@ -9,9 +9,14 @@ assert(harnais, 'Chemin du harnais Chrome local requis')
 const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(harnais))
 
 test('modale sur deux pages réelles et administration avec session serveur locale', async t => {
-  const { hote, origine } = await lancerRecetteLocale({ role: 'ADMIN' })
+  const { hote, origine } = await lancerRecetteLocale({ role: 'ADMIN', modeCatalogue: 'v3' })
   t.after(() => hote.close())
   const { envoyer, evaluer, capture, erreurs } = await ouvrirChromeRecette(t)
+  const redistribution = process.env.FR_REDISTRIBUTION === '1'
+  if (redistribution) {
+    await envoyer('Emulation.setDeviceMetricsOverride', { width: 720, height: 500, deviceScaleFactor: 2, mobile: false })
+  }
+  const capturer = nom => capture(redistribution ? nom + '-redistribution' : nom)
   await envoyer('Page.enable')
   await envoyer('Network.enable')
   const sources = ['/RestaurantScolaire', '/AccueilDeLoisirs']
@@ -36,7 +41,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     assert.equal(await evaluer('location.pathname'), chemin)
     assert.equal(await evaluer('document.querySelector("main h1").textContent.length > 0'), true)
     assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
-    if (chemin === sources[0]) await capture('connexion-site')
+    if (chemin === sources[0]) await capturer('connexion-site')
     await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await attendre(() => evaluer('!document.querySelector(".gestion-connexion") && document.activeElement.matches(".connexion-navigation")'), 'Restitution du focus')
@@ -59,7 +64,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await attendre(() => evaluer('document.querySelector(".gestion-titre h1")?.textContent === "Tableau de bord"'), 'Session et tableau validés')
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-compteurs"))'), 'Données documentaires chargées')
   assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
-  await capture('tableau-direction-site')
+  await capturer('tableau-direction-site')
   if (await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')) {
     await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
     await attendre(() => evaluer('document.activeElement.textContent === "Fermer le menu"'), 'Focus dans la navigation')
@@ -67,6 +72,21 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     assert.equal(await evaluer('document.activeElement.textContent'), 'Menu')
   }
+  await evaluer('Array.from(document.querySelectorAll(".gestion-carte button")).find(b => b.textContent === "Ajouter un menu").click()')
+  await attendre(() => evaluer('document.querySelector("#document-categorie")?.value === "restauration.menus"'), 'Action rapide avec catégorie choisie')
+  await saisir('document-titre', 'Brouillon de recette navigateur')
+  await evaluer('document.querySelector("#document-titre").form.requestSubmit()')
+  await attendre(() => evaluer('document.querySelector("#titre-edition")?.textContent === "Modifier le brouillon"'), 'Brouillon créé avec les API locales')
+  await capturer('edition-document')
+  const menuMobile = await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')
+  if (menuMobile) await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent === "Centre de loisirs" && b.getClientRects().length)'), 'Navigation loisirs visible')
+  await evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).find(b => b.textContent === "Centre de loisirs").click()')
+  await attendre(() => evaluer('Boolean(document.querySelector("#rubrique-titre"))'), 'Éditeur des rubriques')
+  await saisir('rubrique-titre', 'Rubrique de recette navigateur')
+  await evaluer('document.querySelector("#rubrique-titre").form.requestSubmit()')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll("#rubrique option")).some(o => o.textContent === "Rubrique de recette navigateur")'), 'Rubrique enregistrée en V3')
+  await capturer('rubriques')
   await evaluer('document.querySelector("#bouton-gestion-compte").click()')
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-panneau button"))'), 'Panneau Mon compte')
   await evaluer('document.querySelector(".gestion-panneau button").click()')

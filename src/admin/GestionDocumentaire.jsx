@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import CadreAdministration from './CadreAdministration.jsx'
-import { appelComptes } from './client.js'
+import GestionComptes from './GestionComptes.jsx'
+import EditeurDocuments from './documents/EditeurDocuments.jsx'
+import EcranRubriques from './documents/EcranRubriques.jsx'
 import { sourceDocuments } from './documents/clientDocuments.js'
 import { CATEGORIES_DOCUMENTAIRES } from '../../shared/categories-documentaires.js'
 
@@ -21,26 +23,14 @@ function ListeDocuments({ documents, messageVide }) {
   </li>)}</ul>
 }
 
-function Comptes() {
-  const [comptes, setComptes] = useState({})
-  useEffect(() => {
-    const controleur = new AbortController()
-    appelComptes('', { signal: controleur.signal })
-      .then(reponse => { if (!controleur.signal.aborted) setComptes(reponse) })
-      .catch(() => { if (!controleur.signal.aborted) setComptes({ indisponible: true }) })
-    return () => controleur.abort()
-  }, [])
-  if (comptes.indisponible) return <p role="alert">La liste des utilisateurs est indisponible.</p>
-  if (!comptes.comptes) return <p role="status">Chargement des utilisateurs…</p>
-  if (!comptes.comptes.length) return <p>Aucun utilisateur dans ton périmètre.</p>
-  return <ul className="gestion-liste">{comptes.comptes.map(compte => <li key={compte.id}>
-    <strong>{compte.nom ?? compte.identifiant}</strong><span>{compte.role} · {compte.etat}</span>
-  </li>)}</ul>
-}
-
 export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, surDeconnexion, erreurSession }) {
   const [donnees, setDonnees] = useState(null)
   const [filtre, setFiltre] = useState('')
+  const [categorieInitiale, setCategorieInitiale] = useState('')
+  const categorieAutorisee = id => role !== 'MANAGER' ||
+    ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures'].includes(id)
+  const categories = Object.fromEntries(Object.entries(CATEGORIES_DOCUMENTAIRES).filter(([id]) =>
+    categorieAutorisee(id) && (vue === 'Corbeille' || id.startsWith(prefixeVue[vue] ?? ''))))
   useEffect(() => {
     let actif = true
     Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
@@ -53,23 +43,28 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         })
       })
     return () => { actif = false }
-  }, [role])
+  }, [role, vue])
 
   const documents = donnees?.documents ?? []
   const actifs = documents.filter(doc => !doc.trashedAt)
   const affiches = actifs.filter(doc => !filtre || doc[filtre])
   const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' connus dans le catalogue' :
     'Mesure indisponible'
-  const tableau = vue === 'Tableau de bord'
 
-  return <CadreAdministration entrees={entrees} vue={vue} changerVue={changerVue} role={libelleRole}
+  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); changerVue(entree) }} role={libelleRole}
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
-    {vue === 'Utilisateurs' ? <section className="gestion-carte"><Comptes /></section> :
+    {vue === 'Utilisateurs' ? <section className="gestion-carte"><GestionComptes role={role} /></section> :
       vue === 'Maintenance' ? <section className="gestion-carte"><p>Les données d’exécution des purges restent à raccorder.</p></section> :
+      vue !== 'Tableau de bord' ? <>
+        <EditeurDocuments key={vue + categorieInitiale} source={sourceDocuments}
+          categories={categories} initialCategorie={categorieInitiale} corbeille={vue === 'Corbeille'}
+          autoriserSuppressionAnticipee={role !== 'MANAGER'} />
+        {vue === 'Centre de loisirs' && role !== 'MANAGER' && <EcranRubriques />}
+      </> :
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :
-      tableau ? <>
+      <>
         <div className="gestion-compteurs" aria-label="Publications par statut">{statuts.map(([cle, libelle]) =>
           <button type="button" key={cle} aria-pressed={filtre === cle}
             onClick={() => setFiltre(filtre === cle ? '' : cle)}>{libelle}<strong>{actifs.filter(doc => doc[cle]).length}</strong></button>
@@ -82,8 +77,13 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
           <div>
             <section className="gestion-carte">
               <h2>Actions rapides</h2>
-              {entrees.filter(entree => Object.hasOwn(prefixeVue, entree)).map(entree =>
-                <button type="button" key={entree} onClick={() => changerVue(entree)}>Voir {entree.toLowerCase()}</button>)}
+              {[
+                ['Ajouter un menu', 'Restauration scolaire', 'restauration.menus'],
+                ['Ajouter une fiche d’allergènes', 'Restauration scolaire', 'restauration.allergenes'],
+                ['Ajouter un planning', 'Centre de loisirs', 'loisirs.mercredis'],
+                ['Actualiser un document', 'Documents administratifs', 'administratif']
+              ].filter(([, entree]) => entrees.includes(entree)).map(([nom, entree, categorie]) =>
+                <button type="button" key={nom} onClick={() => { setCategorieInitiale(categorie); changerVue(entree) }}>{nom}</button>)}
             </section>
             <section className="gestion-carte"><h2>Nettoyage</h2>
               <p>{documents.length - actifs.length} document(s) en corbeille.</p>
@@ -98,9 +98,6 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
               <li key={event.id}><span>{event.action.replaceAll('_', ' ')}</span><time dateTime={event.at}>
                 {affichageDate.format(new Date(event.at))}</time></li>)}</ul> : <p>Aucune activité enregistrée.</p>}
         </section>}
-      </> : <section className="gestion-carte">
-        <ListeDocuments documents={vue === 'Corbeille' ? documents.filter(doc => doc.trashedAt) :
-          actifs.filter(doc => doc.category.startsWith(prefixeVue[vue]))} messageVide="Aucun document dans cet espace." />
-      </section>}
+      </>}
   </CadreAdministration>
 }

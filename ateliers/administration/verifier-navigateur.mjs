@@ -20,7 +20,7 @@ test('connexion et tableau de bord de direction sur données synthétiques', asy
   await evaluer('document.querySelector(".secondaire").click()')
   await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-  await attendre(() => evaluer('!document.querySelector("dialog").open && document.activeElement.textContent === "Connexion"'), 'Échap et retour du focus')
+  await attendre(() => evaluer('!document.querySelector("dialog")?.open && document.activeElement.textContent === "Connexion"'), 'Échap et retour du focus')
   await evaluer('document.querySelector("header nav button").click()')
 
   async function remplir(identifiant, motDePasse) {

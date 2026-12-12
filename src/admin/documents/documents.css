@@ -1,0 +1,32 @@
+.atelier-documents {
+  color: var(--color-text, #444);
+  background: var(--color-background-opaque, #fff9f1);
+  font-family: var(--font-texte, Lato, sans-serif);
+}
+
+.atelier-documents h1,
+.atelier-documents h2,
+.atelier-documents h3 {
+  font-family: var(--font-titre, Quicksand, sans-serif);
+  font-weight: 700;
+}
+
+.atelier-documents-action {
+  --bs-btn-color: #222;
+  --bs-btn-bg: var(--color-accent, #ff6b6b);
+  --bs-btn-border-color: var(--color-accent, #ff6b6b);
+  --bs-btn-hover-color: #222;
+  --bs-btn-hover-bg: #fa8c82;
+  --bs-btn-hover-border-color: #fa8c82;
+}
+
+.atelier-documents :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.atelier-documents-apercu {
+  border-inline-start: 4px solid var(--color-secondary, #a0d2eb);
+  background: white;
+  padding: 1rem;
+}

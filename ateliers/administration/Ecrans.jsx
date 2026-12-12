@@ -50,7 +50,10 @@ function ConnexionAtelier({ surConnexion }) {
     <footer id="contact">Familles Rurales – Saint-Georges-des-Gardes</footer>
     {ouverte && <Connexion authentifier={authentifier} surConnexion={surConnexion}
       messageErreur={() => 'Identifiant ou mot de passe incorrect.'}
-      surFermeture={() => { setOuverte(false); bouton.current?.focus() }} />}
+      surFermeture={() => {
+        setOuverte(false)
+        requestAnimationFrame(() => bouton.current?.focus())
+      }} />}
   </>
 }
 

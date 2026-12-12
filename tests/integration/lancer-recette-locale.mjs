@@ -10,8 +10,9 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0 } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1' } = {}) {
   assert(['ADMIN', 'MANAGER'].includes(role))
+  assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = await histoire(role)
   const { catalogue, octets } = preparerMigrationSynthetique()
   const memoire = portMemoire(catalogue)
@@ -38,6 +39,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0 } = {}) {
   await once(hote, 'listening')
   origine = 'http://127.0.0.1:' + hote.address().port
   documents = monterDocuments({
+    lectureSeule: modeCatalogue === 'lecture-seule',
     origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge: () => instant,
     lireEvenementsComptes: async () => fixture.journal.map((action, index) => ({
       action, id: id(910 + index), at: instant, acteur: null, cible: null
@@ -49,7 +51,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0 } = {}) {
       return { octets: contenu, mediaType: 'application/pdf' }
     },
     ouvrirStockage: () => ({
-      ...memoire,
+      ...memoire, modeCatalogue,
       async lireFichier(chemin) { return octets.has(chemin) ? new Response(octets.get(chemin)).body : null },
       async deposerFichier(chemin, contenu) {
         assert(!octets.has(chemin), 'Chemin synthétique déjà utilisé')

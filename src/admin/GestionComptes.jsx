@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react'
+import { appelComptes, messageAuth } from './client.js'
+
+export default function GestionComptes({ role }) {
+  const [comptes, setComptes] = useState(null)
+  const [message, setMessage] = useState('')
+  const [jeton, setJeton] = useState(null)
+  const [enCours, setEnCours] = useState(false)
+  const [demande, setDemande] = useState(null)
+
+  useEffect(() => {
+    const controleur = new AbortController()
+    appelComptes('', { signal: controleur.signal }).then(resultat => setComptes(resultat.comptes))
+      .catch(erreur => { if (erreur.name !== 'AbortError') setMessage(messageAuth(erreur)) })
+    return () => controleur.abort()
+  }, [])
+
+  async function agir(chemin, corps, method = 'POST') {
+    setEnCours(true)
+    setMessage('')
+    setJeton(null)
+    try {
+      const resultat = await appelComptes(chemin, { corps, method })
+      if (resultat.jeton) setJeton(resultat.jeton)
+      setDemande(null)
+      setComptes((await appelComptes()).comptes)
+    } catch (erreur) {
+      setMessage(messageAuth(erreur))
+    } finally {
+      setEnCours(false)
+    }
+  }
+
+  function creer(evenement) {
+    evenement.preventDefault()
+    const formulaire = evenement.currentTarget
+    const valeurs = new FormData(formulaire)
+    formulaire.reset()
+    agir('', { identifiant: valeurs.get('identifiant'), nom: valeurs.get('nom'), role: valeurs.get('role') })
+  }
+
+  return (
+    <section>
+      <h2>Comptes</h2>
+      {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
+      {jeton && (
+        <div className="fr-admin-revelation">
+          <p>Remets ce code directement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>
+          <p><code>{jeton}</code></p>
+          <button type="button" className="btn btn-outline-dark" onClick={() => setJeton(null)}>Masquer le code</button>
+        </div>
+      )}
+      <form onSubmit={creer}>
+        <fieldset disabled={enCours}>
+          <legend>Inviter un compte</legend>
+          <label className="form-label" htmlFor="nom-compte">Nom</label>
+          <input className="form-control mb-2" id="nom-compte" name="nom" required maxLength={120} />
+          <label className="form-label" htmlFor="identifiant-compte">Identifiant</label>
+          <input className="form-control mb-2" id="identifiant-compte" name="identifiant" required maxLength={30} />
+          <label className="form-label" htmlFor="role-compte">Profil</label>
+          <select className="form-select mb-2" id="role-compte" name="role">
+            <option value="MANAGER">Responsable restauration</option>
+            {role === 'SUPER_ADMIN' && <option value="ADMIN">Admin</option>}
+          </select>
+          <button type="submit" className="btn btn-dark">Créer l’invitation</button>
+        </fieldset>
+      </form>
+
+      {comptes?.length === 0 && <p>Aucun compte à afficher.</p>}
+      {!comptes && !message && <p role="status">Chargement des comptes…</p>}
+      {comptes?.map(compte => (
+        <article className="fr-admin-compte" key={compte.id}>
+          <h3>{compte.nom}</h3>
+          <p>{compte.identifiant} · {compte.role} · {compte.etat}</p>
+          {compte.etat !== 'desactive' && (
+            <div className="d-flex flex-wrap gap-2">
+              <button type="button" className="btn btn-outline-dark" disabled={enCours}
+                onClick={() => setDemande({ compte, action: 'recuperation' })}>Émettre un code</button>
+              <button type="button" className="btn btn-outline-dark" disabled={enCours}
+                onClick={() => setDemande({ compte, action: 'desactiver' })}>Désactiver</button>
+              {role === 'SUPER_ADMIN' && (
+                <button type="button" className="btn btn-outline-dark" disabled={enCours}
+                  onClick={() => setDemande({ compte, action: 'role' })}>Changer le profil</button>
+              )}
+            </div>
+          )}
+        </article>
+      ))}
+      {demande && (
+        <section className="fr-admin-revelation" aria-label="Confirmation du changement">
+          <p>Confirmer l’action pour {demande.compte.nom} ?</p>
+          <button type="button" disabled={enCours} className="btn btn-dark me-2" onClick={() => {
+            const id = demande.compte.id
+            if (demande.action === 'recuperation') agir(`/${id}/recuperation`, {})
+            else if (demande.action === 'desactiver') agir(`/${id}`, { etat: 'desactive' }, 'PATCH')
+            else agir(`/${id}`, { role: demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN' }, 'PATCH')
+          }}>Confirmer</button>
+          <button type="button" disabled={enCours} className="btn btn-link" onClick={() => setDemande(null)}>Annuler</button>
+        </section>
+      )}
+    </section>
+  )
+}

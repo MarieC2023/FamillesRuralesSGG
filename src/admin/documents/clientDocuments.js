@@ -21,10 +21,17 @@ const creerOperation = document => ({
 })
 const relire = resultat => appeler('/' + resultat.documentId)
 
+export const sourceRubriques = {
+  lire: () => appeler('', { base: '/api/admin/rubriques' }),
+  previsualiser: date => appeler('?date=' + encodeURIComponent(date), { base: '/api/admin/rubriques' }),
+  ecrire: (objet, operation) => appeler('', { base: '/api/admin/rubriques', method: 'POST', objet, operation })
+}
+
 export const sourceDocuments = {
   creerOperation,
   lister: () => appeler(),
   stockage: () => appeler('/stockage'),
+  versions: document => appeler('/' + document.id + '/versions'),
   journal: () => appeler('', { base: '/api/admin/journal' }),
   enregistrer(document, operation) {
     const contenu = { title: document.title.trim(), altText: document.altText?.trim() || null }
