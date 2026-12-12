@@ -10,14 +10,14 @@ import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
-import { listerPublications, projeterEmplacement, publicationVisible } from './regles.js'
+import { corbeilleRestaurable, listerPublications, projeterEmplacement, publicationVisible } from './regles.js'
 import { BLOCS_PUBLICS } from './emplacements.js'
 import { lireRubriques, modifierRubriques } from './rubriques.js'
 import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie } from './operations.js'
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
-import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, OCTETS_MAX, uuidValide } from './referentiel.js'
+import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
 const retourDepotDirect = '/api/documents/retour-depot-direct'
@@ -71,7 +71,7 @@ async function lireObjet(request, champs) {
 
 function projection(id, doc, revisions, maintenant) {
   const publication = publicationVisible(doc, maintenant)
-  const fin = doc.current?.endAt
+  const fin = (doc.next && Date.parse(doc.next.startAt) <= Date.parse(maintenant) ? doc.next : doc.current)?.endAt
   const contenu = doc.draft ?? doc.current ?? doc.next
   const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
     ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
@@ -83,6 +83,9 @@ function projection(id, doc, revisions, maintenant) {
       Date.parse(fin) <= Date.parse(maintenant)), dateFin: publication?.endAt ?? fin ?? null,
     brouillonDistinct: Boolean(doc.draft && !(publication && isDeepStrictEqual(doc.draft, contenuBrouillon(publication)))),
     trashedAt: doc.trash?.trashedAt ?? null,
+    recuperable: corbeilleRestaurable(doc, maintenant),
+    recuperableJusqua: doc.trash && new Date(Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS).toISOString(),
+    joursRecuperationRestants: doc.trash && Math.max(0, Math.ceil((Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS - Date.parse(maintenant)) / JOUR_MS)),
     ...(verificationDueAt ? { verificationDueAt, verificationARevoir: Date.parse(verificationDueAt) <= Date.parse(maintenant) } : {}),
     manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0,
     ...(doc.verifiedAt ? { verifiedAt: doc.verifiedAt } : {}),

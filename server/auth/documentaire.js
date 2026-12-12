@@ -1,11 +1,11 @@
 import { createHmac } from 'node:crypto'
 import { headersPourBetterAuth } from './cookies.js'
 import { accesMetier, peutGererDocuments, ROLES } from './permissions.js'
-import { lireAcces } from './sessions.js'
+import { lireAcces, sessionFraiche } from './sessions.js'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-export async function contexteDocumentaire(lirePreuve, cle) {
+export async function contexteDocumentaire(lirePreuve, cle, fraicheurSecondes) {
   if (!(cle instanceof Uint8Array) || cle.byteLength < 32) return null
   const preuve = await lirePreuve()
   if (!accesMetier(preuve) || !uuid.test(preuve.user_id) || !uuid.test(preuve.session_id) ||
@@ -26,7 +26,8 @@ export async function contexteDocumentaire(lirePreuve, cle) {
     async autoriser({ categorie, action }) {
       const actuelle = await relirePreuveCourante()
       return peutGererDocuments(actuelle, [categorie]) &&
-        (action !== 'supprimer_definitivement' || actuelle.role === ROLES.ADMIN || actuelle.role === ROLES.SUPER_ADMIN)
+        (action !== 'supprimer_definitivement' ||
+          [ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actuelle.role) && sessionFraiche(actuelle, fraicheurSecondes))
     },
     async autoriserDirection() {
       const actuelle = await relirePreuveCourante()
@@ -37,5 +38,5 @@ export async function contexteDocumentaire(lirePreuve, cle) {
 
 export function lireContexteDocumentaire(runtime, enTetes, cle) {
   const headers = headersPourBetterAuth(enTetes)
-  return contexteDocumentaire(() => lireAcces({ auth: runtime.auth, pool: runtime.pool, headers }), cle)
+  return contexteDocumentaire(() => lireAcces({ auth: runtime.auth, pool: runtime.pool, headers }), cle, runtime.config?.fraicheurSecondes)
 }

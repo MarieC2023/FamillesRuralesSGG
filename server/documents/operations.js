@@ -20,9 +20,9 @@ function intentionNormalisee(commande, scopeKey) {
   const { action, documentId } = commande
   if (action === 'creer' || action === 'modifier') {
     const { title, altText } = commande
-    exiger(typeof title === 'string' && title.trim() && (altText === null ||
+    exiger(typeof title === 'string' && title.trim() && (altText == null ||
       (typeof altText === 'string' && altText.trim())), 'CONTENU_INVALIDE')
-    const contenu = { title: title.trim(), altText: altText?.trim() ?? null }
+    const contenu = { title: title.trim(), ...(altText === undefined ? {} : { altText: altText?.trim() ?? null }) }
     if (action === 'creer') {
       exiger(categorieConnue(commande.category) && emplacementValide(commande.category, commande.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
       return { action, documentId, category: commande.category, slot: commande.slot, ...contenu }
@@ -91,7 +91,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     exiger(!document, 'CONFLIT_VERSION')
     catalogue.documents[documentId] = {
       category: intention.category, slot: intention.slot, version: 1, manualRank: null,
-      draft: { title, altText, fileId: null }, current: null, next: null, withdrawnAt: null, trash: null,
+      draft: { title, altText: altText ?? null, fileId: null }, current: null, next: null, withdrawnAt: null, trash: null,
       createdBy: acteur, updatedBy: acteur, createdAt: maintenant, updatedAt: maintenant
     }
     catalogue.categoryRevisions[intention.category] = (catalogue.categoryRevisions[intention.category] ?? 0) + 1
@@ -131,17 +131,17 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     document.draft.fileId = intention.dossier.pages[0].apercu
   } else if (action === 'modifier') {
     const contenu = document.draft?.fileId ? document.draft : document.current
-    document.draft = { title, altText, fileId: contenu?.fileId ?? null,
+    document.draft = { title, altText: altText === undefined ? document.draft?.altText ?? contenu?.altText ?? null : altText, fileId: contenu?.fileId ?? null,
       ...(contenu?.dossier ? { dossier: contenu.dossier } : {}) }
   } else if (action === 'publier') {
     const fichier = catalogue.files[document.draft?.fileId]
     exiger(fichier, 'AUCUN_FICHIER_VALIDE')
-    exiger(fichier.mediaType === 'application/pdf' || document.draft.altText, 'ALTERNATIVE_IMAGE_REQUISE')
     exiger(!document.next, 'PROGRAMMATION_A_CONFIRMER')
     const startAt = intention.startAt ?? maintenant
     const endAt = intention.endAt ?? null
     exiger(lireInstant(startAt) >= lireInstant(maintenant) &&
       (endAt === null || lireInstant(endAt) > lireInstant(startAt)), 'DATES_PUBLICATION_INVALIDES')
+    if (fichier.mediaType !== 'application/pdf') document.draft.altText ??= document.draft.title
     const publication = { ...document.draft, startAt, endAt }
     if (lireInstant(startAt) > lireInstant(maintenant)) {
       if (document.withdrawnAt !== null) document.current = null
@@ -408,7 +408,7 @@ export async function previsualiserDocument(stockage, options) {
   const { document, contenu, fichier } = await chargerPrevisualisation(stockage, options)
   const { documentId, version, vue } = options
   return {
-    documentId, version, vue, category: document.category, title: contenu.title, altText: contenu.altText,
+    documentId, version, vue, category: document.category, title: contenu.title, altText: contenu.altText ?? contenu.title,
     mediaType: fichier?.mediaType ?? null, startAt: contenu.startAt ?? null, endAt: contenu.endAt ?? null
   }
 }
