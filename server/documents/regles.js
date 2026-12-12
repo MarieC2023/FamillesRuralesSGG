@@ -57,6 +57,9 @@ function publierReferences(files, id, dossier) {
   const href = fichier => '/api/documents/' + id + '/fichiers/' + fichier
   return {
     pages: dossier.pages.map(({ numero, apercu }) => ({ numero, href: href(apercu) })),
-    annexes: dossier.annexes.map(fichier => ({ href: href(fichier), mediaType: files[fichier].mediaType }))
+    annexes: dossier.annexes.map(fichier => ({ href: href(fichier), mediaType: files[fichier].mediaType })),
+    ...(dossier.originauxPublics?.length ? { originaux: dossier.originauxPublics.map(fichier => ({
+      href: href(fichier), mediaType: files[fichier].mediaType
+    })) } : {})
   }
 }

@@ -5,6 +5,7 @@ import { monterDocuments } from '../../server/documents/montage.js'
 import { composerDossierValide } from '../../server/documents/composer-dossier.js'
 import { referencesFichiers, validerCatalogue } from '../../server/documents/catalogue.js'
 import { creerPointEntreeDocuments } from '../../server/documents/diffusion.js'
+import { marquerObjetInutilise } from '../../server/documents/nettoyage.js'
 import { executerIntention, lireFluxPrevisualisation, reserverDepot } from '../../server/documents/operations.js'
 import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { listerPublications } from '../../server/documents/regles.js'
@@ -219,6 +220,60 @@ test('la promotion v1 vers v2 est atomique, reprenable et interdite par défaut'
     return { changement: true }
   } }), { code: 'REGRESSION_VERSION_CATALOGUE' })
   assert.deepEqual(stockage.lireEtat(), apres)
+})
+
+test('le téléchargement choisi se termine quand la version suivante garde le même original privé', async () => {
+  const { stockage, demande, lectures } = preparer()
+  const fichiers = stockage.lireEtat().files
+  const avecLien = { ...demande, originauxPublics: [original] }
+  const avecDroit = { ...profil, usages: { ...profil.usages, telechargementOriginal: true } }
+  await assert.rejects(composerDossierValide(stockage, avecLien, { ...profil, operationId: id(410) }),
+    { code: 'USAGE_FICHIER_REFUSE' })
+  await composerDossierValide(stockage, avecLien, { ...avecDroit, operationId: id(410) })
+
+  const origine = 'https://recette.example.invalid'
+  const debut = '2026-12-10T12:00:00Z'
+  const fin = '2026-12-11T12:00:00Z'
+  let instant = maintenant
+  const traiter = creerPointEntreeDocuments({ origine, ouvrirStockage: async () => stockage, horloge: () => instant })
+  const chemin = origine + '/api/documents/' + id(1) + '/fichiers/' + original
+  const obtenir = () => traiter(new Request(chemin))
+  assert.equal((await obtenir()).status, 404)
+  const agir = (action, version, autres = {}) => executerIntention(stockage, {
+    ...profil, maintenant: instant, operationId: id(420 + version),
+    commande: { action, version, documentId: id(1), ...autres }
+  })
+  await agir('publier', 2)
+  const publicInitial = await obtenir()
+  assert.equal(publicInitial.status, 200)
+  assert.equal(publicInitial.headers.get('content-disposition'), 'attachment')
+  await publicInitial.body.cancel()
+  const [visible] = listerPublications(stockage.lireEtat(), categorie, instant)
+  assert.deepEqual(visible.dossier.originaux, [
+    { href: new URL(chemin).pathname, mediaType: 'application/pdf' }
+  ])
+
+  await agir('mettre_corbeille', 3)
+  assert.equal((await obtenir()).status, 404)
+  await agir('restaurer', 4)
+  const restaure = await obtenir()
+  assert.equal(restaure.status, 200)
+  await restaure.body.cancel()
+  await agir('modifier', 5, { title: 'Nouvelle version', altText: 'Programme' })
+  await composerDossierValide(stockage, { ...demande, version: 6 }, { ...profil, operationId: id(411) })
+  await agir('publier', 7, { startAt: debut, endAt: fin })
+  const partage = stockage.lireEtat()
+  assert(partage.documents[id(1)].current.dossier.originaux.some(source => source.id === original))
+  assert(partage.documents[id(1)].next.dossier.originaux.some(source => source.id === original))
+  assert.deepEqual(partage.files, fichiers)
+  assert.equal(await marquerObjetInutilise(stockage, partage.files[original], maintenant), null)
+  const lues = lectures()
+  instant = debut
+  assert.equal((await obtenir()).status, 404)
+  assert.equal(lectures(), lues)
+  assert.equal(await marquerObjetInutilise(stockage, partage.files[original], instant), null)
+  instant = fin
+  assert.equal((await obtenir()).status, 404)
 })
 
 test('les preuves, les droits et la version bloquent une composition divergente', async () => {

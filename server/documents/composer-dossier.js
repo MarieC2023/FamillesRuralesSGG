@@ -10,7 +10,7 @@ function exiger(condition, code) {
 // Les preuves d’original et de conversion proviennent des ports de validation serveur.
 // Les objets existent déjà. La composition n’écrit que le catalogue.
 export async function composerDossierValide(stockage, {
-  categorie, documentId, version, fichiersVerifies, pages, annexes, apercusVerifies
+  categorie, documentId, version, fichiersVerifies, pages, annexes, originauxPublics, apercusVerifies
 }, { autoriser, acteur, operationId, scopeKey, maintenant, plafonds, usages }) {
   exiger(await autoriser({ action: 'composer_dossier', acteur, documentId, categorie }) === true, 'DOCUMENT_INDISPONIBLE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
@@ -39,7 +39,7 @@ export async function composerDossierValide(stockage, {
     preuves.set(cle, preuve.apercu)
     if (!originaux.has(preuve.apercu)) octetsDerives += derive.sizeBytes
   }
-  const plan = await preparerDossier({ categorie, fichiersVerifies, pages, annexes }, {
+  const plan = await preparerDossier({ categorie, fichiersVerifies, pages, annexes, originauxPublics }, {
     autoriser: () => autoriser({ action: 'composer_dossier', acteur, documentId, categorie }),
     plafonds, usages, octetsDerives
   })
@@ -50,7 +50,8 @@ export async function composerDossierValide(stockage, {
       exiger(apercu, 'APERCU_NON_VERIFIE')
       return { ...page, apercu }
     }),
-    annexes: plan.annexes
+    annexes: plan.annexes,
+    ...(plan.originauxPublics.length ? { originauxPublics: plan.originauxPublics } : {})
   }
   return executerIntention(stockage, {
     commande: { action: 'composer_dossier', documentId, version, dossier },

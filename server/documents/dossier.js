@@ -20,7 +20,7 @@ function exiger(condition, code) {
 
 // Les métadonnées sont fournies par le validateur serveur, après lecture de l’objet à l’origine.
 // Les plafonds et capacités de la catégorie sont injectés. Ce module ne change aucun état de publication.
-export async function preparerDossier({ categorie, fichiersVerifies, pages, annexes }, {
+export async function preparerDossier({ categorie, fichiersVerifies, pages, annexes, originauxPublics = [] }, {
   autoriser, plafonds, usages, octetsDerives = 0
 }) {
   exiger(categorieConnue(categorie) && await autoriser({ categorie }) === true, 'DOCUMENT_INDISPONIBLE')
@@ -70,5 +70,13 @@ export async function preparerDossier({ categorie, fichiersVerifies, pages, anne
       !telecharges.has(id), 'ANNEXE_DOSSIER_INVALIDE')
     telecharges.add(id)
   }
-  return { categorie, originaux: [...originaux.values()], pages: pagesOrdonnees, annexes: [...telecharges], octetsOriginaux }
+  exiger(Array.isArray(originauxPublics) && (originauxPublics.length === 0 || usages.telechargementOriginal === true),
+    'USAGE_FICHIER_REFUSE')
+  const publics = new Set(originauxPublics)
+  exiger(publics.size === originauxPublics.length && originauxPublics.every(id =>
+    originaux.has(id) && !telecharges.has(id) && originaux.get(id).mediaType !== docx), 'ORIGINAL_PUBLIC_INVALIDE')
+  return {
+    categorie, originaux: [...originaux.values()], pages: pagesOrdonnees, annexes: [...telecharges],
+    originauxPublics: [...publics], octetsOriginaux
+  }
 }

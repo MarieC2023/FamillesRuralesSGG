@@ -20,14 +20,15 @@ export async function preparerDiffusionPublique(stockage, { documentId, nomHisto
     const publication = document && publicationVisible(document, maintenant)
     if (!publication) return { statut: 404 }
     const dossier = publication.dossier
-    const annexe = fichierId !== undefined && dossier?.annexes.includes(fichierId)
-    if (fichierId !== undefined && !annexe && !dossier?.pages.some(page => page.apercu === fichierId)) {
+    const telechargement = fichierId !== undefined &&
+      (dossier?.annexes.includes(fichierId) || dossier?.originauxPublics?.includes(fichierId))
+    if (fichierId !== undefined && !telechargement && !dossier?.pages.some(page => page.apercu === fichierId)) {
       return { statut: 404 }
     }
     const meta = catalogue.files[fichierId ?? publication.fileId]
     const stream = await stockage.lireFichier(meta.pathname, meta)
     return stream ? { statut: 200, stream, mediaType: meta.mediaType, taille: meta.sizeBytes,
-      telechargement: annexe || meta.mediaType === 'application/pdf' } : { statut: 503 }
+      telechargement: telechargement || meta.mediaType === 'application/pdf' } : { statut: 503 }
   } catch {
     return { statut: 503 }
   }

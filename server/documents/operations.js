@@ -36,7 +36,8 @@ function intentionNormalisee(commande, scopeKey) {
     return { action, documentId, version, scopeKey, dossier: {
       originaux: dossier.originaux.map(({ id, nombrePages }) => ({ id, nombrePages })),
       pages: dossier.pages.map(({ fichier, numero, apercu }) => ({ fichier, numero, apercu })),
-      annexes: [...dossier.annexes]
+      annexes: [...dossier.annexes],
+      ...(dossier.originauxPublics ? { originauxPublics: [...dossier.originauxPublics] } : {})
     } }
   }
   if (action === 'rattacher') {

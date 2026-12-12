@@ -50,7 +50,9 @@ export function catalogueVide(maintenant) {
 
 function validerComposition(contenu, files, id) {
   const { dossier } = contenu
-  exiger(forme(dossier, ['originaux', 'pages', 'annexes']) &&
+  const champs = ['originaux', 'pages', 'annexes']
+  if (Object.hasOwn(dossier ?? {}, 'originauxPublics')) champs.push('originauxPublics')
+  exiger(forme(dossier, champs) &&
     Array.isArray(dossier.originaux) && dossier.originaux.length > 0 &&
     Array.isArray(dossier.pages) && dossier.pages.length > 0 &&
     Array.isArray(dossier.annexes), 'COMPOSITION_DOSSIER_INVALIDE')
@@ -85,6 +87,13 @@ function validerComposition(contenu, files, id) {
       ['application/pdf', TYPE_DOCX].includes(files[annexe].mediaType), 'ANNEXE_DOSSIER_INVALIDE')
     annexes.add(annexe)
   }
+  if (Object.hasOwn(dossier, 'originauxPublics')) {
+    exiger(Array.isArray(dossier.originauxPublics) &&
+      new Set(dossier.originauxPublics).size === dossier.originauxPublics.length &&
+      dossier.originauxPublics.every(id => originaux.has(id) && !annexes.has(id) && files[id].mediaType !== TYPE_DOCX),
+    'ORIGINAL_PUBLIC_INVALIDE')
+  }
+  exiger([...apercus].every(id => !originaux.has(id) || dossier.originauxPublics?.includes(id)), 'ORIGINAL_PRIVE_UTILISE_COMME_APERCU')
   exiger(contenu.fileId === dossier.pages[0].apercu, 'REFERENCE_FICHIER_INVALIDE')
 }
 
