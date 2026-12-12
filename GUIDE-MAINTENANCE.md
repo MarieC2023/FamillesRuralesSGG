@@ -1,6 +1,6 @@
 # Guide de maintenance autonome
 
-Version de préparation du 12 décembre 2026. La base auditée est le commit `7f1c07e` de `feature/integration-socles-locaux`. Le site public de référence est statique. Les procédures concernant le backend, les alertes et la reprise accompagnent un périmètre en cours de recette. [Feuille de route](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026)
+Version de préparation du 12 décembre 2026. La base auditée est le commit `7f1c07e` de `feature/integration-socles-locaux`. Le site public de référence est statique. Les procédures concernant le backend, les alertes et la reprise accompagnent un périmètre en cours de recette. [Feuille de route](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026) · [Règles en vigueur](REFERENTIEL-ADMINISTRATION.md)
 
 ## Reprendre le projet
 
@@ -41,3 +41,11 @@ Une restauration complète s’exerce hors interface sur une cible isolée. Vér
 ## Transmettre la maintenance
 
 Transférer les accès nominatifs aux consoles, au coffre, au moniteur et au domaine si présent, selon le processus de l’association. Inventorier titulaires, responsables et destinataires d’alertes. Transmettre séparément les procédures et les facteurs de secours. Vérifier le nouvel accès avant de révoquer celui du titulaire sortant ; vérifier ensuite lecture du dépôt, alertes, publication de test et restauration isolée. Consigner la date et les preuves, sans jamais archiver les secrets dans ce guide.
+
+## Atelier des écrans de référence
+
+Dans le worktree d’intégration, lancer `npm.cmd run dev -- --host 127.0.0.1 --port 5187 --strictPort` puis ouvrir `http://127.0.0.1:5187/ateliers/administration/`. Utiliser l’identifiant fictif `direction-demo` et le mot de passe fictif `Demo-Familles-2026`. La modale et le tableau utilisent des données synthétiques. Vérifier la connexion refusée, le retour du focus, les états de filtrage et les menus à 1440, 820 et 390 px.
+
+## Reprise avec un catalogue V3
+
+Avant la première écriture V3, conserver la possibilité de reprendre en lecture seule sur le schéma effectivement présent. Après persistance V3, le point de retour doit être un lecteur V3 compatible. Le lecteur précédent V2 refuse le schéma V3. Garder les écritures suspendues et vérifier publications, alias, retraits, versions encore récupérables et marqueurs avant toute réouverture. Une recopie depuis une ancienne sauvegarde exige un contrôle des retraits et des révocations postérieurs. Les recettes réellement connectées sont consignées séparément.

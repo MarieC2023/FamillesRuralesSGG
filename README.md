@@ -1,131 +1,55 @@
-# 🏫 Site Familles Rurales – Saint-Georges-des-Gardes
+# Familles Rurales Saint-Georges-des-Gardes
 
-<p align="center">
-  <!-- Technologies principales -->
-  <img src="https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black" />
-  <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" />
-  <img src="https://img.shields.io/badge/JavaScript-000000?style=for-the-badge&logo=javascript&logoColor=F7DF1E" />
-  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" />
-  <img src="https://img.shields.io/badge/JSON-333333?style=for-the-badge&logo=json&logoColor=white" />
-  <img src="https://img.shields.io/badge/Docs-Included-brightgreen?style=for-the-badge&logo=readthedocs&logoColor=white" />
-  <br /><br />
+Le site public présente l’accueil périscolaire, le centre de loisirs, la restauration scolaire et les documents utiles aux familles. Il est actuellement statique et servi par Vercel. L’administration en préparation permettra au personnel habilité de gérer les publications et les accès de façon autonome.
 
-  <!-- Accessibilité et design -->
-  <img src="https://img.shields.io/badge/Responsive-Design-1E90FF?style=for-the-badge&logo=responsive&logoColor=white" />
-  <img src="https://img.shields.io/badge/Accessibility-Ready-228B22?style=for-the-badge&logo=accessibility&logoColor=white" />
-  <br /><br />
+## État du projet
 
-  <!-- Statut & Qualité -->
-  <img src="https://forthebadge.com/images/badges/built-with-love.svg" style="height:28px; vertical-align:middle;" />
-  <img src="https://img.shields.io/badge/Production-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" />
-  <img src="https://img.shields.io/badge/Test%C3%A9-Manuellement-87CEEB?style=for-the-badge&logo=testinglibrary&logoColor=white" />
-</p>
+| Périmètre | État |
+| --- | --- |
+| Site public | React, React Router, Vite et Bootstrap. Pages, plannings, menus et neuf PDF historiques. [Site public](https://familles-rurales-sgg.vercel.app/) |
+| Backend d’administration | Socles et tests locaux. Better Auth pour l’identité, Neon PostgreSQL pour les comptes et les mécanismes de sécurité, Vercel Blob privé pour le catalogue et les fichiers. Le montage cible utilise Vercel Functions. La mise en service dépend des recettes connectées. |
+| Interface de gestion | Spécifications validées. Les deux premiers écrans de référence sont destinés à une démonstration isolée sur doubles locaux, puis à une validation graphique. |
 
----
+## Organisation
 
-## 📝 Présentation du projet
+| Chemin | Contenu |
+| --- | --- |
+| `src/pages`, `src/components`, `public/docs` | Site public, composants partagés et PDF historiques |
+| `src/admin` | Clients et ports de l’administration |
+| `server/auth`, `db` | Authentification, permissions, migrations et propositions SQL |
+| `server/documents` | Catalogue, dépôt, publication, diffusion et nettoyage |
+| `shared`, `scripts`, `tests` | Contrats communs, outils de recette et tests |
 
-Ce site web, développé avec **React** et **Vite**, présente les **activités périscolaires**, le **centre de loisirs** et le **service de restauration scolaire** de l’école de **Saint-Georges-des-Gardes** (49).
+`main` porte la production statique, `develop` l’intégration et la Preview de recette, et les branches `feature/*` les travaux isolés. Le poste local utilise des données synthétiques. Recette et production ont des stores, bases et accès distincts. Un push, un déploiement, une migration distante et l’activation d’un nouveau format requièrent une autorisation distincte.
 
-Il est destiné aux **familles** et à l’**équipe de l’association Familles Rurales**, à travers une interface moderne, accessible et responsive.
+## Installation et vérification locales
 
----
+Le poste de référence utilise Node.js 22.23.5 et npm 11.1.0. Cloner le dépôt dans un emplacement séparé et vérifier la branche avant de travailler.
 
-## 🎯 Objectifs du projet
-
-- Concevoir un site **multipage** avec **React Router**, pour une navigation fluide et cohérente.
-- Développer des **composants réutilisables** afin de faciliter la maintenance du code.
-- Assurer un **design responsive** (*desktop-first*), adapté à tous les écrans.
-- Afficher dynamiquement les **contenus éditoriaux** : plannings, équipe, documents PDF.
-- Renforcer l’**accessibilité** selon les bonnes pratiques (contrastes, navigation clavier, structure HTML).
-- Optimiser les **performances de chargement** grâce à Vite.
-- Déployer un site **statique, rapide et fiable** via Vercel.
-
----
-
-## 🚀 Technologies utilisées
-
-- **React** (hooks, composants fonctionnels)
-- **Vite** (développement et build ultra-rapide)
-- **React Router DOM** (navigation client-side)
-- **JavaScript moderne (ES6+)**
-- **CSS** (modulaire, structuré par composant)
-- **JSON** (fichier pour les données dynamiques)
-- **WebP** (optimisation des images et icônes)
-
----
-
-## 🧱 Structure du projet
-
-```
-├── public/
-│   ├── assets/           → Images de la page équipe (WebP)
-│   ├── docs/             → Documents téléchargeables (PDF)
-│   ├── robots.txt, sitemap.xml
-├── src/
-│   ├── assets/           → Images du site global
-│   ├── components/
-│   │   ├── layout/       → Header, Footer, ScrollToTop
-│   │   └── partials/     → Composants : Cards, Formulaires, Bloc Image + Texte, Planning, etc.
-│   ├── data/
-│   │   └── team.json     → Données dynamiques de l’équipe
-│   ├── pages/            → Toutes les pages principales du site (.jsx + .css)
-│   ├── main.jsx, main.css, variables.css
-├── package.json, vite.config.js, vercel.json, etc.
-```
-
----
-
-## ⚙️ Installation locale
-
-```bash
-# Cloner le dépôt
+```powershell
 git clone https://github.com/MarieC2023/FamillesRuralesSGG.git
 cd FamillesRuralesSGG
-
-# Installer les dépendances
-npm install
-
-# Lancer le serveur local
+npm ci
 npm run dev
 ```
 
-Le site sera accessible à l’adresse : [http://localhost:5173](http://localhost:5173)
+Le terminal affiche l’adresse locale. Pour vérifier le projet :
 
----
+```powershell
+npm run lint
+npm run build
+node scripts/recette/verifier-build.mjs
+$fichiersTests = rg --files tests -g '*test.mjs'
+node --test $fichiersTests
+```
 
-## 🌐 Déploiement
+Exécuter le build avant les scénarios HTTP qui chargent `dist`. Le site public et les tests hors fournisseurs ne nécessitent aucun accès réel à Neon ou Blob. Les secrets serveur sont fournis uniquement à l’environnement autorisé. Les variables `VITE_*` sont exposées au navigateur. Les valeurs d’accès restent hors Git, captures et journaux.
 
-Le site est déployé sur [**Vercel**](https://vercel.com/), plateforme idéale pour les projets React statiques.
+## Documentation et maintenance
 
-- Le fichier `vercel.json` permet de configurer proprement les redirections (notamment pour la page 404).
-- Le site est automatiquement mis à jour à chaque push sur la branche principale.
+- [Référentiel en vigueur](REFERENTIEL-ADMINISTRATION.md) et [feuille de route](ROADMAP.md).
+- [Conception technique](CONCEPTION-TECHNIQUE.md) et [spécifications et recette](RECETTE-LOT-02.md).
+- [Guide de maintenance](GUIDE-MAINTENANCE.md) et [guide de l’association](GUIDE-ASSOCIATION.md).
+- [Recette Neon](RECETTE-NEON-SOCLES.md) et [recette Blob](RECETTE-BLOB-VOLUMINEUX.md).
 
----
-
-## 🛠️ Fonctionnalités clés
-
-- Navigation multipage fluide via React Router
-- Composants réutilisables pour une architecture claire
-- Données dynamiques (documents, équipe…) via fichiers JSON
-- Interface responsive *desktop-first*
-- Accessibilité renforcée (ARIA, contraste, clavier…)
-- Déploiement optimisé sur Vercel
-
----
-
-## 📫 Contact
-
-**Marie Collet**  
-🔗 [LinkedIn](https://www.linkedin.com/in/marie-collet-2a0278220)  
-📧 marie.collet2023@gmail.com  
-
-> N’hésitez pas à me contacter pour toute question ou suggestion concernant ce projet.
-
-## Documentation de l’administration
-
-- [Feuille de route et prochain lot](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026).
-- [Conception technique, permissions et conservation](CONCEPTION-TECHNIQUE.md#consolidation-des-contrats-et-permissions).
-- [Spécifications des écrans, état des preuves et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette).
-- [Guide de maintenance autonome](GUIDE-MAINTENANCE.md) et [guide prévu pour l’association](GUIDE-ASSOCIATION.md).
-- [Recette Neon](RECETTE-NEON-SOCLES.md) et [recette Blob volumineux](RECETTE-BLOB-VOLUMINEUX.md).
+Le guide de maintenance couvre l’exploitation, la reprise et la transmission à un autre intervenant. Les preuves de qualité et d’accessibilité sont rattachées aux campagnes, à leur périmètre et au commit éprouvé.

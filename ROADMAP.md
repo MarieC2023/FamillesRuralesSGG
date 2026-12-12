@@ -1080,6 +1080,8 @@ La date est un objectif serré. Le chemin critique passe par la recette Vercel d
 
 ## Consolidation de l’administration du 12 décembre 2026
 
+Le [référentiel de l’administration](REFERENTIEL-ADMINISTRATION.md) fixe les règles en vigueur.
+
 Cette section actualise l’état des lots et les décisions fonctionnelles des sections 4 à 11. Les bilans et estimations datés restent consultables comme historique. Les écrans, critères de recette et écarts sont décrits dans [le lot 02](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette). La [conception technique](CONCEPTION-TECHNIQUE.md#consolidation-des-contrats-et-permissions) expose les conséquences sur le catalogue, les droits et la conservation. Le 27 décembre 2026 demeure l’objectif annoncé. L’estimation de 38 à 65 heures précède l’extension de périmètre et doit être recalée avant engagement.
 
 ### Décisions modifiées ou précisées
@@ -1087,7 +1089,7 @@ Cette section actualise l’état des lots et les décisions fonctionnelles des 
 - Les trois rôles restent prédéfinis et nominatifs selon la règle en vigueur. Le tableau de bord emploie une salutation neutre. Un compte partagé exigerait un arbitrage sur l’imputabilité. MANAGER voit menus, allergènes et fermetures uniquement. Les catégories internes supplémentaires restent à cartographier sans droits implicites.
 - ADMIN et ADMIN+ peuvent demander une suppression définitive anticipée depuis la corbeille. MANAGER peut restaurer dans son périmètre. La relance technique de purge et la reprise exceptionnelle restent réservées à ADMIN+.
 - Une publication temporaire admissible entre en corbeille 30 jours après sa fin. Les sept jours de restauration courent depuis le placement effectif. Brouillons, publications programmées, éléments sans fin ou permanents et références encore utilisées bénéficient des protections de la conception technique.
-- Les documents administratifs permanents gardent leurs neuf alias. Les nouveaux documents peuvent être associés à des blocs publics autorisés. Le rappel annuel et la date de vérification sont distincts du remplacement du fichier. Garder une ancienne version récupérable pendant sept jours reste à arbitrer.
+- Les documents administratifs permanents gardent leurs neuf alias. Les nouveaux documents peuvent être associés à des blocs publics autorisés. Le rappel annuel et la date de vérification sont distincts du remplacement du fichier. L’ancienne version reste récupérable en brouillon pendant sept jours à compter de la prise d’effet du remplacement.
 - Les rubriques dynamiques complètent les rubriques fixes et saisonnières du centre de loisirs. Trois ordres distincts sont requis. Une rubrique temporaire sans contenu publiable est masquée.
 - ADMIN et ADMIN+ disposent des cinq dernières activités métier sur le tableau de bord. L’historique complet à trois mois se trouve dans Maintenance ADMIN+. La surveillance externe, les e-mails techniques et les guides d’autonomie deviennent des conditions de livraison. La récupération des comptes demeure hiérarchique sans SMTP. Les rappels fonctionnels par e-mail conservent leur report antérieur.
 
@@ -1107,7 +1109,7 @@ Cette section actualise l’état des lots et les décisions fonctionnelles des 
 
 ### Point de reprise
 
-Base de code auditée `7f1c07e`, 15 commits en avance locale sur `develop`. Preuve conservée de 132 tests, dont 126 antérieurs. Les quatre tests d’atelier React sont archivés séparément. La consolidation actuelle est documentaire. Prochaine action après validation du rapport : lot 04, palier A sur 001, avec revue des deux hôtes, accès temporaires et autorisation explicite. Le palier B, la Preview Blob, l’activation V2 et la publication sont des décisions distinctes.
+Base de code auditée `7f1c07e`, 15 commits en avance locale sur `develop`. Preuve conservée de 132 tests, dont 126 antérieurs. Les quatre tests d’atelier React sont archivés séparément. Cette base correspond à la consolidation documentaire initiale. La suite locale et les portes de recette sont suivies dans « Reprise locale après validation du référentiel ». Le palier B, la Preview Blob, l’activation V2 et la publication sont des décisions distinctes.
 
 # 17. Décisions restant à prendre
 
@@ -1195,3 +1197,10 @@ Les règles permanentes du projet sont définies dans AGENTS.md.
 - Livraison de la conception du lot 02 et du plan de recette.
 - Validation de la conception générale et des valeurs initiales. Validation de la purge quotidienne et du retrait de l'export complet et de l'interface de restauration documentaire de la V1.
 - Validation finale et clôture du lot 02. Horaire de purge fixé à 02 h UTC, avertissement dès 48 heures sans succès et conservation maximale des copies techniques de 30 jours, sous réserve de recette.
+
+## Reprise locale après validation du référentiel
+
+- **Lots 04 et 05, qualification technique**. Le [palier A Neon](RECETTE-NEON-SOCLES.md) est préparé sur 001. Avant de l’exécuter, relever ensemble les deux hôtes de la cible et autoriser expressément les connexions avec le seul rôle service. Le palier B, la qualification du rendu et des fichiers volumineux, les [notifications et dépôts Blob](RECETTE-BLOB-VOLUMINEUX.md) et la qualification Vercel restent des portes distinctes. Les résultats sur doubles sont des preuves locales.
+- **Lots 05 à 09, développement local**. Permissions MANAGER nominatives par catégorie, cycle des versions en catalogue V3 local, délais calendaires, droit direction de purge anticipée et agrégats privés. Rubriques dynamiques, liens publics multiples, confirmation annuelle dans les écrans, alertes et mesures physiques restent à raccorder. L’ouverture des écritures V3 sur une cible distante exige une validation séparée et une reprise testée avec un lecteur compatible.
+- **Lot 02, deux écrans de référence**. Connexion et tableau de direction sont disponibles dans l’atelier local avec des données synthétiques. La déclinaison sur les onze autres écrans dépend de la validation de la direction graphique.
+- **Lot 10, conditions de livraison**. Préserver les neuf alias et valider tous les documents migrés avant de retirer leurs anciens accès statiques. Conserver les portes relatives à GitHub Pages et au dépôt public, aux alertes techniques, à la restauration, aux quotas et à la marge de 30 %. Le 27 décembre 2026 demeure l’objectif annoncé. L’estimation de 38 à 65 heures reste la référence historique antérieure à l’extension de périmètre.

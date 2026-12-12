@@ -67,7 +67,7 @@ La responsable technique du projet restera disponible pendant plusieurs années 
 - Gestion de plusieurs documents simultanément et classement chronologique et manuel.
 - Corbeille avec restauration pendant sept jours et journal des actions avec conservation de trois mois. Purge quotidienne automatique, avec rattrapage et relance exceptionnelle réservée à l'Admin+.
 
-Toute remise en question d'une fonctionnalité validée exige une contrainte technique, financière ou de sécurité démontrée et la validation de la responsable technique. Les notifications par e-mail sont différées au-delà de la V1.
+Toute remise en question d'une fonctionnalité validée exige une contrainte technique, financière ou de sécurité démontrée et la validation de la responsable technique. Les notifications fonctionnelles par e-mail sont différées au-delà de la V1. Les alertes techniques par e-mail sont requises avant livraison. [Référentiel de l’administration](REFERENTIEL-ADMINISTRATION.md)
 
 ## 4. Priorités et contraintes
 
@@ -242,7 +242,7 @@ Ne peut pas modifier les droits ou le compte Admin+.
 
 ### Responsable restauration — MANAGER
 
-Gestion limitée aux documents et publications liés à la restauration scolaire.
+Gestion limitée aux menus, aux allergènes et aux fermetures scolaires.
 
 Aucun accès aux fonctionnalités d'administration non autorisées.
 

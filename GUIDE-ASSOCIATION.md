@@ -1,6 +1,6 @@
 # Guide prévu pour l’association
 
-Brouillon de préparation. Les noms d’écrans et les droits ci-dessous suivent la conception du 12 décembre 2026. Le site en service conserve ses parcours actuels jusqu’à validation de l’administration. [Écrans et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette)
+Brouillon de préparation. Les noms d’écrans et les droits ci-dessous suivent la conception du 12 décembre 2026. Le site en service conserve ses parcours actuels jusqu’à validation de l’administration. [Écrans et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette) · [Règles en vigueur](REFERENTIEL-ADMINISTRATION.md)
 
 ## Se connecter et récupérer son accès
 
@@ -20,10 +20,14 @@ Dans **Centre de loisirs**, la direction peut ajouter une rubrique temporaire, p
 
 ## Corbeille et stockage
 
-Consulter le délai indiqué avant de restaurer un document. Une publication temporaire admissible est prévue pour entrer en corbeille 30 jours après sa fin. Après placement, elle est récupérable pendant sept jours. Restaurer un document expiré permet de le retravailler avant publication. La direction peut confirmer une suppression anticipée irréversible. L’espace effectivement libéré apparaît seulement après traitement. Un fichier utilisé au même moment ailleurs reste protégé.
+Consulter le délai indiqué avant de restaurer un document. Une publication temporaire admissible est prévue pour entrer en corbeille 30 jours calendaires en Europe/Paris après sa fin. Après placement, elle est récupérable pendant sept jours. Restaurer un document expiré permet de le retravailler avant publication. La direction peut confirmer une suppression anticipée irréversible. L’espace effectivement libéré apparaît seulement après traitement. Un fichier utilisé au même moment ailleurs reste protégé.
 
 L’indicateur de stockage distingue documents utiles, expirés, en corbeille et fichiers techniques. Si la mesure est indisponible, attendre un nouveau relevé ou prévenir la responsable. Éviter les nouvelles copies d’un document déjà utilisable depuis un bloc autorisé.
 
 ## Gérer l’équipe
 
 La direction crée un compte de restauration avec le nom d’affichage et un identifiant. Transmettre le code temporaire à la personne par le canal convenu. Le titulaire définit son mot de passe. Désactiver les comptes des personnes qui partent et utiliser la récupération en cas de perte. Le remplacement d’un membre de l’équipe ne supprime pas les documents de l’association.
+
+## Reprendre la version précédente
+
+Dans la future administration, une version remplacée reste disponible pendant sept jours à compter du remplacement effectif. La récupérer crée un brouillon avec ses pièces et leur ordre. La publication courante continue d’être diffusée pendant la préparation de ce brouillon. Une publication explicite rend la version retravaillée visible. Pour un PDF, le tri des pages modifie l’aperçu. Le téléchargement de l’original, lorsqu’il est autorisé, restitue le fichier déposé. Les procédures illustrées seront validées avec les écrans définitifs.
