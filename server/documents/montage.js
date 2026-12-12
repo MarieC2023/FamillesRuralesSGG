@@ -1,4 +1,6 @@
 import { Buffer } from 'node:buffer'
+import { isDeepStrictEqual } from 'node:util'
+import { contenuBrouillon } from './versions.js'
 import { lireContexteDocumentaire } from '../auth/documentaire.js'
 import { creerPointEntreeActionsDocuments } from './actions-http.js'
 import { creerPointEntreeDocuments } from './diffusion.js'
@@ -66,6 +68,7 @@ async function lireObjet(request, champs) {
 
 function projection(id, doc, revisions, maintenant) {
   const publication = publicationVisible(doc, maintenant)
+  const fin = doc.current?.endAt
   const contenu = doc.draft ?? doc.current ?? doc.next
   const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
     ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
@@ -73,7 +76,10 @@ function projection(id, doc, revisions, maintenant) {
     altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
     publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
     programme: Boolean(doc.next && Date.parse(doc.next.startAt) > Date.parse(maintenant) && !doc.withdrawnAt),
-    publie: Boolean(publication), trashedAt: doc.trash?.trashedAt ?? null,
+    publie: Boolean(publication), expire: Boolean(fin && !doc.trash && !doc.withdrawnAt && !publication &&
+      Date.parse(fin) <= Date.parse(maintenant)), dateFin: publication?.endAt ?? fin ?? null,
+    brouillonDistinct: Boolean(doc.draft && !(publication && isDeepStrictEqual(doc.draft, contenuBrouillon(publication)))),
+    trashedAt: doc.trash?.trashedAt ?? null,
     ...(verificationDueAt ? { verificationDueAt, verificationARevoir: Date.parse(verificationDueAt) <= Date.parse(maintenant) } : {}),
     manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0,
     ...(doc.verifiedAt ? { verifiedAt: doc.verifiedAt } : {}),
@@ -241,7 +247,8 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     const url = new URL(request.url)
     if (url.origin !== origine) return erreur(404, 'INTROUVABLE')
     try {
-      if (lectureSeule && url.pathname.startsWith('/api/admin/') && !['GET', 'HEAD'].includes(request.method)) {
+      if (lectureSeule && (url.pathname === retourDepotDirect ||
+          url.pathname.startsWith('/api/admin/') && !['GET', 'HEAD'].includes(request.method))) {
         return erreur(503, 'ECRITURES_SUSPENDUES')
       }
       if (url.pathname === retourDepotDirect) return await traiterRetourDepot(request, url)

@@ -4,6 +4,8 @@ import { referencesFichiers, validerCatalogue } from '../../server/documents/cat
 import { marquerObjetInutilise, preparerCorbeillesExpirees, preparerVersionsExpirees } from '../../server/documents/nettoyage.js'
 import { executerIntention, listerVersionsDocument } from '../../server/documents/operations.js'
 import { publicationVisible } from '../../server/documents/regles.js'
+import { preparerDiffusionPublique } from '../../server/documents/diffusion.js'
+import { exigerEcritureCatalogue, modifierCatalogue } from '../../server/documents/stockage.js'
 import { cheminFichier } from '../../server/documents/referentiel.js'
 import { lireIndicateursStockage } from '../../server/documents/indicateurs-stockage.js'
 import { peutGererDocuments } from '../../server/auth/permissions.js'
@@ -11,6 +13,54 @@ import { acteur, documentaire, id, maintenant, meta, portMemoire } from './fixtu
 
 const autoriser = async () => true
 const dateRemplacement = '2026-12-10T12:00:00Z'
+
+test('la matrice bloque les écritures incompatibles avant toute mutation', () => {
+  for (const [mode, versions] of Object.entries({
+    v1: [1], v2: [1, 2], v3: [1, 2, 3], 'lecture-seule': [], inconnu: []
+  })) {
+    for (const version of [1, 2, 3]) {
+      if (versions.includes(version)) exigerEcritureCatalogue({ modeCatalogue: mode }, version)
+      else assert.throws(() => exigerEcritureCatalogue({ modeCatalogue: mode }, version), { code: 'CATALOGUE_LECTURE_SEULE' })
+    }
+  }
+})
+
+for (const schemaVersion of [1, 2]) {
+  test('la promotion depuis V' + schemaVersion + ' résiste aux interruptions et conserve les PDF et leurs références', async () => {
+    const avant = documentaire({ nombre: 2 })
+    avant.schemaVersion = schemaVersion
+    avant.documents[id(2)].category = 'administratif'
+    avant.documents[id(2)].slot = 'regles-vie'
+    deposerFictivement(avant, 120)
+    const stockage = { ...portMemoire(avant), modeCatalogue: 'v3' }
+    const publier = () => agir(stockage, 723, 'publier', 1)
+    stockage.injecter('avant')
+    await assert.rejects(publier(), { code: 'ECRITURE_A_RECONCILIER' })
+    assert.deepEqual(stockage.lireEtat(), avant)
+    stockage.injecter('apres')
+    const recu = await publier()
+    assert.deepEqual(await publier(), recu)
+    const apres = stockage.lireEtat()
+    assert.equal(apres.schemaVersion, 3)
+    assert.equal(apres.documents[id(1)].anciennesVersions.length, 1)
+    assert.deepEqual(apres.documents[id(1)].anciennesVersions[0].contenu, avant.documents[id(1)].current)
+    assert.deepEqual(apres.documents[id(2)], avant.documents[id(2)])
+    assert.deepEqual(apres.files, avant.files)
+    const secours = { ...portMemoire(apres), modeCatalogue: 'lecture-seule',
+      lireFichier: async () => new Response('PDF synthétique').body }
+    const publicHistorique = await preparerDiffusionPublique(secours, { nomHistorique: 'RegleDeVie.pdf', maintenant })
+    assert.equal(publicHistorique.statut, 200)
+    assert.equal(await new Response(publicHistorique.stream).text(), 'PDF synthétique')
+    assert.equal((await listerVersionsDocument(secours, { documentId: id(1), acteur, maintenant, autoriser })).length, 1)
+    await assert.rejects(agir(secours, 724, 'retirer', 2), { code: 'CATALOGUE_LECTURE_SEULE' })
+    await assert.rejects(modifierCatalogue(stockage, { maintenant, preparer(copie) {
+      copie.schemaVersion = schemaVersion
+      return { changement: true }
+    } }), { code: 'REGRESSION_VERSION_CATALOGUE' })
+    assert.deepEqual(secours.lireEtat(), apres)
+    assert(!secours.traces.includes('ecriture-conditionnelle'))
+  })
+}
 
 function deposerFictivement(etat, n, documentId = id(1)) {
   const fichier = id(n)

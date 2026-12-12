@@ -202,6 +202,21 @@ test('les permissions révoquées, la version concurrente et l’expiration bloq
   assert.equal(expire.traces.filter(trace => trace === 'lecture-origine').length, 0)
 })
 
+test('un jeton émis avant le gel ne permet aucun rattachement sur un catalogue V3', async () => {
+  const e = environnement()
+  await e.deposer(original)
+  await e.deposer(apercu)
+  const { catalogue, etag } = await e.stockage.lireCatalogue({ origine: true })
+  catalogue.schemaVersion = 3
+  await e.stockage.ecrireCatalogue(catalogue, { ifMatch: etag })
+  for (const mode of ['lecture-seule', 'v2']) {
+    e.stockage.modeCatalogue = mode
+    await assert.rejects(e.finaliser(), { code: 'CATALOGUE_LECTURE_SEULE' })
+  }
+  assert.equal(e.traces.filter(trace => trace === 'lecture-origine').length, 0)
+  assert.deepEqual(e.stockage.lireEtat(), catalogue)
+})
+
 test('le montage HTTP optionnel sépare autorisation de session et notification signée', async () => {
   const e = environnement()
   const origine = 'https://recette.example.invalid'

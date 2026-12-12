@@ -177,6 +177,9 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
   assert.equal((await lire(cheminCron, { headers })).status, 200)
 
   // En cas de retour arrière applicatif, conserver le catalogue actuel, geler les écritures et les purges.
+  const catalogueSecours = await port.lireCatalogue({ origine: true })
+  catalogueSecours.catalogue.schemaVersion = 3
+  await port.ecrireCatalogue(catalogueSecours.catalogue, { ifMatch: catalogueSecours.etag })
   traiter = monterDocuments({ ...options, lectureSeule: true })
   assert.equal((await lire('/')).status, 200)
   assert.equal((await lire('/docs/RegleDeVie.pdf')).status, 200)
@@ -185,7 +188,10 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
     assert.equal((await lire('/api/documents/' + documentId)).status, 404)
   }
   const dernier = port.traces.filter(trace => trace === 'ecriture-conditionnelle').length
+  const ouverturesAvantGel = ouverturesBlob
   assert.equal((await creer('restauration.menus', origine, 85)).status, 503)
+  assert.equal((await lire('/api/documents/retour-depot-direct', { method: 'POST' })).status, 503)
+  assert.equal(ouverturesBlob, ouverturesAvantGel)
   assert.equal((await lire(cheminCron)).status, 404)
   assert.equal((await lire(cheminCron, { headers })).status, 503)
   assert.equal(port.traces.filter(trace => trace === 'ecriture-conditionnelle').length, dernier)

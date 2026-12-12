@@ -63,7 +63,7 @@ export async function finaliserDossierDirect(stockage, { categorie, documentId, 
   if (recu) exiger(recu.actor === acteur && recu.action === 'composer_dossier' &&
     recu.result.documentId === documentId && exigerInstant(horloge()) < exigerInstant(recu.expiresAt), 'CLE_OPERATION_DEJA_UTILISEE')
   else {
-    exigerEcritureCatalogue(stockage, 2)
+    exigerEcritureCatalogue(stockage, Math.max(2, catalogue.schemaVersion))
     exiger(version === document.version && document.draft, 'CONFLIT_VERSION')
   }
 
