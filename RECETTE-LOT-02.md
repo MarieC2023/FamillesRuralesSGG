@@ -253,3 +253,9 @@ La corbeille ne présente ni création, ni formulaire éditorial, ni classement.
 L’écran Utilisateurs présente les comptes autorisés avant l’invitation. Le double inclut un compte restauration actif, une invitation en attente et un compte désactivé. Les profils et identifiants techniques restent hors du périmètre Direction. Tester chargement, erreur, états vides et ouverture du formulaire à la demande.
 
 Sur l’hôte optant pour les projections, vérifier la publication et le retrait sur les pages publiques sans nouveau build, les annexes, le classement des rubriques et la conservation des liens historiques. Les styles natifs des fenêtres système et le zoom réel font partie des contrôles manuels Firefox et Chrome.
+
+## Formulaire unique et recette de fichiers personnels
+
+Depuis la restauration scolaire, choisissez « Ajouter un menu ». Saisissez un titre et sélectionnez un PDF ou une image avant tout enregistrement. Lancez « Prévisualiser » et vérifiez les octets affichés en privé. Lancez ensuite « Publier maintenant » et ouvrez la vraie page de restauration pour vérifier la publication. Revenez en édition pour remplacer le fichier sans créer un autre document. Pour une programmation, saisissez sa date de début en Europe/Paris. La date de fin est facultative. Vérifiez le retrait depuis la page publique et l’historique de version après remplacement.
+
+Le candidat utilise l’horloge réelle. Vérifiez « Fermeture de la restauration » dans les publications expirées. Sur le tableau, exercez les quatre filtres, l’extension de la liste de résultats et chacun des quatre raccourcis. Sur le centre de loisirs, passez d’un espace à l’autre et vérifiez qu’une seule édition de rubrique est ouverte. Les vérifications de Firefox et du zoom réel restent distinctes des emulations de largeur.

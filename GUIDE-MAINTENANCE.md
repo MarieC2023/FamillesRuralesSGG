@@ -63,3 +63,11 @@ Ouvrir `http://127.0.0.1:5188/`, puis « Connexion » après « Contact ». L’
 ## Vérifier la diffusion et le secours V3 en local
 
 Pour exposer les projections lors de la recette locale, ajouter `cataloguePublic: true` aux options de l’hôte synthétique. Le build ordinaire conserve le site statique. L’option `modeCatalogue: 'lecture-seule'` empêche les mutations, les notifications de dépôt et les purges. Le test `tests/integration/recette-secours-v3.test.mjs` reprend un instantané V3 et vérifie le build, les neuf alias, une rubrique et les refus. La réouverture distante reste soumise à une preuve sur la cible réelle et à l’expiration des autorisations de dépôt déjà délivrées.
+
+## Recette avec vos fichiers
+
+Depuis le worktree d’intégration, exécutez d’abord `npm.cmd run build`, puis `node scripts/recette/lancer-fichiers-personnels.mjs`. Ouvrez `http://127.0.0.1:5191/`. Utilisez `test_compte` et le mot de passe fictif `Mot de passe fictif du lot 04`. Pour le profil restauration seul, transmettez `MANAGER` au script et ouvrez le port 5192. Le lanceur dépend de QPDF, sharp et Python déjà installés dans le banc Windows. Il échoue au démarrage si leur résolution échoue.
+
+Ce candidat traite un PDF, JPEG, PNG ou WebP par dépôt jusqu’à 4 000 000 octets, quatre pages pour un PDF et un plafond de 24 mégapixels pour une image. Il utilise l’horloge actuelle et le double local en mémoire. Les octets de recette ne quittent pas la boucle locale et les documents de l’instance sont perdus à l’arrêt. Les titres métier ne concernent que les jeux synthétiques. Le contrat des tests historiques continue d’injecter son horloge.
+
+Le dépôt volumineux, les compositions de plusieurs fichiers et les annexes DOCX ne sont pas raccordés à ce formulaire. Les aperçus de compositions existantes relisent les pages et annexes par un accès privé borné au document et à sa version. La qualification Vercel et les campagnes connectées demeurent séparées.
