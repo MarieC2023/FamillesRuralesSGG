@@ -1,0 +1,29 @@
+# Guide prévu pour l’association
+
+Brouillon de préparation. Les noms d’écrans et les droits ci-dessous suivent la conception du 12 décembre 2026. Le site en service conserve ses parcours actuels jusqu’à validation de l’administration. [Écrans et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette)
+
+## Se connecter et récupérer son accès
+
+Ouvrir **Connexion** à côté de **Contact**, puis saisir son identifiant et son mot de passe. Après connexion, **Administration** mène à l’espace correspondant au rôle. Utiliser **Mon compte** pour changer de mot de passe ou se déconnecter. Le compte technique ADMIN+ utilise aussi un code de vérification à six chiffres.
+
+Pour un accès perdu, ouvrir **Accès perdu ?**. La restauration scolaire contacte la direction, et la direction contacte la responsable technique. Un code temporaire permet de choisir un nouveau mot de passe. Le code est prévu pour 30 minutes. Ne jamais communiquer son mot de passe. La responsable technique dispose d’une procédure séparée.
+
+## Préparer puis publier un document
+
+1. Ouvrir la bonne rubrique, par exemple **Menus**, **Allergènes** ou **Fermetures**. La direction peut aussi gérer les documents des loisirs et les documents administratifs.
+2. Ajouter un titre et les pièces nécessaires. Vérifier les poids, les miniatures et les informations d’accessibilité demandées. Pour déplacer une page ou une pièce, utiliser **Monter** ou **Descendre**. Conserver une copie des originaux auprès de l’association.
+3. Enregistrer le brouillon puis ouvrir **Prévisualiser**. Vérifier le contenu, l’ordre et la date. Sélectionner explicitement les pièces proposées au téléchargement public.
+4. Choisir **Publier** ou **Programmer**. Renseigner une date de fin si le document est temporaire et que sa date de retrait est connue. La fin doit suivre le début. Attendre la confirmation avant de quitter. Si la connexion se coupe, vérifier le brouillon et le statut avant de répéter l’action.
+5. Pour changer le rang public, modifier l’ordre au niveau souhaité : rubrique, publication ou pièces. Une publication expirée reste invisible, quel que soit son rang.
+
+Dans **Centre de loisirs**, la direction peut ajouter une rubrique temporaire, préciser sa période et associer les publications. Examiner le résultat en aperçu. Les inscriptions restent dans leur bloc dédié. Dans **Documents administratifs**, sélectionner les emplacements proposés. Un remplacement validé prend la place du fichier visible. Pour une vérification annuelle sans nouveau fichier, utiliser **Confirmer que le document est toujours valide**.
+
+## Corbeille et stockage
+
+Consulter le délai indiqué avant de restaurer un document. Une publication temporaire admissible est prévue pour entrer en corbeille 30 jours après sa fin. Après placement, elle est récupérable pendant sept jours. Restaurer un document expiré permet de le retravailler avant publication. La direction peut confirmer une suppression anticipée irréversible. L’espace effectivement libéré apparaît seulement après traitement. Un fichier utilisé au même moment ailleurs reste protégé.
+
+L’indicateur de stockage distingue documents utiles, expirés, en corbeille et fichiers techniques. Si la mesure est indisponible, attendre un nouveau relevé ou prévenir la responsable. Éviter les nouvelles copies d’un document déjà utilisable depuis un bloc autorisé.
+
+## Gérer l’équipe
+
+La direction crée un compte de restauration avec le nom d’affichage et un identifiant. Transmettre le code temporaire à la personne par le canal convenu. Le titulaire définit son mot de passe. Désactiver les comptes des personnes qui partent et utiliser la récupération en cas de perte. Le remplacement d’un membre de l’équipe ne supprime pas les documents de l’association.

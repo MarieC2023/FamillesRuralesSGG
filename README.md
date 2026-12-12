@@ -121,3 +121,11 @@ Le site est déployé sur [**Vercel**](https://vercel.com/), plateforme idéale 
 📧 marie.collet2023@gmail.com  
 
 > N’hésitez pas à me contacter pour toute question ou suggestion concernant ce projet.
+
+## Documentation de l’administration
+
+- [Feuille de route et prochain lot](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026).
+- [Conception technique, permissions et conservation](CONCEPTION-TECHNIQUE.md#consolidation-des-contrats-et-permissions).
+- [Spécifications des écrans, état des preuves et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette).
+- [Guide de maintenance autonome](GUIDE-MAINTENANCE.md) et [guide prévu pour l’association](GUIDE-ASSOCIATION.md).
+- [Recette Neon](RECETTE-NEON-SOCLES.md) et [recette Blob volumineux](RECETTE-BLOB-VOLUMINEUX.md).

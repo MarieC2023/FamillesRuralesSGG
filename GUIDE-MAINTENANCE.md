@@ -1,0 +1,43 @@
+# Guide de maintenance autonome
+
+Version de préparation du 12 décembre 2026. La base auditée est le commit `7f1c07e` de `feature/integration-socles-locaux`. Le site public de référence est statique. Les procédures concernant le backend, les alertes et la reprise accompagnent un périmètre en cours de recette. [Feuille de route](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026)
+
+## Reprendre le projet
+
+1. Obtenir un accès nominatif au dépôt et les coordonnées de la responsable de la maintenance. Lire [AGENTS.md](AGENTS.md), la [feuille de route](ROADMAP.md) et la [conception technique](CONCEPTION-TECHNIQUE.md). Inventorier les worktrees et les changements avec `git worktree list`, `git status --short --branch` et `git log -8 --oneline` avant tout déplacement. Vérifier la branche et le SHA du déploiement dans la console compétente.
+2. Préparer Node.js et npm. Sur le poste audité, Node 22.23.5 et npm 11.1.0. Cloner le dépôt depuis l’adresse du [README](README.md) dans un emplacement séparé et utiliser le fichier de verrouillage du commit choisi. Installer avec `npm ci` après validation de l’environnement local. Démarrer avec `npm run dev`. Le build public n’exige aucun accès privé à Neon ou Blob.
+3. Récupérer les valeurs autorisées auprès du responsable des consoles ou du coffre approuvé. Les secrets serveur n’entrent jamais dans Git, une commande conservée, le navigateur, une capture ou un préfixe `VITE_`. Séparer local, Preview et production. Ne jamais copier les accès de production dans un test. Le registre indépendant des stores reste contrôlé lors des changements de cible.
+4. Exécuter ESLint (`npm run lint`), le build (`npm run build`) et `node scripts/recette/verifier-build.mjs`. Pour les tests intégrés sous PowerShell, exécuter `$f = rg --files tests -g '*test.mjs'` puis `node --test $f` après le build. Les preuves et les fixtures synthétiques sont décrites dans le [plan de recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette). Les tests fournisseur exigent la campagne et l’autorisation correspondantes.
+
+## Architecture et accès
+
+React/Vite sert les pages statiques. Les clients `src/admin` consomment les contrats serveur. `server/auth` gère les accès Better Auth et PostgreSQL dans Neon. `server/documents` gère le catalogue JSON, le cycle de vie et le stockage Blob privé. La projection publique ne dépend pas de Neon ; les publications contrôlées requièrent un catalogue et un store disponibles. Les routes et Cron locaux ne démontrent pas un déploiement Vercel. [Architecture et reprise](CONCEPTION-TECHNIQUE.md)
+
+`main` est la branche de production, `develop` la branche d’intégration de recette, les branches de travail et démonstrations restent isolées. Les consoles GitHub, Vercel et Neon sont accessibles à la personne habilitée. Le bilan d’exploitation doit citer le SHA déployé. Les quotas, le candidat de notification et les conditions d’usage datées sont conservés dans la [conception technique](CONCEPTION-TECHNIQUE.md#services-et-coûts-vérifiés-sur-la-documentation-officielle). Aucune entrée dans un plan ou un service payant sans autorisation.
+
+## Maintenance courante
+
+1. Contrôler les alertes ouvertes et leur date de dernière observation. Comparer les dépendances signalées avec le verrou de la version déployée. Une alerte acquittée reste ouverte jusqu’à confirmation de résolution. Consigner le contrôle de délivrabilité et la fraîcheur du bilan mensuel.
+2. Préparer les mises à jour dans une branche dédiée. Examiner le correctif, les versions compatibles, l’audit des dépendances de production et de développement, puis exécuter les contrôles ci-dessus et les parcours utilisateur concernés. Demander l’autorisation avant une mise à jour majeure, un déploiement, une migration ou une fusion de production.
+3. Relever les compteurs en console (stockage, opérations, transfert, calcul et invocations). Vérifier que les purges Blob et Neon ont chacune un résultat et une date de succès. Mesurer la marge, les échecs partiels et l’espace libéré. Un indicateur indisponible se note comme tel. La relance ADMIN+ prévue exige une réauthentification récente et le même périmètre de purge que le Cron.
+4. Enregistrer un rapport texte ou Markdown expurgé avec environnement, SHA, symptômes, impact, prochaine action et lien de procédure. Le rapport et sa lecture restent possibles sans assistant IA.
+
+## Incidents et reprise
+
+| Symptôme | Diagnostic et première action sûre |
+| --- | --- |
+| Site inaccessible ou mauvaise version | Confirmer depuis une autre connexion et vérifier le déploiement et ses logs. Contrôler la navigation publique, les neuf PDF et le moniteur externe quand configuré. Préserver la version publique stable. |
+| Authentification bloquée, Neon inaccessible | Distinguer panne, plafond de tentatives, compte désactivé et défaut du pilote. Vérifier en console le projet/branche et l’état du service, sans afficher de chaînes. Consulter le [dossier Neon](RECETTE-NEON-SOCLES.md). Pour une perte d’accès, appliquer la hiérarchie. ADMIN+ relève de la procédure technique hors HTTP, avec accès opérateur autorisé. |
+| Blob, quota ou document public indisponible | Relever état du store, quotas et état de publication. Vérifier horaire, catégorie, retrait, références, ETag et version. Laisser fermé un document dont la visibilité ne peut être attestée. Éviter les accès statiques anciens après migration. [Dossier Blob](RECETTE-BLOB-VOLUMINEUX.md) |
+| Dépôt ou publication incertaine | Conserver le brouillon, l’intention et la clé. Relire le reçu et la révision à l’origine. En cas de conflit, relire la version et confirmer la nouvelle intention. Ne pas répéter le PUT ni effacer manuellement les marqueurs. |
+| Purge en retard ou panne partielle | Comparer les deux derniers succès indépendants. Après 48 h ouvrir une alerte ; reprendre avec le même curseur, verrou et étendue autorisée. Garder les marqueurs et les ETag des objets non résolus. |
+| Mise à jour défaillante | Relever le dernier SHA compatible, geler les mutations et tester la version de secours sur une cible isolée. Autoriser la promotion séparément. |
+| Envoi d’alerte absent | Vérifier le dernier envoi, le compte expéditeur, l’acceptation du message et la boîte de réception. Consigner l’échec sans reproduire les secrets. Confirmer l’indisponibilité du site avec le moniteur indépendant. |
+
+Pour revenir en lecture seule après une écriture V2, suspendre les mutations et purges, attendre les opérations déjà lancées et l’expiration des jetons, puis servir la dernière révision vérifiée avec un lecteur compatible V2. `72cbfd2` est un candidat de secours local à éprouver en recette. Préserver les publications et les références. Exclure la rétroconversion par changement d’étiquette. Les anciennes Preview, GitHub Pages et fichiers statiques doivent être traités à la bascule avec les autorisations requises. [Retour arrière](ROADMAP.md#retour-arrière-du-catalogue-documentaire)
+
+Une restauration complète s’exerce hors interface sur une cible isolée. Vérifier l’empreinte et la date de la copie, les retraits, les purges et les révocations depuis la copie. Si l’état éditorial est inconnu, reprendre en brouillons. Les copies techniques chiffrées ont une durée maximale prévue de 30 jours. L’existence, la cadence et l’efficacité des copies doivent être démontrées en recette. Conserver soigneusement les originaux détenus par l’association.
+
+## Transmettre la maintenance
+
+Transférer les accès nominatifs aux consoles, au coffre, au moniteur et au domaine si présent, selon le processus de l’association. Inventorier titulaires, responsables et destinataires d’alertes. Transmettre séparément les procédures et les facteurs de secours. Vérifier le nouvel accès avant de révoquer celui du titulaire sortant ; vérifier ensuite lecture du dépôt, alertes, publication de test et restauration isolée. Consigner la date et les preuves, sans jamais archiver les secrets dans ce guide.

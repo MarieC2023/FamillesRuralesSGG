@@ -1078,6 +1078,37 @@ Estimation initiale au 09/12/2026, en heures de travail effectif pour la V1 vali
 
 La date est un objectif serré. Le chemin critique passe par la recette Vercel de `develop`, la preuve de sécurité de l'authentification, les flux documentaires et la recette de mise en production. La purge réelle et la reprise ont leurs propres dépendances et validations. La préparation des inventaires et la prise de rendez-vous de recette peuvent avancer pendant les décisions techniques. En cas de dérive, soumettre immédiatement la charge, les risques et les échéances à la responsable. Le périmètre et les critères de sécurité restent ceux de la V1 validée.
 
+## Consolidation de l’administration du 12 décembre 2026
+
+Cette section actualise l’état des lots et les décisions fonctionnelles des sections 4 à 11. Les bilans et estimations datés restent consultables comme historique. Les écrans, critères de recette et écarts sont décrits dans [le lot 02](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette). La [conception technique](CONCEPTION-TECHNIQUE.md#consolidation-des-contrats-et-permissions) expose les conséquences sur le catalogue, les droits et la conservation. Le 27 décembre 2026 demeure l’objectif annoncé. L’estimation de 38 à 65 heures précède l’extension de périmètre et doit être recalée avant engagement.
+
+### Décisions modifiées ou précisées
+
+- Les trois rôles restent prédéfinis et nominatifs selon la règle en vigueur. Le tableau de bord emploie une salutation neutre. Un compte partagé exigerait un arbitrage sur l’imputabilité. MANAGER voit menus, allergènes et fermetures uniquement. Les catégories internes supplémentaires restent à cartographier sans droits implicites.
+- ADMIN et ADMIN+ peuvent demander une suppression définitive anticipée depuis la corbeille. MANAGER peut restaurer dans son périmètre. La relance technique de purge et la reprise exceptionnelle restent réservées à ADMIN+.
+- Une publication temporaire admissible entre en corbeille 30 jours après sa fin. Les sept jours de restauration courent depuis le placement effectif. Brouillons, publications programmées, éléments sans fin ou permanents et références encore utilisées bénéficient des protections de la conception technique.
+- Les documents administratifs permanents gardent leurs neuf alias. Les nouveaux documents peuvent être associés à des blocs publics autorisés. Le rappel annuel et la date de vérification sont distincts du remplacement du fichier. Garder une ancienne version récupérable pendant sept jours reste à arbitrer.
+- Les rubriques dynamiques complètent les rubriques fixes et saisonnières du centre de loisirs. Trois ordres distincts sont requis. Une rubrique temporaire sans contenu publiable est masquée.
+- ADMIN et ADMIN+ disposent des cinq dernières activités métier sur le tableau de bord. L’historique complet à trois mois se trouve dans Maintenance ADMIN+. La surveillance externe, les e-mails techniques et les guides d’autonomie deviennent des conditions de livraison. La récupération des comptes demeure hiérarchique sans SMTP. Les rappels fonctionnels par e-mail conservent leur report antérieur.
+
+### Ordre de travail et portes de validation
+
+| Lot conservé | Périmètre et état | Prérequis et travaux parallèles | Validation, risque et retour arrière |
+| --- | --- | --- | --- |
+| 00, 00 bis, 01, 02 | Clos historiquement. Complément de conception du lot 02 à valider. | Protéger la version statique et maintenir les réserves Hobby. | Vérifier les liens et garder les références historiques. |
+| 03 | Sondes Neon et Blob éprouvées en recette. Retrait dans l’intégration locale. | Préparer la promotion du retrait et traiter les anciennes Preview. | Vérifier le refus des deux sondes et retirer les accès résiduels uniquement sur autorisation. |
+| 04 | Socle local réutilisable. Qualifier le pilote en palier A, puis Better Auth et permissions en palier B. Modale, récupération, TOTP, comptes et Mon compte après validation du rapport. | Lancer A après revue conjointe des hôtes et autorisation. Préparer les écrans sur doubles en parallèle après validation. B exige la cible jetable et les migrations autorisées. | TLS, PLUS sans repli, droits effectifs, absence de résidus, rôles, révocation, accès d’urgence. Le montage Vercel dépend des preuves connectées. |
+| 05 | Socle documentaire, retour arrière V2 et dépôt direct validés localement. Raccorder le runtime, le tableau de bord, les formulaires et les prévisualisations. | Qualifier le rendu PDF, le DOCX retenu, les limites et la recette Blob sans notifications. Préparer la structure UI sur doubles après validation. | Lecteur compatible d’abord, neuf alias, mode lecture seule, garde de store et recette 409/quarantaine. Geler sur le lecteur compatible si V2 a été écrite. |
+| 06 | Restauration dynamique et migrations à effectuer. Registre existant à resserrer pour MANAGER. | Réutiliser 05 et programmer les tests des visuels en parallèle du 07/08. | Menu, allergènes, fermetures, ordre, mobile et refus hors périmètre. Préserver les visuels encore statiques tant que leur reprise n'est pas validée. |
+| 07 | Centre de loisirs, réutilisation du carrousel, rubriques dynamiques et trois ordres. | Arbitrer le modèle avant la première écriture V2 en recette. Tester la grille et les fenêtres sur doubles en parallèle. | Visibilité croisée, camps masqués, pages ordonnées et inscriptions intactes. Préserver les liens et composants publics existants tant que les données ne sont pas validées. |
+| 08 | Neuf alias, nouveaux emplacements contrôlés, validité annuelle et remplacements. | Modèle des références et arbitrage sur version récupérable. Import à blanc indépendant du 06/07. | Vérifier chaque emplacement, ancien lien et remplacement concurrent. Garder la version visible jusqu'au remplacement effectif. |
+| 09 | Compléter cycle de vie, suppression anticipée, agrégats de stockage et historique. Ajouter maintenance, alertes externes et guides avant livraison. | Travailler en parallèle sur la qualification de l’e-mail et le guide. La purge réelle dépend de la validation des copies, des droits et des références. | Tester 30 + 7 jours, refus MANAGER, pannes dissociées, quotas, reprises et e-mails. Geler séparément les mutations et chaque purge si nécessaire. |
+| 10 | Recette intégrée, formation, retour arrière, validation de la mise en service. | Lots 03 à 09 vérifiés sur leurs périmètres, dont surveillance et e-mails. Statut GitHub Pages et accès statiques vérifiés. | Tests transversaux sur Preview, répétition de la reprise, partage des preuves et autorisations distinctes. La promotion dépend de l’acceptation humaine et de la disponibilité de tous les documents migrés. |
+
+### Point de reprise
+
+Base de code auditée `7f1c07e`, 15 commits en avance locale sur `develop`. Preuve conservée de 132 tests, dont 126 antérieurs. Les quatre tests d’atelier React sont archivés séparément. La consolidation actuelle est documentaire. Prochaine action après validation du rapport : lot 04, palier A sur 001, avec revue des deux hôtes, accès temporaires et autorisation explicite. Le palier B, la Preview Blob, l’activation V2 et la publication sont des décisions distinctes.
+
 # 17. Décisions restant à prendre
 
 - Valider l'architecture lors des prochains lots, notamment la séparation stricte entre recette et production et l'indépendance des routes publiques vis-à-vis de Neon.
@@ -1086,6 +1117,13 @@ La date est un objectif serré. Le chemin critique passe par la recette Vercel d
 - Vérifier les modalités de programmation, de restauration en corbeille et de purge automatique, ainsi que l'isolement et le rattrapage en cas de panne.
 - Valider les maquettes, la cadence et la conservation des copies techniques, le retrait d'urgence, la migration et le retour arrière.
 - Formaliser les accès de secours et la continuité de la maintenance sous la responsabilité de la propriétaire des comptes techniques.
+
+### Arbitrages de la consolidation
+
+1. **Avant le lot 04** : vérifier les deux hôtes de recette, l’accès temporaire et l’autorisation exacte du palier A. Décider du pilote après les preuves des deux transports. Approuver séparément le palier B, les droits SQL et les modalités d’enrôlement et de secours.
+2. **Avant la mise en service V2** : choisir le format versionné des rubriques et des emplacements, l’éventuel partage entre documents distincts, le sens de « réordonner un PDF », la récupération bornée d’une version remplacée et le traitement d’une restauration expirée ou sans rubrique. Éprouver le lecteur de secours compatible avant la première écriture V2.
+3. **Avant les migrations publiques** : confirmer le classement des avis de fermeture et des catégories internes historiques, les blocs administratifs autorisés et le sort de GitHub Pages et des anciennes Preview. La validation de tous les documents migrés conditionne le retrait des accès statiques.
+4. **Avant la livraison** : valider le profil de fichiers et le rendu de référence, l’éligibilité des offres, l’accès effectif aux métriques, le service de disponibilité et au plus un canal transactionnel. Identifier le domaine expéditeur et les destinataires, l’hébergement et la cadence des copies, ainsi que la preuve de réception du bilan. Confirmer l’échéance après réévaluation de la charge.
 
 # 18. Règles de mise à jour de la roadmap
 
