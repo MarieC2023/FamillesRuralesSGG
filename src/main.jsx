@@ -16,10 +16,14 @@ import routes from '~react-pages'
 // --- Composants globaux ---
 import Layout from '@/components/layout/layout.jsx'
 import NotFound from './pages/404'
+import { lazy, Suspense } from 'react'
+
+const Administration = lazy(() => import('./admin/Administration.jsx'))
 
 
 // --- Configuration du routeur ---
 const router = createBrowserRouter([
+  { path: '/administration', element: <Suspense fallback={<p role="status">Chargement de l’administration…</p>}><Administration /></Suspense> },
   {
     path: '/',
     element: <Layout />,

@@ -1,0 +1,45 @@
+.gestion-cadre {
+  min-height: 100dvh;
+  background: var(--color-background-opaque);
+  color: #233844;
+  display: flex;
+  flex-direction: column;
+  font: 1rem/1.5 var(--font-texte);
+}
+.gestion-cadre :is(button,a):focus-visible { outline: 3px solid #185a78; outline-offset: 3px; }
+.gestion-cadre :is(h1,h2) { font-family: var(--font-titre); }
+.gestion-bandeau { display: flex; position: relative; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 76px; padding: 8px clamp(12px, 2.5vw, 30px); background: var(--color-secondary); }
+.gestion-marque, .gestion-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(7px, 1.5vw, 15px); }
+.gestion-marque img { width: clamp(105px, 15vw, 180px); max-width: 100%; height: auto; }
+.gestion-marque span { font-weight: 700; }
+.gestion-cadre button { min-height: 44px; border: 1px solid #719eb5; border-radius: 10px; padding: 6px 11px; color: #233844; background: #edf6fa; }
+.gestion-cadre button:hover { background: #def1fa; }
+.gestion-cadre .gestion-burger { display: none; }
+.gestion-panneau { position: absolute; z-index: 1; top: 100%; right: 12px; max-width: min(320px, calc(100% - 24px)); display: grid; gap: 8px; border: 1px solid #aebac0; border-radius: 12px; padding: 14px; background: #fff; }
+.gestion-espace { display: grid; flex: 1; grid-template-columns: minmax(185px, 235px) minmax(0, 1fr); }
+.gestion-lateral { display: grid; align-content: space-between; gap: 18px; padding: 16px; border-right: 1px solid #e7e0d8; background: #fff; }
+.gestion-lateral nav, .gestion-accès { display: grid; gap: 6px; }
+.gestion-lateral :is(button,a) { text-align: left; min-height: 44px; border: 0; border-radius: 8px; padding: 8px; background: transparent; color: #304551; }
+.gestion-lateral [aria-current=page] { font-weight: 700; background: #e6f3f9; box-shadow: inset 3px 0 #3386a5; }
+.gestion-stockage { border-top: 1px solid #e5e0dc; padding-top: 8px; }
+.gestion-contenu { width: 100%; max-width: 1350px; margin-inline: auto; padding: clamp(12px, 3vw, 38px); overflow-wrap: anywhere; }
+.gestion-titre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+.gestion-titre h1 { margin: 0; font-size: clamp(1.5rem, 3.2vw, 2.7rem); }
+.gestion-titre span, .gestion-badge { border: 1px solid #abc8d4; color: #245064; background: #edf6fa; border-radius: 24px; padding: 3px 10px; }
+.gestion-pied { background: #444; color: #fff9f1; padding: 12px; }
+.gestion-compteurs, .gestion-cartes { display: grid; gap: 12px; margin-bottom: 16px; }
+.gestion-compteurs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
+.gestion-cartes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
+.gestion-compteurs button { min-height: 72px; background: #fff; border-color: #e0d9d0; text-align: left; }
+.gestion-compteurs strong { display: block; font-size: 1.4rem; }
+.gestion-compteurs button[aria-pressed=true] { border-color: #377c99; background: #edf6fa; }
+.gestion-carte { border: 1px solid #e0d9d0; border-radius: 12px; background: #fff; padding: 14px; margin-bottom: 12px; }
+.gestion-carte h2 { font-size: 1.35rem; }
+.gestion-liste { margin: 0; padding: 0; list-style: none; }
+.gestion-liste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #efebe5; padding: 8px 0; }
+@media (max-width: 900px) {
+  .gestion-cadre .gestion-burger { display: inline-block; }
+  .gestion-espace { grid-template-columns: minmax(0, 1fr); }
+  .gestion-lateral { border-right: 0; border-bottom: 1px solid #e7e0d8; }
+  .gestion-lateral[data-ouvert=false] { display: none; }
+}

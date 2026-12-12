@@ -75,6 +75,11 @@ nav.navbar.navbar-expand-lg.fixed-top.navbar-dark.navbarScroll.navbarDark {
   color: var(--color-accent) !important;
 }
 
+button.connexion-navigation {
+  background: transparent;
+  border: 0;
+}
+
 /* ===== MEDIA QUERIES ===== */
 
 @media (min-width: 992px) and (max-width: 1200px) {

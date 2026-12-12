@@ -11,8 +11,7 @@ h2 { font-size: 22px; }
 p { margin: 0; }
 .entete { display: flex; position: relative; z-index: 1; align-items: center; justify-content: space-between; gap: 20px; min-height: 76px; padding: 9px max(24px, 5vw); background: var(--color-secondary); color: #203643; border-bottom: 1px solid #86b8cf; }
 .marque { display: flex; align-items: center; gap: 13px; font: 700 20px/1.15 var(--font-titre); text-decoration: none; }
-.marque img { width: 52px; height: 52px; object-fit: contain; background: white; border-radius: 12px; padding: 4px; }
-.marque small { display: block; font: 400 13px/1.4 var(--font-texte); }
+.marque img { width: clamp(100px, 16vw, 178px); height: auto; }
 .entete nav { display: flex; align-items: center; gap: 22px; }
 .entete nav button, .principal { border: 0; border-radius: 11px; background: var(--color-accent); color: #111; padding: 10px 18px; font-weight: 700; }
 .principal:hover, .entete nav button:hover { background: #fa8c82; }
@@ -22,21 +21,6 @@ p { margin: 0; }
 .fond-connexion > div { position: relative; color: white; padding: 105px 7vw 45px; background: linear-gradient(transparent, #172b34e8); }
 .fond-connexion h1 { color: white; }
 footer { background: #444; color: #fff9f1; padding: 13px max(24px, 5vw); font-size: 13px; }
-dialog { width: min(460px, calc(100% - 28px)); max-height: calc(100dvh - 32px); padding: 34px 35px 28px; border: 1px solid #e8dfd3; border-top: 6px solid var(--color-secondary); border-radius: 22px; background: #fff; box-shadow: 0 24px 80px #132e44a0; color: #444; }
-dialog::backdrop { background: #18314380; backdrop-filter: blur(2px); }
-dialog h2 { font-size: 33px; margin: 8px 0; }
-dialog p { color: #4e5e66; }
-.logo-modale { width: 68px; height: 68px; object-fit: contain; }
-.fermer { position: absolute; top: 14px; right: 15px; border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 26px; background: #edf5f8; color: #253a44; }
-dialog form { display: grid; margin: 20px 0 10px; }
-dialog label { margin: 0 0 6px; color: #283c47; font-weight: 700; }
-dialog input { width: 100%; min-height: 46px; border: 1px solid #aebac0; border-radius: 10px; padding: 10px 12px; background: #fff; color: #233844; }
-dialog input[id=identifiant] { margin-bottom: 15px; }
-.champ-secret { position: relative; }
-.champ-secret input { padding-right: 50px; }
-.champ-secret button { position: absolute; height: 44px; width: 44px; top: 1px; right: 2px; display: grid; place-items: center; border: 0; border-radius: 10px; color: #264657; background: transparent; }
-.principal { min-height: 47px; display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 19px; }
-.erreur { background: #fff1ef; border-left: 3px solid #ac3434; padding: 8px 10px; color: #8c2525; margin-top: 10px; }
 .lien-aide, .secondaire { color: #24556e; background: transparent; border: 0; font-weight: 700; padding: 7px 0; text-align: left; }
 .lien-aide:hover, .secondaire:hover { text-decoration: underline; }
 .administration { min-height: 100dvh; display: flex; flex-direction: column; }
@@ -45,10 +29,10 @@ dialog input[id=identifiant] { margin-bottom: 15px; }
 .icone-bouton, .avatar { display: grid; place-items: center; border: 1px solid #719eb5; border-radius: 12px; background: #e2f2fa; width: 44px; height: 44px; color: #254858; }
 .avatar { background: #28485a; color: white; border-radius: 50%; font-weight: 700; }
 .panneau-entete { position: absolute; right: 28px; top: 68px; max-width: 280px; border: 1px solid #dfe4e5; border-radius: 13px; background: #fff; padding: 14px; box-shadow: 0 7px 20px #132e4428; }
-.espace { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; }
-.espace.avec-menu { grid-template-columns: 248px minmax(0, 1fr); }
+.espace { display: grid; grid-template-columns: 248px minmax(0, 1fr); flex: 1; }
+.administration .bascule-nav { display: none; }
 .barre { background: #fff; border-right: 1px solid #e7e0d8; padding: 25px 14px 18px; align-content: space-between; }
-.barre:not([hidden]) { display: grid; }
+.barre { display: grid; }
 .barre nav, .barre-bas { display: grid; gap: 5px; }
 .barre button { border: 0; background: transparent; display: flex; align-items: center; gap: 11px; text-align: left; padding: 12px 10px; border-radius: 10px; color: #304551; }
 .barre button:hover, .barre button[aria-current] { background: #e6f3f9; color: #1d5068; }
@@ -90,7 +74,10 @@ dialog input[id=identifiant] { margin-bottom: 15px; }
 .activites { margin-top: 17px; }
 .activites li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border-top: 1px solid #efebe5; padding: 10px 0; }
 @media (max-width: 900px) {
-  .espace.avec-menu { grid-template-columns: minmax(0, 1fr); }
+  .espace { grid-template-columns: minmax(0, 1fr); }
+  .administration .bascule-nav { display: flex; }
+  .entete .bascule-nav { display: grid; }
+  .barre[data-ouvert=false] { display: none; }
   .barre { border-right: 0; border-bottom: 1px solid #ddd7d0; padding: 10px 16px; }
   .barre-bas { grid-template-columns: 1fr 1fr; }
   .stockage { grid-column: 1 / -1; }
@@ -98,12 +85,9 @@ dialog input[id=identifiant] { margin-bottom: 15px; }
 @media (max-width: 620px) {
   .entete, .administration-entete { padding: 8px 12px; gap: 8px; }
   .marque { font-size: 16px; gap: 8px; }
-  .marque img { width: 38px; height: 38px; }
-  .marque small { font-size: 11px; }
   .entete nav { gap: 10px; }
   .entete nav a:first-child { display: none; }
   .entete nav button { padding: 8px 10px; }
-  dialog { padding: 26px 20px 18px; }
   .entete-gauche, .entete-droite { gap: 7px; }
   .tableau { padding-top: 23px; }
   .indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }

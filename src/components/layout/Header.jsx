@@ -1,10 +1,21 @@
-import React, { useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import Connexion from '@/admin/Connexion';
+import { authentifierAdministration, messageAuth } from '@/admin/client';
 import Collapse from 'bootstrap/js/dist/collapse'; 
 import logo from '@/assets/logo.png';
 import './header.css';
 
 const Header = () => {
+  const [connexion, setConnexion] = useState(false);
+  const boutonConnexion = useRef(null);
+  const navigate = useNavigate();
+  const { state } = useLocation();
+
+  function fermerConnexion() {
+    setConnexion(false);
+    requestAnimationFrame(() => boutonConnexion.current?.focus());
+  }
   // Changement de couleur au scroll
   useEffect(() => {
     const header = document.querySelector(".navbarScroll");
@@ -19,7 +30,7 @@ const Header = () => {
 
   // Fermeture auto du menu burger
   useEffect(() => {
-    const navLinks = document.querySelectorAll(".nav-link");
+    const navLinks = document.querySelectorAll(".nav-link[href]");
     const menuToggle = document.getElementById("navbarSupportedContent");
 
     const handler = () => {
@@ -37,7 +48,7 @@ const Header = () => {
 
 
 
-  return (
+  return (<>
     <nav className="navbar navbar-expand-lg fixed-top navbar-dark navbarScroll">
       <div className="container navbar-container">
         <NavLink className="navbar-brand" to="/">
@@ -78,11 +89,18 @@ const Header = () => {
             <li className="nav-item">
               <NavLink className="nav-link" to="/Contact">Contact</NavLink>
             </li>
+            <li className="nav-item">
+              {state?.depuisAdministration ? <NavLink className="nav-link" to="/administration">Administration</NavLink> :
+                <button className="nav-link connexion-navigation" ref={boutonConnexion} type="button"
+                  onClick={() => setConnexion(true)}>Connexion</button>}
+            </li>
           </ul>
         </div>
       </div>
     </nav>
-  );
+    {connexion && <Connexion authentifier={authentifierAdministration} messageErreur={messageAuth}
+      surFermeture={fermerConnexion} surConnexion={() => navigate('/administration')} />}
+  </>);
 };
 
 export default Header;

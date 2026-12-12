@@ -15,7 +15,7 @@ for (const fichier of docs) {
 
 const dist = new URL('../../dist/', import.meta.url)
 const fichiers = readdirSync(dist, { recursive: true })
-const prive = /DATABASE_URL|BLOB_RECETTE_READ_WRITE_TOKEN|APP_ENV|SCRAM-SHA-256-PLUS|api\/recette-(?:neon|blob)|Essai React sur données synthétiques/
+const prive = /DATABASE_URL|BLOB_RECETTE_READ_WRITE_TOKEN|APP_ENV|SCRAM-SHA-256-PLUS|api\/recette-(?:neon|blob)|direction-demo|Demo-Familles-2026|test_compte|Essai React sur données synthétiques/
 assert(!fichiers.some(p => /(?:^|[/\\])(?:api|scripts|server|recette)(?:[/\\]|$)/.test(p)))
 for (const fichier of fichiers.filter(p => /\.(?:html|js|css)$/.test(p))) {
   assert.doesNotMatch(readFileSync(new URL(fichier.replaceAll('\\', '/'), dist), 'utf8'), prive, fichier)

@@ -1,7 +1,7 @@
 const racine = '/api/admin/documents'
 
-async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {} } = {}) {
-  const reponse = await fetch(racine + chemin, {
+async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {}, base = racine } = {}) {
+  const reponse = await fetch(base + chemin, {
     method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
     headers: { ...headers, ...(objet ? { 'content-type': 'application/json' } : {}),
       ...(operation ? { 'idempotency-key': operation.id } : {}) },
@@ -24,6 +24,8 @@ const relire = resultat => appeler('/' + resultat.documentId)
 export const sourceDocuments = {
   creerOperation,
   lister: () => appeler(),
+  stockage: () => appeler('/stockage'),
+  journal: () => appeler('', { base: '/api/admin/journal' }),
   enregistrer(document, operation) {
     const contenu = { title: document.title.trim(), altText: document.altText?.trim() || null }
     return appeler(document.id ? '/' + document.id : '', {

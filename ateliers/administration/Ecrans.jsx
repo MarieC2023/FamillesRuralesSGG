@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Connexion from '../../src/admin/Connexion.jsx'
 import logo from '../../src/assets/logo.png'
 import accueil from '../../src/assets/entreePeri.webp'
 import '../../src/variables.css'
@@ -29,67 +30,27 @@ function Icone({ nom, taille = 20 }) {
     strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={dessins[nom]} /></svg>
 }
 
-function Connexion({ surConnexion }) {
-  const dialogue = useRef(null)
+function ConnexionAtelier({ surConnexion }) {
+  const [ouverte, setOuverte] = useState(true)
   const bouton = useRef(null)
-  const [recuperation, setRecuperation] = useState(false)
-  const [afficher, setAfficher] = useState(false)
-  const [attente, setAttente] = useState(false)
-  const [erreur, setErreur] = useState(false)
-  const [secret, setSecret] = useState('')
-  const [identifiant, setIdentifiant] = useState('')
-  useEffect(() => { dialogue.current.showModal() }, [])
 
-  async function soumettre(evenement) {
-    evenement.preventDefault()
-    if (attente) return
-    setAttente(true)
-    setErreur(false)
-    if (await connecter({ identifiant, motDePasse: secret })) surConnexion()
-    else {
-      setSecret('')
-      setErreur(true)
-      setAttente(false)
-    }
+  async function authentifier({ identifiant, valeur }) {
+    if (!await connecter({ identifiant, motDePasse: valeur })) throw new Error('identifiants')
+    return { etape: 'connecte' }
   }
 
   return <>
-    <header className="entete"><a className="marque" href="./"><img src={logo} alt="" /><span>Familles Rurales<small>Saint-Georges-des-Gardes</small></span></a>
-      <nav aria-label="Navigation de démonstration"><a href="#accueil">Accueil</a><a href="#contact">Contact</a><button ref={bouton} onClick={() => dialogue.current.showModal()}>Connexion</button></nav>
+    <header className="entete"><a className="marque" href="./"><img src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" /></a>
+      <nav aria-label="Navigation de démonstration"><a href="#accueil">Accueil</a><a href="#contact">Contact</a><button ref={bouton}
+        onClick={() => setOuverte(true)}>Connexion</button></nav>
     </header>
     <main id="accueil" className="fond-connexion"><img src={accueil} alt="" />
       <div><h1>Grandir et vivre ensemble</h1><p>Accueil périscolaire, centre de loisirs et restauration scolaire.</p></div>
     </main>
-    <footer id="contact">Familles Rurales · Saint-Georges-des-Gardes</footer>
-    <dialog ref={dialogue} aria-labelledby="titre-connexion" onClose={() => {
-      setRecuperation(false)
-      setErreur(false)
-      setSecret('')
-      bouton.current?.focus()
-    }}>
-      <button className="fermer" aria-label="Fermer" onClick={() => dialogue.current.close()}>×</button>
-      <img className="logo-modale" src={logo} alt="Familles Rurales" />
-      {recuperation ? <section>
-        <h2 id="titre-connexion">Accès perdu ?</h2>
-        <p>Pour un compte de restauration, contacte la direction. Pour un compte de direction, contacte la responsable technique.</p>
-        <button className="secondaire" onClick={() => setRecuperation(false)}>Retour à la connexion</button>
-      </section> : <>
-        <h2 id="titre-connexion">Se connecter</h2>
-        <p>Accède à l’espace de gestion de l’association.</p>
-        <form onSubmit={soumettre}>
-          <label htmlFor="identifiant">Identifiant</label>
-          <input id="identifiant" autoComplete="username" value={identifiant} onChange={event => setIdentifiant(event.target.value)} required />
-          <label htmlFor="mot-de-passe">Mot de passe</label>
-          <div className="champ-secret">
-            <input id="mot-de-passe" type={afficher ? 'text' : 'password'} autoComplete="current-password" value={secret} onChange={event => setSecret(event.target.value)} required />
-            <button type="button" aria-label={afficher ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} aria-pressed={afficher} onClick={() => setAfficher(!afficher)}><Icone nom="oeil" /></button>
-          </div>
-          {erreur && <p className="erreur" role="alert">Identifiant ou mot de passe incorrect.</p>}
-          <button type="submit" className="principal" disabled={attente}>{attente ? 'Connexion en cours…' : 'Se connecter'} <Icone nom="fleche" /></button>
-        </form>
-        <button className="lien-aide" onClick={() => { setSecret(''); setErreur(false); setRecuperation(true) }}>Accès perdu ?</button>
-      </>}
-    </dialog>
+    <footer id="contact">Familles Rurales – Saint-Georges-des-Gardes</footer>
+    {ouverte && <Connexion authentifier={authentifier} surConnexion={surConnexion}
+      messageErreur={() => 'Identifiant ou mot de passe incorrect.'}
+      surFermeture={() => { setOuverte(false); bouton.current?.focus() }} />}
   </>
 }
 
@@ -98,7 +59,14 @@ const navigation = [['tableau', 'Tableau de bord'], ['repas', 'Restauration scol
 const actions = ['Ajouter un menu', 'Ajouter une fiche d’allergènes', 'Ajouter un planning', 'Actualiser un document']
 
 function Tableau({ surDeconnexion }) {
-  const [menu, setMenu] = useState(() => window.innerWidth > 900)
+  const [menu, setMenu] = useState(false)
+  const boutonMenu = useRef(null)
+  const navigationMobile = useRef(null)
+  useEffect(() => { if (menu) navigationMobile.current?.focus() }, [menu])
+  function fermerMenu() {
+    setMenu(false)
+    boutonMenu.current?.focus()
+  }
   const [filtre, setFiltre] = useState('')
   const [message, setMessage] = useState('')
   const [panneau, setPanneau] = useState('')
@@ -107,12 +75,17 @@ function Tableau({ surDeconnexion }) {
   const visibles = publications.filter(publication => !filtre || publication.statut === filtre)
   function annoncer(nom) {
     setMessage('« ' + nom + ' » sera disponible dans son écran dédié.')
-    if (window.innerWidth <= 900) setMenu(false)
+    if (menu) {
+      setMenu(false)
+      titre.current.focus()
+    }
   }
-  return <div className="administration">
+  return <div className="administration" onKeyDown={event => {
+    if (menu && event.key === 'Escape') fermerMenu()
+  }}>
     <header className="entete administration-entete">
-      <div className="entete-gauche"><button className="icone-bouton" aria-label="Navigation" aria-expanded={menu} aria-controls="navigation" onClick={() => setMenu(!menu)}><Icone nom="menu" /></button>
-        <div className="marque"><img src={logo} alt="" /><span>Familles Rurales<small>Espace de gestion</small></span></div></div>
+      <div className="entete-gauche"><button className="icone-bouton bascule-nav" ref={boutonMenu} aria-label="Navigation" aria-expanded={menu} aria-controls="navigation" onClick={() => menu ? fermerMenu() : setMenu(true)}><Icone nom="menu" /></button>
+        <div className="marque"><img src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" /><span>Espace de gestion</span></div></div>
       <div className="entete-droite">
         <button className="icone-bouton" aria-label="Notifications" aria-expanded={panneau === 'Notifications'} onClick={() => setPanneau(panneau === 'Notifications' ? '' : 'Notifications')}><Icone nom="cloche" /></button>
         <button className="avatar" aria-label="Mon compte" aria-expanded={panneau === 'Mon compte'} onClick={() => setPanneau(panneau === 'Mon compte' ? '' : 'Mon compte')}>D</button>
@@ -123,9 +96,12 @@ function Tableau({ surDeconnexion }) {
       </section>}
     </header>
     <div className={menu ? 'espace avec-menu' : 'espace'}>
-      <aside className="barre" id="navigation" hidden={!menu}>
-        <nav aria-label="Administration">{navigation.map(([icone, libelle], index) => <button key={libelle} aria-current={index === 0 ? 'page' : undefined}
-          onClick={() => index ? annoncer(libelle) : (setFiltre(''), setMessage(''))}><Icone nom={icone} />{libelle}</button>)}</nav>
+      <aside className="barre" id="navigation" data-ouvert={menu}>
+        <nav aria-label="Administration"><button className="bascule-nav" ref={navigationMobile} onClick={fermerMenu}>Fermer le menu</button>{navigation.map(([icone, libelle], index) => <button key={libelle} aria-current={index === 0 ? 'page' : undefined}
+          onClick={() => {
+            if (index) annoncer(libelle)
+            else { setFiltre(''); setMessage(''); setMenu(false); titre.current.focus() }
+          }}><Icone nom={icone} />{libelle}</button>)}</nav>
         <div className="barre-bas">
           <div className="stockage"><strong>Stockage</strong><progress value="286" max="1000" aria-label="Stockage fictif utilisé" /><small>286 Mo utilisés sur 1 000 Mo</small></div>
           <button onClick={surDeconnexion}><Icone nom="accueil" />Retour au site</button>
@@ -161,5 +137,5 @@ function Tableau({ surDeconnexion }) {
 
 export function Atelier() {
   const [session, setSession] = useState(false)
-  return session ? <Tableau surDeconnexion={() => setSession(false)} /> : <Connexion surConnexion={() => setSession(true)} />
+  return session ? <Tableau surDeconnexion={() => setSession(false)} /> : <ConnexionAtelier surConnexion={() => setSession(true)} />
 }

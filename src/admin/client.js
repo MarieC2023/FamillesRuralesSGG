@@ -40,3 +40,24 @@ export function messageAuth(erreur) {
   if (erreur?.statut === 409) return 'Ce compte existe déjà ou a été modifié. Recharge la liste.'
   return 'L’administration est temporairement indisponible. Réessaie plus tard.'
 }
+
+export async function authentifierAdministration({ etape, identifiant, valeur, signal }) {
+  if (etape === 'connexion') {
+    const resultat = await appelAuth('/sign-in/username', { corps: { username: identifiant, password: valeur }, signal })
+    if (['totp', 'enrollement'].includes(resultat.etape)) return resultat
+    if (resultat.etape !== 'connecte') throw new ErreurAuth(503)
+  } else if (etape === 'enrollement') {
+    const resultat = await appelAuth('/two-factor/enable', { corps: { password: valeur }, signal })
+    const uri = URL.parse(resultat.totpURI)
+    const cle = uri?.protocol === 'otpauth:' && uri.hostname === 'totp' && uri.searchParams.get('secret')
+    if (!cle || !Array.isArray(resultat.backupCodes)) throw new ErreurAuth(503)
+    return { etape: 'totp', configuration: { cle, codes: resultat.backupCodes } }
+  } else if (etape === 'totp') {
+    const resultat = await appelAuth('/two-factor/verify-totp', { corps: { code: valeur }, signal })
+    if (resultat.etape !== 'connecte') throw new ErreurAuth(503)
+  } else throw new ErreurAuth(400)
+
+  const { session } = await appelAuth('/get-session', { signal })
+  if (!session) throw new ErreurAuth(401)
+  return { etape: 'connecte' }
+}

@@ -1,0 +1,35 @@
+html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.gestion-connexion {
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid #e8dfd3;
+  border-top: 6px solid var(--color-secondary);
+  border-radius: 22px;
+  background: #fff;
+  color: #233844;
+  box-shadow: 0 24px 80px #132e44a0;
+  font: 1rem/1.45 var(--font-texte);
+}
+.gestion-connexion::backdrop { background: #18314380; backdrop-filter: blur(2px); }
+.gestion-connexion .logo-modale { display: block; width: min(205px, 72%); height: auto; margin: 0 0 14px; }
+.gestion-connexion h2 { font: 700 clamp(1.6rem, 5vw, 2rem)/1.2 var(--font-titre); margin: 0 0 6px; }
+.gestion-connexion p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.gestion-connexion button { font: inherit; cursor: pointer; }
+.gestion-connexion :is(button,input,summary):focus-visible { outline: 3px solid #185a78; outline-offset: 3px; }
+.gestion-connexion .fermer { position: absolute; top: 10px; right: 12px; border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 24px; background: #edf5f8; color: #253a44; }
+.gestion-connexion form { display: grid; margin: 14px 0 6px; }
+.gestion-connexion label { margin-bottom: 5px; font-weight: 700; }
+.gestion-connexion input { box-sizing: border-box; width: 100%; min-height: 46px; border: 1px solid #8597a2; border-radius: 10px; padding: 8px 12px; font: inherit; }
+.gestion-connexion #identifiant { margin-bottom: 11px; }
+.gestion-connexion .champ-secret { position: relative; }
+.gestion-connexion .champ-secret input { padding-right: 50px; }
+.gestion-connexion .champ-secret button { position: absolute; width: 44px; height: 44px; top: 1px; right: 2px; display: grid; place-items: center; border: 0; border-radius: 10px; color: #264657; background: transparent; }
+.gestion-connexion .principal { min-height: 46px; border: 0; border-radius: 10px; margin-top: 14px; padding: 8px 14px; background: var(--color-accent); color: #111; font-weight: 700; }
+.gestion-connexion .principal:hover { background: #fa8c82; }
+.gestion-connexion .principal:disabled { background: #e8dfd8; color: #4a4542; cursor: wait; }
+.gestion-connexion .erreur { background: #fff1ef; border-left: 3px solid #ac3434; padding: 8px 10px; color: #8c2525; margin-top: 10px; }
+.gestion-connexion :is(.lien-aide,.secondaire) { color: #24556e; background: transparent; border: 0; font-weight: 700; padding: 8px 0; min-height: 44px; }
+.gestion-connexion :is(.lien-aide,.secondaire):hover { text-decoration: underline; }
