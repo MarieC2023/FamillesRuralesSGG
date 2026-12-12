@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Connexion from '@/admin/Connexion';
+import { ActionPrincipale } from '@partials/Buttons';
 import { authentifierAdministration, messageAuth } from '@/admin/client';
 import Collapse from 'bootstrap/js/dist/collapse'; 
 import logo from '@/assets/logo.png';
@@ -90,9 +91,9 @@ const Header = () => {
               <NavLink className="nav-link" to="/Contact">Contact</NavLink>
             </li>
             <li className="nav-item">
-              {state?.depuisAdministration ? <NavLink className="nav-link" to="/administration">Administration</NavLink> :
-                <button className="nav-link connexion-navigation" ref={boutonConnexion} type="button"
-                  onClick={() => setConnexion(true)}>Connexion</button>}
+              {state?.depuisAdministration ? <ActionPrincipale to="/administration">Administration</ActionPrincipale> :
+                <ActionPrincipale className="connexion-navigation" ref={boutonConnexion}
+                  onClick={() => setConnexion(true)}>Connexion</ActionPrincipale>}
             </li>
           </ul>
         </div>

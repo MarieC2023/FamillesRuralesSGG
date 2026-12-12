@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import './documents.css'
 import PublicationDocument from './PublicationDocument.jsx'
 import OrdreDocuments from './OrdreDocuments.jsx'
+import { ActionPrincipale } from '@/components/partials/Buttons'
+import LignesDocuments from './LignesDocuments.jsx'
+import { correspondAuStatut, filtresDocuments } from './etatDocuments.js'
 import { EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER } from '../../../server/documents/referentiel.js'
 
 const vide = { id: null, version: null, title: '', altText: '', category: '' }
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
 
-export default function EditeurDocuments({ source, categories, initialCategorie = '', corbeille = false, autoriserSuppressionAnticipee = false }) {
+export default function EditeurDocuments({ source, categories, initialCategorie = '', documentInitial = null }) {
   const [documents, setDocuments] = useState([])
   const [recherche, setRecherche] = useState('')
   const [filtreCategorie, setFiltreCategorie] = useState('')
-  const [filtreEtat, setFiltreEtat] = useState(corbeille ? 'corbeille' : 'actifs')
-  const [brouillon, setBrouillon] = useState({ ...vide, category: initialCategorie })
+  const [filtreEtat, setFiltreEtat] = useState('')
+  const [mode, setMode] = useState(documentInitial || initialCategorie ? 'edition' : 'liste')
+  const [brouillon, setBrouillon] = useState(documentInitial ?? { ...vide, category: initialCategorie })
   const [apercu, setApercu] = useState(null)
   const [anciennesVersions, setAnciennesVersions] = useState(null)
   const [etat, setEtat] = useState('chargement')
@@ -37,13 +41,14 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   function ouvrir(document = { ...vide, category: initialCategorie }) {
     setDepot(null)
     setActionEnAttente(null)
+    setMode('edition')
     setBrouillon({ ...document })
     setAnciennesVersions(null)
     setApercu(null)
     setMessage('')
     setOperation(null)
     setEtat('pret')
-    titre.current?.focus()
+    requestAnimationFrame(() => titre.current?.focus())
   }
 
   function changer(champ, valeur) {
@@ -181,27 +186,22 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const incertain = etat === 'incertain' || Boolean(depot?.operation) || Boolean(actionEnAttente)
   const erreur = ['erreur', 'erreur_liste', 'conflit', 'incertain'].includes(etat)
   const visibles = documents.filter(document => {
-    const correspondEtat = filtreEtat === 'corbeille' ? Boolean(document.trashedAt) : !document.trashedAt
-    return Object.hasOwn(categories, document.category) && correspondEtat && (!filtreCategorie || document.category === filtreCategorie) &&
+    return correspondAuStatut(document, filtreEtat) && Object.hasOwn(categories, document.category) &&
+      (!filtreCategorie || document.category === filtreCategorie) &&
       pourRecherche(document.title).includes(pourRecherche(recherche.trim()))
   })
-  const liste = etat === 'erreur_liste' ? 'La liste est indisponible.' :
-    filtreEtat === 'corbeille' ? 'Aucun document dans la corbeille pour cette recherche.' : 'Aucun document ne correspond.'
+  const liste = etat === 'erreur_liste' ? 'La liste est indisponible.' : 'Aucun document ne correspond.'
 
   return (
-    <section id="gestion-documentaire" className="atelier-documents container py-4" aria-labelledby="titre-gestion-documentaire">
-      <header className="mb-4">
-        <h2 id="titre-gestion-documentaire" className="mb-2">Gestion des documents</h2>
-      </header>
+    <section id="gestion-documentaire" className="atelier-documents gestion-carte" aria-label="Gestion des documents">
       {occupe && <p role="status">{etat === 'chargement' ? 'Chargement des documents.' :
         etat === 'enregistrement' ? 'Enregistrement en cours.' : 'Préparation de l’aperçu.'}</p>}
       {message && <p role={erreur ? 'alert' : 'status'}>{message}</p>}
-      <div className="row g-4">
-        <section className="col-12 col-md-5" aria-labelledby="titre-liste">
-          <h2 id="titre-liste" className="h4">Documents</h2>
-          <button type="button" className="btn btn-outline-dark mb-3" disabled={occupe || incertain} onClick={() => ouvrir()}>
-            Ajouter un document
-          </button>
+      {mode === 'liste' && <section aria-label="Consultation des documents">
+          <div className="d-flex flex-wrap gap-2 mb-3">
+            <ActionPrincipale disabled={occupe || incertain} onClick={() => ouvrir()}>Ajouter un document</ActionPrincipale>
+            {source.reordonner && <button type="button" disabled={occupe} onClick={() => setMode('ordre')}>Gérer l’ordre</button>}
+          </div>
           <div className="mb-3">
             <label htmlFor="recherche-documents" className="form-label">Rechercher un document</label>
             <input id="recherche-documents" className="form-control mb-2" type="search" value={recherche}
@@ -215,26 +215,27 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
             <label htmlFor="filtrer-etat" className="form-label">Afficher</label>
             <select id="filtrer-etat" className="form-select" value={filtreEtat}
               onChange={event => setFiltreEtat(event.target.value)}>
-              <option value="actifs">Documents en cours</option>
-              <option value="corbeille">Corbeille</option>
+              <option value="">Tous les documents hors corbeille</option>
+              {filtresDocuments.map(([cle, libelle]) => <option key={cle} value={cle}>{libelle}</option>)}
             </select>
           </div>
-          {!occupe && <p role="status">{visibles.length ? visibles.length + ' document(s)' : liste}</p>}
-          {etat === 'erreur_liste' && <button type="button" className="btn btn-link" onClick={() => recharger(false)}>Réessayer</button>}
-          <ul className="list-group">
-            {visibles.map(document => (
-              <li className="list-group-item" key={document.id}>
-                <button type="button" className="btn btn-link text-start p-0" disabled={occupe || incertain}
-                  onClick={() => ouvrir(document)}>{document.title}</button>
-              </li>
-            ))}
-          </ul>
-          {source.reordonner && brouillon.category && <OrdreDocuments key={brouillon.category} categorie={brouillon.category}
-            documents={documents} source={source} confirmer={setDocuments} desactive={occupe || incertain || etat === 'conflit'} />}
-        </section>
-
-        <section className="col-12 col-md-7" aria-labelledby="titre-edition">
-          <h2 id="titre-edition" className="h4">{brouillon.id ? 'Modifier le brouillon' : 'Créer un brouillon'}</h2>
+          {etat === 'erreur_liste' && <button type="button" onClick={() => recharger(false)}>Réessayer</button>}
+          {!occupe && <LignesDocuments documents={visibles} ouvrir={ouvrir} vide={liste} desactive={incertain} />}
+      </section>}
+      {mode === 'ordre' && <section aria-label="Classement des documents">
+        <h2>Ordre des publications</h2>
+        <label className="form-label" htmlFor="categorie-ordre">Catégorie</label>
+        <select className="form-select" id="categorie-ordre" value={filtreCategorie} onChange={event => setFiltreCategorie(event.target.value)}>
+          <option value="">Choisir une catégorie</option>
+          {Object.entries(categories).map(([id, libelle]) => <option key={id} value={id}>{libelle}</option>)}
+        </select>
+        {filtreCategorie && <OrdreDocuments key={filtreCategorie} categorie={filtreCategorie}
+          documents={documents} source={source} confirmer={setDocuments} desactive={occupe} />}
+        <button type="button" onClick={() => setMode('liste')}>Retour aux documents</button>
+      </section>}
+      {mode === 'edition' && <section aria-labelledby="titre-edition">
+          <button type="button" disabled={occupe || incertain} onClick={() => setMode('liste')}>Retour aux documents</button>
+          <h2 id="titre-edition">{brouillon.id ? 'Modifier le brouillon' : 'Créer un brouillon'}</h2>
           <form onSubmit={enregistrer}>
             <fieldset disabled={occupe || incertain || Boolean(brouillon.trashedAt)}>
               <label className="form-label" htmlFor="document-titre">Titre</label>
@@ -254,11 +255,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                   {Object.entries(EMPLACEMENTS).map(([id, nom]) => <option value={id} key={id}>{nom}</option>)}
                 </select>
               </>}
-              <label className="form-label" htmlFor="document-alternative">Alternative textuelle</label>
-              <input className="form-control mb-3" id="document-alternative" value={brouillon.altText ?? ''}
-                onChange={event => changer('altText', event.target.value)} />
               <div className="d-flex flex-wrap gap-2">
-                <button className="btn atelier-documents-action" type="submit" disabled={etat === 'conflit'}>Enregistrer</button>
+                <ActionPrincipale type="submit" disabled={etat === 'conflit'}>Enregistrer</ActionPrincipale>
                 <button className="btn btn-outline-dark" type="button" disabled={etat === 'conflit' || !brouillon.id || !brouillon.avecBrouillon}
                   onClick={previsualiser}>Prévisualiser</button>
                 {etat === 'conflit' && <button className="btn btn-outline-dark" type="button"
@@ -282,18 +280,15 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
               Annuler la sélection
             </button>}
           </form>}
-          {brouillon.trashedAt && <p role="status">{brouillon.publicationRetablie
-            ? 'La restauration peut remettre ce document en ligne immédiatement.'
-            : 'Aux dates actuelles, la restauration ne rendra pas ce document public.'}</p>}
           {brouillon.id && source.publier && <div className="d-flex flex-wrap gap-2 mt-4">
             {actionEnAttente ? <button type="button" className="btn btn-outline-dark" disabled={occupe} onClick={() => agir()}>
               Vérifier l’action
-            </button> : (brouillon.trashedAt ? [['restaurer', 'Restaurer']] : [
+            </button> : [
               ['retirer', 'Retirer de la publication'], ['annuler_programmation', 'Annuler la programmation'],
               ['mettre_corbeille', 'Placer en corbeille']
             ].filter(([action]) => action === 'mettre_corbeille' ||
               action === 'retirer' && (brouillon.publie || brouillon.programme) ||
-              action === 'annuler_programmation' && brouillon.programme)).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
+              action === 'annuler_programmation' && brouillon.programme).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
               disabled={occupe || incertain || etat === 'conflit'} onClick={() => agir(action)}>{libelle}</button>)}
           </div>}
           {brouillon.id && !brouillon.trashedAt && brouillon.avecFichier && typeof source.publier === 'function' &&
@@ -312,12 +307,6 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
               catch { setMessage('Les anciennes versions sont indisponibles.'); setEtat('erreur') }
             }}>Afficher les anciennes versions</button>}
           </div>}
-          {brouillon.trashedAt && autoriserSuppressionAnticipee && !brouillon.purgeAnticipee && <button className="mt-3" type="button"
-            disabled={occupe || incertain || etat === 'conflit'} onClick={() => {
-              if (window.confirm('Confirmer la suppression définitive et renoncer à la restauration ?')) {
-                agir('supprimer_definitivement', { confirmer: true })
-              }
-            }}>Demander la suppression définitive</button>}
           {anciennesVersions && <section className="mt-3">
             <h3 className="h5">Versions récupérables</h3>
             {anciennesVersions.length ? <ul>{anciennesVersions.map(version => <li key={version.id}>{version.title}{' '}
@@ -335,8 +324,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
               ? <a href={apercu.href} download>Télécharger le PDF du brouillon</a>
               : <img src={apercu.href} alt={apercu.altText} className="img-fluid" />)}
           </section>}
-        </section>
-      </div>
+      </section>}
     </section>
   )
 }

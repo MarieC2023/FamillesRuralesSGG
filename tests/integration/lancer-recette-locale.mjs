@@ -10,16 +10,16 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1' } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere } = {}) {
   assert(['ADMIN', 'MANAGER'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
-  const fixture = await histoire(role)
+  const fixture = await histoire(role, { comptesExemple: true })
   const { catalogue, octets } = preparerMigrationSynthetique()
-  const memoire = portMemoire(catalogue)
+  const memoire = portMemoire(catalogueRecupere ?? catalogue)
   const reference = pdfVierge(2)
   let origine
   let documents
-  const hote = creerHoteDocumentaire({ racine: 'dist',
+  const hote = creerHoteDocumentaire({ racine: 'dist', cataloguePublic,
     routes: request => documents(request),
     auth(request) {
       const url = new URL(request.url)
@@ -64,5 +64,5 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       }
     })
   })
-  return { hote, origine, fixture }
+  return { hote, origine, fixture, releverCatalogue: memoire.lireEtat }
 }

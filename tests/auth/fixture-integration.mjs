@@ -9,7 +9,7 @@ export const id = '00000000-0000-4000-8000-000000000022'
 export const password = 'Mot de passe fictif du lot 04'
 const env = { APP_ENV: 'recette', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }
 
-export async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxIp = 10, apresPlugin } = {}) {
+export async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxIp = 10, apresPlugin, comptesExemple = false } = {}) {
   const date = new Date()
   const profil = { user_id: id, role, etat: 'actif', revision_acces: 0, enrollement_requis: enrollement }
   const data = {
@@ -20,6 +20,14 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
     session: [], verification: [], twoFactor: []
   }
   const profils = new Map([[id, profil]])
+  if (comptesExemple) {
+    for (const [index, etat, nom] of [[41, 'actif', 'Responsable restauration'], [42, 'invite', 'Invitation restauration'], [43, 'desactive', 'Ancien compte restauration']]) {
+      const exemple = '00000000-0000-4000-8000-0000000000' + index
+      const username = 'restauration_' + index
+      data.user.push({ id: exemple, name: nom, username, displayUsername: username, createdAt: date, updatedAt: date })
+      profils.set(exemple, { user_id: exemple, role: 'MANAGER', etat, revision_acces: 0, enrollement_requis: false })
+    }
+  }
   const jetons = new Map()
   const preuves = new Map()
   const defis = new Map()

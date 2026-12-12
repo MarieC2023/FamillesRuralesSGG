@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ActionPrincipale } from '@/components/partials/Buttons'
 import { appelComptes, messageAuth } from './client.js'
 
 export default function GestionComptes({ role }) {
@@ -7,6 +8,7 @@ export default function GestionComptes({ role }) {
   const [jeton, setJeton] = useState(null)
   const [enCours, setEnCours] = useState(false)
   const [demande, setDemande] = useState(null)
+  const [invitation, setInvitation] = useState(false)
 
   useEffect(() => {
     const controleur = new AbortController()
@@ -22,6 +24,7 @@ export default function GestionComptes({ role }) {
     try {
       const resultat = await appelComptes(chemin, { corps, method })
       if (resultat.jeton) setJeton(resultat.jeton)
+      setInvitation(false)
       setDemande(null)
       setComptes((await appelComptes()).comptes)
     } catch (erreur) {
@@ -35,13 +38,12 @@ export default function GestionComptes({ role }) {
     evenement.preventDefault()
     const formulaire = evenement.currentTarget
     const valeurs = new FormData(formulaire)
-    formulaire.reset()
     agir('', { identifiant: valeurs.get('identifiant'), nom: valeurs.get('nom'), role: valeurs.get('role') })
   }
 
   return (
     <section>
-      <h2>Comptes</h2>
+      {!invitation && <ActionPrincipale onClick={() => setInvitation(true)} disabled={enCours}>Inviter un utilisateur</ActionPrincipale>}
       {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
       {jeton && (
         <div className="fr-admin-revelation">
@@ -50,7 +52,7 @@ export default function GestionComptes({ role }) {
           <button type="button" className="btn btn-outline-dark" onClick={() => setJeton(null)}>Masquer le code</button>
         </div>
       )}
-      <form onSubmit={creer}>
+      {invitation && <form className="gestion-carte mt-3" onSubmit={creer}>
         <fieldset disabled={enCours}>
           <legend>Inviter un compte</legend>
           <label className="form-label" htmlFor="nom-compte">Nom</label>
@@ -62,16 +64,18 @@ export default function GestionComptes({ role }) {
             <option value="MANAGER">Responsable restauration</option>
             {role === 'SUPER_ADMIN' && <option value="ADMIN">Admin</option>}
           </select>
-          <button type="submit" className="btn btn-dark">Créer l’invitation</button>
+          <ActionPrincipale type="submit">Créer l’invitation</ActionPrincipale>{' '}
+          <button type="button" onClick={() => setInvitation(false)}>Annuler</button>
         </fieldset>
-      </form>
+      </form>}
 
       {comptes?.length === 0 && <p>Aucun compte à afficher.</p>}
       {!comptes && !message && <p role="status">Chargement des comptes…</p>}
       {comptes?.map(compte => (
         <article className="fr-admin-compte" key={compte.id}>
           <h3>{compte.nom}</h3>
-          <p>{compte.identifiant} · {compte.role} · {compte.etat}</p>
+          <p>{compte.identifiant} · {compte.role === 'MANAGER' ? 'Responsable restauration' : 'Direction'} ·{' '}
+            {{ actif: 'Actif', invite: 'Invitation en attente', desactive: 'Désactivé' }[compte.etat] ?? compte.etat}</p>
           {compte.etat !== 'desactive' && (
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-outline-dark" disabled={enCours}

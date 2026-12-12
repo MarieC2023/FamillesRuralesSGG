@@ -34,7 +34,7 @@ export const sourceDocuments = {
   versions: document => appeler('/' + document.id + '/versions'),
   journal: () => appeler('', { base: '/api/admin/journal' }),
   enregistrer(document, operation) {
-    const contenu = { title: document.title.trim(), altText: document.altText?.trim() || null }
+    const contenu = { title: document.title.trim() }
     return appeler(document.id ? '/' + document.id : '', {
       method: document.id ? 'PATCH' : 'POST',
       operation,

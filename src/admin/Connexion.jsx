@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import logo from '@/assets/logo.png'
+import { ActionPrincipale } from '@/components/partials/Buttons'
+import Icone from '@/components/partials/Icone'
 import './connexion.css'
 
 const titres = {
@@ -92,15 +94,13 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
               value={valeur} onChange={event => setValeur(event.target.value)} required />
             <button type="button" aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
               aria-pressed={visible} onClick={() => setVisible(!visible)}>
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                <path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0z" />
-              </svg>
+              <Icone nom="oeil" />
             </button>
           </div>
         </>}
         {erreur && <p className="erreur" role="alert">{erreur}</p>}
-        <button type="submit" className="principal" disabled={attente}>{attente ? 'Vérification en cours…' :
-          etape === 'connexion' ? 'Se connecter' : 'Continuer'}</button>
+        <ActionPrincipale type="submit" className="principal" disabled={attente}>{attente ? 'Vérification en cours…' :
+          etape === 'connexion' ? 'Se connecter' : 'Continuer'}</ActionPrincipale>
       </form>
       {etape === 'connexion' && <button className="lien-aide" onClick={() => changerEtape('aide')}>Accès perdu ?</button>}
     </>}

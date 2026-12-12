@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logo from '@/assets/logo.png'
+import Icone from '@/components/partials/Icone'
+
+const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas', 'Centre de loisirs': 'loisirs',
+  'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge' }
 import './cadre-administration.css'
 
-export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, children }) {
+export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, children }) {
   const [menu, setMenu] = useState(false)
   const [panneau, setPanneau] = useState('')
   const bouton = useRef(null)
@@ -34,19 +38,22 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
     <header className="gestion-bandeau">
       <div className="gestion-marque">
         <button type="button" className="gestion-burger" ref={bouton} aria-expanded={menu} aria-controls="gestion-lateral"
-          onClick={() => menu ? fermerMenu() : setMenu(true)}>Menu</button>
+          onClick={() => menu ? fermerMenu() : setMenu(true)}><Icone nom="menu" /> Menu</button>
         <img src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" /><span>Espace de gestion</span>
       </div>
       <div className="gestion-commandes">
-        <button id="bouton-gestion-notifications" aria-expanded={panneau === 'notifications'}
-          onClick={() => setPanneau(panneau === 'notifications' ? '' : 'notifications')}>Notifications</button>
-        <button id="bouton-gestion-compte" aria-expanded={panneau === 'compte'}
-          onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}>Mon compte</button>
+        <button id="bouton-gestion-notifications" aria-label="Notifications" aria-expanded={panneau === 'notifications'}
+          onClick={() => setPanneau(panneau === 'notifications' ? '' : 'notifications')}><Icone nom="cloche" /></button>
+        <button id="bouton-gestion-compte" className="gestion-avatar" aria-label="Mon compte" aria-expanded={panneau === 'compte'}
+          onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>
       </div>
       {panneau && <section className="gestion-panneau" aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
         <strong>{panneau === 'compte' ? role : 'Notifications'}</strong>
         {panneau === 'compte' ? <button type="button" onClick={surDeconnexion}>Se déconnecter</button> :
-          <p>Les notifications ne sont pas encore raccordées.</p>}
+          notifications === null ? <p>Les rappels documentaires sont indisponibles.</p> :
+          notifications.length ? <ul className="gestion-liste">{notifications.map(doc => <li key={doc.id}>
+            <button type="button" onClick={() => { setPanneau(''); ouvrirDocument(doc) }}>Validité à confirmer · {doc.title}</button>
+          </li>)}</ul> : <p>Aucun rappel de validité actuellement.</p>}
       </section>}
     </header>
     <div className="gestion-espace">
@@ -59,12 +66,12 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
               setMenu(false)
               if (vue === libelle) titre.current?.focus()
               else changerVue(libelle)
-            }}>{libelle}</button>)}
+            }}><Icone nom={icones[libelle]} /> {libelle}</button>)}
         </nav>
         <div className="gestion-accès">
           <div className="gestion-stockage"><strong>Stockage</strong><p>{stockage}</p></div>
-          <Link to="/" state={{ depuisAdministration: true }}>Retour au site</Link>
-          <button type="button" onClick={surDeconnexion}>Déconnexion</button>
+          <Link to="/" state={{ depuisAdministration: true }}><Icone nom="accueil" /> Retour au site</Link>
+          <button type="button" onClick={surDeconnexion}><Icone nom="sortie" /> Déconnexion</button>
         </div>
       </aside>
       <main className="gestion-contenu">
