@@ -54,6 +54,17 @@ export const sourceDocuments = {
   publier(commande, operation) {
     return appeler('/actions', { method: 'POST', operation, objet: commande }).then(relire)
   },
+  reserverDepotDirect(document, direct, operation) {
+    return appeler('/' + document.id + '/depot-direct', {
+      method: 'POST', operation, objet: { fileId: operation.fileId, version: document.version, direct }
+    })
+  },
+  finaliserDepotDirect(document, { sources, pages, annexes, originauxPublics }, operation) {
+    return appeler('/' + document.id + '/finaliser-depot-direct', {
+      method: 'POST', operation,
+      objet: { version: document.version, categorie: document.category, sources, pages, annexes, originauxPublics }
+    }).then(relire)
+  },
   deposer(document, fichier, operation, reprendre) {
     return appeler('/' + document.id + '/fichier', {
       method: 'POST', corps: fichier, operation,
