@@ -9,6 +9,12 @@ export async function lireCatalogueOrigine(stockage) {
   return { etag: reponse.etag, catalogue: validerCatalogue(reponse.catalogue) }
 }
 
+export function exigerEcritureCatalogue(stockage, version) {
+  const mode = stockage.modeCatalogue ?? 'v1'
+  if (mode === 'v2' || (mode === 'v1' && version === 1)) return
+  throw new ErreurDocumentaire('CATALOGUE_LECTURE_SEULE')
+}
+
 // Le port ne choisit pas le store ni les accès. Le futur adaptateur devra faire respecter ifMatch au fournisseur.
 export async function modifierCatalogue(stockage, { maintenant, preparer, reconcilier, avantEcriture }) {
   for (let tentative = 0; tentative < 2; tentative++) {
@@ -16,6 +22,8 @@ export async function modifierCatalogue(stockage, { maintenant, preparer, reconc
     const copie = structuredClone(catalogue)
     const { resultat, changement } = await preparer(copie)
     if (!changement) return resultat
+    exigerEcritureCatalogue(stockage, Math.max(catalogue.schemaVersion, copie.schemaVersion))
+    if (copie.schemaVersion < catalogue.schemaVersion) throw new ErreurDocumentaire('REGRESSION_VERSION_CATALOGUE')
     copie.revision++
     if (exigerInstant(maintenant) > exigerInstant(copie.updatedAt)) copie.updatedAt = maintenant
     validerCatalogue(copie)

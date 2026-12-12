@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import { COOKIE_SESSION } from '../../server/auth/cookies.js'
 import { monterDocuments } from '../../server/documents/montage.js'
 import { composerDossierValide } from '../../server/documents/composer-dossier.js'
-import { referencesFichiers } from '../../server/documents/catalogue.js'
+import { referencesFichiers, validerCatalogue } from '../../server/documents/catalogue.js'
 import { creerPointEntreeDocuments } from '../../server/documents/diffusion.js'
 import { executerIntention, lireFluxPrevisualisation, reserverDepot } from '../../server/documents/operations.js'
 import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { listerPublications } from '../../server/documents/regles.js'
+import { modifierCatalogue } from '../../server/documents/stockage.js'
 import { acteur, documentaire, id, maintenant, portMemoire } from './fixtures.mjs'
 
 const categorie = 'loisirs.vacances'
@@ -23,8 +24,9 @@ const plafonds = { fichiers: 20, pagesPdf: 30, octetsDossier: 60_000_000, octets
 const profil = { plafonds, usages: { affichage: true, annexes: true, docx: true }, acteur,
   scopeKey: 'a'.repeat(64), maintenant, autoriser: async ({ categorie: demandee }) => demandee === categorie }
 
-function preparer() {
+function preparer({ version = 2, mode = 'v2' } = {}) {
   const catalogue = documentaire({ nombre: 2 })
+  catalogue.schemaVersion = version
   const document = catalogue.documents[id(1)]
   document.category = categorie
   document.draft = { title: 'Vacances', altText: 'Programme des activités', fileId: null }
@@ -32,10 +34,11 @@ function preparer() {
     [original, 'application/pdf', '1'], [coupon, TYPE_DOCX, '2'], [apercu1, 'image/webp', '3'],
     [apercu2, 'image/webp', '4'], [ecarte, 'application/pdf', '5']
   ]) {
+    if (version === 1 && type === TYPE_DOCX) continue
     catalogue.files[fileId] = { documentId: id(1), pathname: cheminFichier(id(1), fileId),
       mediaType: type, sha256: octet.repeat(64), etag: '"fixture-'+octet+'"', sizeBytes: texteFixture.length, createdAt: maintenant }
   }
-  const stockage = portMemoire(catalogue)
+  const stockage = { ...portMemoire(catalogue), modeCatalogue: mode }
   let lectures = 0
   stockage.lireFichier = async pathname => {
     lectures++
@@ -55,6 +58,10 @@ function preparer() {
       { fichier: original, numero: 1, apercu: apercu1, sha256Original: '1'.repeat(64), sha256Apercu: '3'.repeat(64) }
     ],
     annexes: [coupon]
+  }
+  if (version === 1) {
+    demande.fichiersVerifies = demande.fichiersVerifies.filter(fichier => fichier.id !== coupon)
+    demande.annexes = []
   }
   return { stockage, demande, lectures: () => lectures }
 }
@@ -172,6 +179,46 @@ test('une réservation seule ne rend ni original ni aperçu disponible dans un d
   }, id(325)), { code: 'APERCU_NON_VERIFIE' })
   assert.deepEqual(stockage.lireEtat(), avant)
   assert.equal(lectures(), 0)
+})
+
+test('la promotion v1 vers v2 est atomique, reprenable et interdite par défaut', async () => {
+  const { stockage, demande } = preparer({ version: 1, mode: 'v1' })
+  const avant = stockage.lireEtat()
+  assert.equal(validerCatalogue(avant).schemaVersion, 1)
+  const operationId = id(401)
+  const composer = () => composerDossierValide(stockage, demande, { ...profil, operationId })
+  await assert.rejects(composer(), { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.deepEqual(stockage.lireEtat(), avant)
+
+  stockage.modeCatalogue = 'v2'
+  stockage.injecter('avant')
+  await assert.rejects(composer(), { code: 'ECRITURE_A_RECONCILIER' })
+  assert.deepEqual(stockage.lireEtat(), avant)
+  stockage.injecter('apres')
+  const resultat = await composer()
+  const apres = stockage.lireEtat()
+  assert.equal(apres.schemaVersion, 2)
+  assert.deepEqual(apres.files, avant.files)
+  assert.deepEqual(apres.documents[id(1)].current, avant.documents[id(1)].current)
+  assert.throws(() => validerCatalogue({ ...apres, schemaVersion: 1 }), { code: 'COMPOSITION_DOSSIER_INVALIDE' })
+
+  const reprise = { ...portMemoire(apres), modeCatalogue: 'lecture-seule', lireFichier: stockage.lireFichier }
+  assert.deepEqual(await composerDossierValide(reprise, demande, { ...profil, operationId }), resultat)
+  const origine = 'https://recette.example.invalid'
+  const traiter = creerPointEntreeDocuments({ origine, ouvrirStockage: async () => reprise, horloge: () => maintenant })
+  const publication = await traiter(new Request(origine + '/api/documents/' + id(1)))
+  assert.equal(publication.status, 200)
+  await publication.body.cancel()
+  await assert.rejects(executerIntention(reprise, { ...profil, operationId: id(402),
+    commande: { action: 'mettre_corbeille', documentId: id(1), version: 2 } }), { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.deepEqual(reprise.lireEtat(), apres)
+  assert(!reprise.traces.includes('ecriture-conditionnelle'))
+
+  await assert.rejects(modifierCatalogue(stockage, { maintenant, preparer(catalogue) {
+    catalogue.schemaVersion = 1
+    return { changement: true }
+  } }), { code: 'REGRESSION_VERSION_CATALOGUE' })
+  assert.deepEqual(stockage.lireEtat(), apres)
 })
 
 test('les preuves, les droits et la version bloquent une composition divergente', async () => {

@@ -88,7 +88,7 @@ function validerComposition(contenu, files, id) {
   exiger(contenu.fileId === dossier.pages[0].apercu, 'REFERENCE_FICHIER_INVALIDE')
 }
 
-function validerContenu(contenu, files, id, publication, slot) {
+function validerContenu(contenu, files, id, publication, slot, version) {
   if (contenu === null) return
   const champs = publication ? [...CHAMPS_CONTENU, 'startAt', 'endAt'] : [...CHAMPS_CONTENU]
   if (Object.hasOwn(contenu ?? {}, 'dossier')) champs.push('dossier')
@@ -99,7 +99,7 @@ function validerContenu(contenu, files, id, publication, slot) {
     'REFERENCE_FICHIER_INVALIDE')
   }
   if (Object.hasOwn(contenu, 'dossier')) {
-    exiger(slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    exiger(version === 2 && slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
     validerComposition(contenu, files, id)
   }
   if (publication) {
@@ -110,7 +110,7 @@ function validerContenu(contenu, files, id, publication, slot) {
   }
 }
 
-function validerDocuments(documents, files) {
+function validerDocuments(documents, files, version) {
   const emplacements = new Set()
   for (const [id, document] of Object.entries(documents)) {
     exiger(uuidValide(id) && forme(document, CHAMPS_DOCUMENT), 'DOCUMENT_INVALIDE')
@@ -126,22 +126,22 @@ function validerDocuments(documents, files) {
       dateOptionnelle(document.withdrawnAt), 'METADONNEES_DOCUMENT_INVALIDES')
     exiger(document.trash === null || (forme(document.trash, ['trashedAt']) &&
       instantValide(document.trash.trashedAt)), 'CORBEILLE_INVALIDE')
-    validerContenu(document.draft, files, id, false, document.slot)
-    validerContenu(document.current, files, id, true, document.slot)
-    validerContenu(document.next, files, id, true, document.slot)
+    validerContenu(document.draft, files, id, false, document.slot, version)
+    validerContenu(document.current, files, id, true, document.slot, version)
+    validerContenu(document.next, files, id, true, document.slot, version)
     if (document.current && document.next) {
       exiger(lireInstant(document.next.startAt) > lireInstant(document.current.startAt), 'ORDRE_PUBLICATIONS_INVALIDE')
     }
   }
 }
 
-function validerFichiers(files, documents) {
+function validerFichiers(files, documents, version) {
   for (const [id, fichier] of Object.entries(files)) {
     exiger(uuidValide(id) && forme(fichier, ['documentId', 'pathname', 'mediaType', 'sizeBytes',
       'sha256', 'etag', 'createdAt']), 'FICHIER_INVALIDE')
     exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
       fichier.pathname === cheminFichier(fichier.documentId, id) &&
-      (TYPES_FICHIER.includes(fichier.mediaType) || fichier.mediaType === TYPE_DOCX) &&
+      (TYPES_FICHIER.includes(fichier.mediaType) || version === 2 && fichier.mediaType === TYPE_DOCX) &&
       entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= OCTETS_MAX &&
       empreinte(fichier.sha256) && texte(fichier.etag) && instantValide(fichier.createdAt), 'METADONNEES_FICHIER_INVALIDES')
   }
@@ -242,13 +242,13 @@ function validerMaintenance(catalogue) {
 }
 
 export function validerCatalogue(catalogue) {
-  exiger(objet(catalogue) && catalogue.schemaVersion === 1, 'VERSION_CATALOGUE_INCONNUE')
+  exiger(objet(catalogue) && [1, 2].includes(catalogue.schemaVersion), 'VERSION_CATALOGUE_INCONNUE')
   exiger(forme(catalogue, CHAMPS_CATALOGUE) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&
     [catalogue.documents, catalogue.files, catalogue.categoryRevisions, catalogue.pendingUploads].every(objet) &&
     Array.isArray(catalogue.recentOperations) && Array.isArray(catalogue.documentEvents) &&
     Array.isArray(catalogue.garbage), 'CATALOGUE_INVALIDE')
-  validerFichiers(catalogue.files, catalogue.documents)
-  validerDocuments(catalogue.documents, catalogue.files)
+  validerFichiers(catalogue.files, catalogue.documents, catalogue.schemaVersion)
+  validerDocuments(catalogue.documents, catalogue.files, catalogue.schemaVersion)
   validerOperations(catalogue)
   validerMaintenance(catalogue)
   return catalogue

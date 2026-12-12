@@ -1,7 +1,7 @@
 import { ErreurDocumentaire, referencesFichiers } from './catalogue.js'
 import { exigerInstant } from './dates.js'
 import { identifiantsChemin, JOUR_MS } from './referentiel.js'
-import { lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
+import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 
 function candidatValide(objet) {
   const cible = identifiantsChemin(objet?.pathname)
@@ -157,6 +157,7 @@ export async function supprimerObjetMarque(stockage, marqueur, maintenant) {
   if (exigerInstant(maintenant) < exigerInstant(courant.eligibleAt)) return { etat: 'non_eligible' }
 
   // Le catalogue interdit le rattachement d’un chemin marqué. Le fournisseur doit faire respecter son ETag.
+  exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
   const suppression = await stockage.supprimerFichier(courant.pathname, { ifMatch: courant.etag })
   if (!['supprime', 'deja_absent'].includes(suppression?.etat)) {
     throw new ErreurDocumentaire('SUPPRESSION_A_RECONCILIER')

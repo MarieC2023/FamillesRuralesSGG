@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { ErreurDocumentaire, objet } from './catalogue.js'
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
-import { lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
+import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication } from './regles.js'
 
 function exiger(condition, code) {
@@ -91,6 +91,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     delete catalogue.pendingUploads[fileId]
   } else if (action === 'composer_dossier') {
     exiger(document.draft && document.slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    catalogue.schemaVersion = 2
     document.draft.dossier = intention.dossier
     document.draft.fileId = intention.dossier.pages[0].apercu
   } else if (action === 'modifier') {
@@ -280,6 +281,7 @@ export async function reserverDepot(stockage, options) {
       exiger(document && !document.trash, 'DOCUMENT_INDISPONIBLE')
       const confirme = rattachementConfirme(catalogue)
       if (confirme) return { changement: false, resultat: confirme }
+      exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
       exiger(document.draft && document.version === version, 'CONFLIT_VERSION')
       exiger(!document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
       const precedent = catalogue.pendingUploads[fileId]
