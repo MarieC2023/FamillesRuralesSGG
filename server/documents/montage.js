@@ -10,7 +10,9 @@ import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
-import { listerPublications, publicationVisible } from './regles.js'
+import { listerPublications, projeterEmplacement, publicationVisible } from './regles.js'
+import { BLOCS_PUBLICS } from './emplacements.js'
+import { lireRubriques, modifierRubriques } from './rubriques.js'
 import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie } from './operations.js'
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
@@ -26,6 +28,7 @@ const erreur = (statut, code) => json(statut, { erreur: code })
 const trouver = (url, expression) => expression.exec(url.pathname)
 const versionValide = version => Number.isSafeInteger(version) && version > 0
 const erreursMetier = new Map([
+  ['RUBRIQUE_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['INTENTION_INVALIDE', 400],
   ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
@@ -105,7 +108,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
   async function journal(request, url) {
     if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
     const contexte = await lireContexte(request.headers)
-    if (!await contexte?.autoriserJournal()) return erreur(403, 'ACCES_REFUSE')
+    if (!await contexte?.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
     const maintenant = horloge()
     const limite = 100
     const [documents, comptes] = await Promise.allSettled([
@@ -121,7 +124,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
             cible: uuidValide(cible) ? cible : null, source: 'comptes' }))
       })()
     ])
-    if (!await contexte.autoriserJournal()) return erreur(403, 'ACCES_REFUSE')
+    if (!await contexte.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
     if (documents.status === 'rejected' && comptes.status === 'rejected') return erreur(503, 'SERVICE_INDISPONIBLE')
     const journal = [...(documents.value ?? []), ...(comptes.value ?? [])]
       .filter(event => uuidValide(event.id) && instantValide(event.at) &&
@@ -129,6 +132,29 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id) || a.source.localeCompare(b.source))
       .slice(0, limite)
     return json(200, { journal, documents: documents.status === 'fulfilled', comptes: comptes.status === 'fulfilled' })
+  }
+
+  async function administrerRubriques(request, url) {
+    if (request.headers.get('sec-fetch-site') === 'cross-site') return erreur(403, 'ORIGINE_REFUSEE')
+    if (!['GET', 'POST'].includes(request.method)) return erreur(405, 'METHODE_REFUSEE')
+    if (request.method === 'POST' && request.headers.get('origin') !== origine) return erreur(403, 'ORIGINE_REFUSEE')
+    const contexte = await lireContexte(request.headers)
+    if (!await contexte?.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
+    if (request.method === 'GET') {
+      const date = url.searchParams.get('date')
+      if (!url.search) return json(200, await lireRubriques(await ouvrirStockage(), contexte.autoriserDirection))
+      if (url.searchParams.size !== 1 || !instantValide(date)) return erreur(400, 'INTENTION_INVALIDE')
+      const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+      if (!await contexte.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
+      return json(200, Object.fromEntries(BLOCS_PUBLICS.map(bloc => [bloc, projeterEmplacement(catalogue, bloc, date)])))
+    }
+    const operationId = request.headers.get('idempotency-key')
+    if (url.search || !uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
+    const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements'])
+    if (!commande) return erreur(400, 'INTENTION_INVALIDE')
+    return json(200, await modifierRubriques(await ouvrirStockage(), {
+      commande, acteur: contexte.acteur, operationId, maintenant: horloge(), autoriser: contexte.autoriserDirection
+    }))
   }
 
   async function traiterRetourDepot(request, url) {
@@ -255,6 +281,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
+      if (url.pathname === '/api/admin/rubriques') return await administrerRubriques(request, url)
       if (url.pathname === api + '/stockage') {
         if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
         const contexte = await lireContexte(request.headers)
@@ -265,8 +292,11 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (url.pathname === '/api/maintenance/quotidienne') return await cron(request)
       if (url.pathname === '/api/documents') {
         const categorie = url.searchParams.get('categorie')
-        if (request.method !== 'GET' || url.searchParams.size !== 1 || !categorieConnue(categorie)) return erreur(404, 'INTROUVABLE')
+        const emplacement = url.searchParams.get('emplacement')
+        if (request.method !== 'GET' || url.searchParams.size !== 1 ||
+            !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement)) return erreur(404, 'INTROUVABLE')
         const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        if (emplacement) return json(200, projeterEmplacement(catalogue, emplacement, horloge()))
         const options = listerPublications(catalogue, categorie, horloge()).map(doc => ({
           ...doc, href: '/api/documents/' + doc.id,
           alias: EMPLACEMENTS[catalogue.documents[doc.id].slot] ? '/docs/' + EMPLACEMENTS[catalogue.documents[doc.id].slot] : null

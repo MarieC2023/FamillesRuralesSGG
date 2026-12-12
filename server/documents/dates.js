@@ -55,6 +55,11 @@ export function echeanceCalendaireParis(iso, jours) {
   return resoudreEcheanceParis(instant, horlogeParisCommeUtc(instant) + jours * unJour)
 }
 
+export function instantParDefautParis(date, heure) {
+  const cible = lireInstant(`${date}T${heure}:00Z`)
+  return Number.isFinite(cible) ? resoudreEcheanceParis(cible, cible) : null
+}
+
 export function anniversaireParis(iso) {
   const instant = exigerInstant(iso)
   const cible = new Date(horlogeParisCommeUtc(instant))

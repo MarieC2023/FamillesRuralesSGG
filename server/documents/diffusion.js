@@ -1,5 +1,6 @@
 import { lireCatalogueOrigine } from './stockage.js'
 import { publicationVisible } from './regles.js'
+import { fichierPublicDansUnEmplacement } from './emplacements.js'
 import { EMPLACEMENTS, uuidValide } from './referentiel.js'
 
 const headersPublics = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
@@ -18,7 +19,7 @@ export async function preparerDiffusionPublique(stockage, { documentId, nomHisto
       ? Object.values(catalogue.documents).find(element => element.slot === emplacement)
       : catalogue.documents[documentId]
     const publication = document && publicationVisible(document, maintenant)
-    if (!publication) return { statut: 404 }
+    if (!publication || !fichierPublicDansUnEmplacement(catalogue, document, maintenant)) return { statut: 404 }
     const dossier = publication.dossier
     const telechargement = fichierId !== undefined &&
       (dossier?.annexes.includes(fichierId) || dossier?.originauxPublics?.includes(fichierId))

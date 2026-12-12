@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { anniversaireParis, echeanceCalendaireParis } from '../../server/documents/dates.js'
+import { anniversaireParis, echeanceCalendaireParis, instantParDefautParis } from '../../server/documents/dates.js'
 import { placerPublicationsExpirees } from '../../server/documents/maintenance.js'
 import { executerIntention } from '../../server/documents/operations.js'
 import { publicationVisible } from '../../server/documents/regles.js'
@@ -10,6 +10,12 @@ test('les trente jours gardent la date et l’heure civiles en Europe/Paris', ()
   assert.equal(echeanceCalendaireParis('2026-02-27T01:30:00Z', 30), '2026-03-29T01:30:00.000Z')
   assert.equal(echeanceCalendaireParis('2026-09-25T00:30:00Z', 30), '2026-10-25T01:30:00.000Z')
   assert.equal(echeanceCalendaireParis('2026-01-31T12:15:01.123Z', 30), '2026-03-02T12:15:01.123Z')
+})
+
+test('les saisies de publication choisissent la seconde occurrence et traversent le saut horaire', () => {
+  assert.equal(instantParDefautParis('2026-10-25', '02:30'), '2026-10-25T01:30:00.000Z')
+  assert.equal(instantParDefautParis('2026-03-29', '02:30'), '2026-03-29T01:30:00.000Z')
+  assert.equal(instantParDefautParis('2026-02-29', '12:00'), null)
 })
 
 test('la confirmation annuelle retient le dernier jour de février après une année bissextile', () => {

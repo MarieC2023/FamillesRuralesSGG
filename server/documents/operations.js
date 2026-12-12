@@ -226,7 +226,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
   })
 }
 
-function suiviOperation({ intention, acteur, operationId, instant }) {
+export function suiviOperation({ intention, acteur, operationId, instant }) {
   const digest = createHash('sha256').update(JSON.stringify(intention)).digest('hex')
   const { action } = intention
   return {

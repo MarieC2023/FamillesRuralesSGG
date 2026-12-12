@@ -2,6 +2,7 @@ import {
   categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
+import { emplacementsValides, estRubriqueValide } from './emplacements.js'
 
 export const CHEMIN_CATALOGUE = 'catalogue/v1.json'
 
@@ -119,18 +120,22 @@ function validerContenu(contenu, files, id, publication, slot, version) {
   }
 }
 
-function validerDocuments(documents, files, version) {
+function validerDocuments(documents, files, version, rubriques) {
   const emplacements = new Set()
   for (const [id, document] of Object.entries(documents)) {
     const historique = Object.hasOwn(document ?? {}, 'anciennesVersions')
     const champs = [...CHAMPS_DOCUMENT]
     if (historique && version === 3) champs.push('anciennesVersions')
+    if (version === 3 && Object.hasOwn(document ?? {}, 'emplacements')) champs.push('emplacements')
     if (version === 3 && Object.hasOwn(document ?? {}, 'verifiedAt')) {
       champs.push('verifiedAt')
       exiger(document.category === 'administratif' && instantValide(document.verifiedAt), 'VERIFICATION_DOCUMENT_INVALIDE')
     }
     exiger(uuidValide(id) && forme(document, champs), 'DOCUMENT_INVALIDE')
     exiger(categorieConnue(document.category) && emplacementValide(document.category, document.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
+    if (Object.hasOwn(document, 'emplacements')) {
+      exiger(emplacementsValides(document, rubriques, document.emplacements), 'EMPLACEMENTS_INVALIDES')
+    }
     if (document.slot !== null) {
       exiger(!emplacements.has(document.slot), 'EMPLACEMENT_DEJA_OCCUPE')
       emplacements.add(document.slot)
@@ -287,12 +292,17 @@ function validerMaintenance(catalogue) {
 
 export function validerCatalogue(catalogue) {
   exiger(objet(catalogue) && [1, 2, 3].includes(catalogue.schemaVersion), 'VERSION_CATALOGUE_INCONNUE')
-  exiger(forme(catalogue, CHAMPS_CATALOGUE) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&
+  const rubriques = catalogue.rubriques ?? {}
+  const avecRubriques = catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'rubriques')
+  const champs = avecRubriques ? [...CHAMPS_CATALOGUE, 'rubriques'] : CHAMPS_CATALOGUE
+  exiger(!avecRubriques || objet(catalogue.rubriques) && Object.entries(rubriques)
+    .every(([id, rubrique]) => uuidValide(id) && objet(rubrique) && estRubriqueValide(rubrique)), 'RUBRIQUES_INVALIDES')
+  exiger(forme(catalogue, champs) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&
     [catalogue.documents, catalogue.files, catalogue.categoryRevisions, catalogue.pendingUploads].every(objet) &&
     Array.isArray(catalogue.recentOperations) && Array.isArray(catalogue.documentEvents) &&
     Array.isArray(catalogue.garbage), 'CATALOGUE_INVALIDE')
   validerFichiers(catalogue.files, catalogue.documents, catalogue.schemaVersion)
-  validerDocuments(catalogue.documents, catalogue.files, catalogue.schemaVersion)
+  validerDocuments(catalogue.documents, catalogue.files, catalogue.schemaVersion, rubriques)
   validerOperations(catalogue)
   validerMaintenance(catalogue)
   return catalogue

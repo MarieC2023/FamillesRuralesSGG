@@ -2,6 +2,7 @@ import { ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant, lireInstant } from './dates.js'
 import { categorieConnue, JOUR_MS } from './referentiel.js'
 import { remplacerPublication } from './versions.js'
+import { BLOCS_PUBLICS, rubriqueVisible } from './emplacements.js'
 
 function selectionPublication(document, maintenant) {
   if (document.next && lireInstant(document.next.startAt) <= maintenant) return document.next
@@ -41,9 +42,25 @@ function comparerDocuments(a, b) {
 
 export function listerPublications(catalogue, categorie, maintenant) {
   if (!categorieConnue(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  return publicationsSelectionnees(catalogue, maintenant, document => document.category === categorie && !document.emplacements)
+}
+
+export function projeterEmplacement(catalogue, emplacement, maintenant) {
+  if (!BLOCS_PUBLICS.includes(emplacement)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  const publications = publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(emplacement))
+  const rubriques = emplacement === 'loisirs' ? Object.entries(catalogue.rubriques ?? {})
+    .filter(([, rubrique]) => rubriqueVisible(rubrique, maintenant))
+    .sort(([idA, a], [idB, b]) => a.rang - b.rang || idA.localeCompare(idB))
+    .map(([id, rubrique]) => ({ id, titre: rubrique.titre,
+      publications: publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(id)) }))
+    .filter(rubrique => rubrique.publications.length) : []
+  return { publications, rubriques }
+}
+
+function publicationsSelectionnees(catalogue, maintenant, filtrer) {
   exigerInstant(maintenant)
   return Object.entries(catalogue.documents)
-    .filter(([, document]) => document.category === categorie)
+    .filter(([, document]) => filtrer(document))
     .map(([id, document]) => ({ id, document, publication: publicationVisible(document, maintenant) }))
     .filter(element => element.publication !== null)
     .sort(comparerDocuments)

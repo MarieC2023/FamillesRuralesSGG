@@ -43,7 +43,7 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
     ouvrirStockage: () => {
       ouverturesBlob++
       if (panneBlob) throw new Error('erreur fournisseur non publique')
-      return { ...port, async lireFichier(pathname) {
+      return { ...port, modeCatalogue: 'v3', async lireFichier(pathname) {
         const contenu = octets.get(pathname)
         return contenu ? new Response(contenu).body : null
       } }
@@ -105,7 +105,21 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
   const avantJournal = ouverturesBlob
   assert.equal((await lireJournal()).status, 403)
   assert.equal(ouverturesBlob, avantJournal)
+  const rubriques = '/api/admin/rubriques'
+  const changerRubrique = origin => lire(rubriques, { method: 'POST',
+    headers: { ...manager, origin, 'content-type': 'application/json', 'idempotency-key': id(182) },
+    body: JSON.stringify({ action: 'enregistrer_rubrique', id: id(181), revision: port.lireEtat().revision,
+      rubrique: { titre: 'Rubrique synthétique', rang: 0, visible: true, debut: null, fin: null } })
+  })
+  assert.equal((await lire(rubriques, { headers: manager })).status, 403)
+  assert.equal((await changerRubrique(origine)).status, 403)
   admin = true
+  assert.equal((await changerRubrique('https://etranger.invalid')).status, 403)
+  assert.equal((await changerRubrique(origine)).status, 200)
+  assert.equal((await (await lire(rubriques, { headers: manager })).json()).rubriques[id(181)].titre, 'Rubrique synthétique')
+  assert.deepEqual(await (await lire('/api/documents?emplacement=loisirs')).json(), { publications: [], rubriques: [] })
+  assert.equal((await lire('/api/documents?emplacement=interdit')).status, 404)
+  assert.equal((await lire(rubriques + '?date=incorrecte', { headers: manager })).status, 400)
   const complet = await (await lireJournal()).json()
   assert.equal(complet.comptes, true)
   assert.equal(complet.documents, true)
@@ -191,6 +205,7 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
   const ouverturesAvantGel = ouverturesBlob
   assert.equal((await creer('restauration.menus', origine, 85)).status, 503)
   assert.equal((await lire('/api/documents/retour-depot-direct', { method: 'POST' })).status, 503)
+  assert.equal((await changerRubrique(origine)).status, 503)
   assert.equal(ouverturesBlob, ouverturesAvantGel)
   assert.equal((await lire(cheminCron)).status, 404)
   assert.equal((await lire(cheminCron, { headers })).status, 503)

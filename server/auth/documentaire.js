@@ -28,7 +28,7 @@ export async function contexteDocumentaire(lirePreuve, cle) {
       return peutGererDocuments(actuelle, [categorie]) &&
         (action !== 'supprimer_definitivement' || actuelle.role === ROLES.ADMIN || actuelle.role === ROLES.SUPER_ADMIN)
     },
-    async autoriserJournal() {
+    async autoriserDirection() {
       const actuelle = await relirePreuveCourante()
       return actuelle?.role === ROLES.ADMIN || actuelle?.role === ROLES.SUPER_ADMIN
     }
