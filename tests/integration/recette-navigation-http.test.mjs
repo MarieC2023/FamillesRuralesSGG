@@ -42,6 +42,16 @@ test('hôte local : Better Auth, comptes, journal, expiration et déconnexion', 
   assert.equal(invitation.status, 201)
   const compte = await invitation.json()
   assert((await (await appeler('/api/admin/comptes')).json()).comptes.some(ligne => ligne.id === compte.id))
+  const dates = fixture.data.session.map(session => session.createdAt)
+  for (const session of fixture.data.session) session.createdAt = new Date(Date.now() - 61_000)
+  assert.equal((await appeler('/api/admin/comptes')).status, 200)
+  assert.equal((await appeler('/api/admin/comptes', 'POST', {
+    nom: 'Autre profil fictif', identifiant: 'responsable_fictif', role: 'MANAGER'
+  })).status, 403)
+  assert.equal((await appeler('/api/admin/comptes/' + compte.id + '/recuperation', 'POST', {})).status, 403)
+  assert.equal((await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat: 'desactive' })).status, 403)
+  fixture.data.session.forEach((session, index) => { session.createdAt = dates[index] })
+  assert.equal((await appeler('/api/admin/comptes/' + compte.id + '/recuperation', 'POST', {})).status, 200)
   assert.equal((await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat: 'desactive' })).status, 200)
   const journal = await (await appeler('/api/admin/journal')).json()
   assert(journal.journal.some(entree => entree.action === 'compte_cree'), JSON.stringify({ actions: journal.journal.map(e => e.action), fixture: fixture.journal, comptes: journal.comptes }))
