@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
 import { once } from 'node:events'
 import { creerHoteDocumentaire } from './hote-documentaire.mjs'
 import { monterDocuments } from '../../server/documents/montage.js'
@@ -10,7 +12,7 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false } = {}) {
   assert(['ADMIN', 'MANAGER'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = await histoire(role, { comptesExemple: true })
@@ -34,6 +36,26 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       if (titre) for (const version of [document.current, document.next, document.draft]) {
         if (version) version.title = titre
       }
+    }
+  }
+  if (pdfHistoriques) {
+    assert(!catalogueRecupere, 'Un instantané V3 doit être repris avec ses propres objets')
+    for (const [idDocument, document] of Object.entries(catalogue.documents)) {
+      if (!document.slot) {
+        for (const [idFichier, fichier] of Object.entries(catalogue.files)) {
+          if (fichier.documentId !== idDocument) continue
+          octets.delete(fichier.pathname)
+          delete catalogue.files[idFichier]
+        }
+        delete catalogue.documents[idDocument]
+        continue
+      }
+      const fichier = catalogue.files[document.current.fileId]
+      const octetsHistoriques = await readFile(new URL('../../public/docs/' + EMPLACEMENTS[document.slot], import.meta.url))
+      assert(octetsHistoriques.subarray(0, 5).equals(Buffer.from('%PDF-')))
+      const sha256 = createHash('sha256').update(octetsHistoriques).digest('hex')
+      Object.assign(fichier, { sha256, sizeBytes: octetsHistoriques.byteLength, etag: '"' + sha256 + '"' })
+      octets.set(fichier.pathname, octetsHistoriques)
     }
   }
   const memoire = portMemoire(catalogueRecupere ?? catalogue)

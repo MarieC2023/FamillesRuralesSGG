@@ -1,6 +1,7 @@
 import { ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant, lireInstant } from './dates.js'
 import { categorieConnue, EMPLACEMENTS, JOUR_MS } from './referentiel.js'
+import { categoriesVisuelles, visuelDejaActif } from './visuels-publics.js'
 import { remplacerPublication } from './versions.js'
 import { BLOCS_PUBLICS, rubriqueVisible } from './emplacements.js'
 
@@ -38,6 +39,17 @@ function comparerDocuments(a, b) {
   const dateB = b.publication ? lireInstant(b.publication.startAt) : -Infinity
   if (dateA !== dateB) return dateB - dateA
   return a.id === b.id ? 0 : a.id < b.id ? -1 : 1
+}
+
+export function projeterVisuel(catalogue, categorie, maintenant) {
+  if (!categoriesVisuelles.includes(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  const publications = listerPublications(catalogue, categorie, maintenant)
+  const images = publications.flatMap(({ id, dossier, mediaType }) => dossier?.pages.length ? dossier.pages.map(p => p.href) :
+    mediaType.startsWith('image/') ? ['/api/documents/' + id] : [])
+  if (images.length) return { etat: 'publie', images }
+  const remplace = catalogue.visuelsPublics?.[categorie] || Object.entries(catalogue.documents)
+    .some(([id, doc]) => doc.category === categorie && visuelDejaActif(catalogue, id, doc, maintenant))
+  return { etat: remplace ? 'masque' : 'historique' }
 }
 
 export function listerPublications(catalogue, categorie, maintenant) {

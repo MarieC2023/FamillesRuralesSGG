@@ -1,45 +1,57 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { password } from '../auth/fixture-integration.mjs'
 
 const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
 
-test('une publication du catalogue se projette sur la vraie page et disparaît au retrait sans nouveau build', async t => {
-  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue: 'v3', cataloguePublic: true })
+test('le carrousel montre une publication WebP puis la masque au retrait sans nouveau build', async t => {
+  const webp = await readFile(new URL('../../src/assets/menu/menu.webp', import.meta.url))
+  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue: 'v3', cataloguePublic: true, pdfHistoriques: true,
+    validateurFichier(octets) {
+      assert.deepEqual(Buffer.from(octets), webp)
+      return { octets, mediaType: 'image/webp' }
+    }
+  })
   t.after(() => hote.close())
   const { envoyer, evaluer } = await ouvrirChromeRecette(t)
   await envoyer('Page.enable')
   await envoyer('Page.navigate', { url: origine + '/RestaurantScolaire' })
-  await attendre(() => evaluer('document.body.textContent.includes("Menu synthétique")'), 'Projection restaurant chargée')
-  assert.equal(await evaluer('performance.getEntriesByType("resource").every(entree => !new URL(entree.name).pathname.startsWith("/api/auth"))'), true)
-  assert.equal(await evaluer('Boolean(document.querySelector("a[href=\\\"/docs/BulletinInscriptionCantine.pdf\\\"]"))'), true)
-  const editer = async () => {
-    async function envoyer(url, corps, method = 'POST') {
-      const reponse = await fetch(url, { method, headers: { 'Content-Type': 'application/json',
-        'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(corps) })
-      if (!reponse.ok) throw new Error('Échec HTTP ' + reponse.status)
-      return reponse.json()
-    }
-    await envoyer('/api/auth/sign-in/username', { username: 'test_compte', password: '__MOT_SYNTHETIQUE__' })
-    const documents = await (await fetch('/api/admin/documents')).json()
-    const menu = documents.find(doc => doc.category === 'restauration.menus' && doc.publie)
-    const changement = await envoyer('/api/admin/documents/' + menu.id,
-      { title: 'Menu publié après chargement du site', version: menu.version }, 'PATCH')
-    return envoyer('/api/admin/documents/actions', { action: 'publier', documentId: menu.id, version: changement.version })
+  await attendre(() => evaluer('document.querySelector(".planning-titre")?.textContent === "Menu de la semaine"'), 'Menu historique')
+  assert(await evaluer('performance.getEntriesByType("resource").every(entree => !new URL(entree.name).pathname.startsWith("/api/auth"))'))
+  const connexion = await fetch(origine + '/api/auth/sign-in/username', {
+    method: 'POST', headers: { origin: origine, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'test_compte', password })
+  })
+  assert.equal(connexion.status, 200)
+  const cookie = connexion.headers.getSetCookie().map(entree => entree.split(';', 1)[0]).join('; ')
+  const base = '/api/admin/documents'
+  async function ecrire(chemin, corps, supplement = {}) {
+    const reponse = await fetch(origine + chemin, {
+      method: 'POST', headers: { origin: origine, cookie, 'idempotency-key': randomUUID(),
+        'content-type': 'application/json', ...supplement },
+      body: Buffer.isBuffer(corps) ? corps : JSON.stringify(corps)
+    })
+    const resultat = await reponse.json()
+    assert(reponse.ok, JSON.stringify(resultat))
+    return resultat
   }
-  const action = '(' + editer.toString().replace("'__MOT_SYNTHETIQUE__'", JSON.stringify(password)) + ')()'
-  const resultat = await evaluer(action)
+  const documentId = randomUUID()
+  const creation = await ecrire(base, { documentId, title: 'Menu de recette', category: 'restauration.menus', slot: null })
+  const depot = await ecrire(base + '/' + documentId + '/fichier', webp, {
+    'content-type': 'image/webp', 'x-document-file-id': randomUUID(), 'x-document-version': creation.version
+  })
+  const publication = await ecrire(base + '/actions', { action: 'publier', documentId, version: depot.version })
   await envoyer('Page.reload', { ignoreCache: true })
-  await attendre(() => evaluer('document.body.textContent.includes("Menu publié après chargement du site")'), 'Publication appliquée sans build')
-  assert.equal(await evaluer('document.body.textContent.includes("Menu synthétique")'), false)
-  const retirer = await evaluer(`fetch('/api/admin/documents/actions', { method: 'POST',
-    headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
-    body: JSON.stringify({ action: 'retirer', ...${JSON.stringify(resultat)} }) }).then(r => r.status)`)
-  assert.equal(retirer, 200)
+  const selecteur = JSON.stringify('.planning-miniature[src="/api/documents/' + documentId + '"]')
+  await attendre(() => evaluer('document.querySelector(' + selecteur + ')?.naturalWidth > 0'), 'Visuel publié sans build')
+  assert.equal(await evaluer('document.querySelector(".planning-titre").textContent'), 'Menu de la semaine')
+  await ecrire(base + '/actions', { action: 'retirer', documentId, version: publication.version })
   await envoyer('Page.reload', { ignoreCache: true })
-  await attendre(() => evaluer('Boolean(document.querySelector("[aria-label=\\\"Publications du catalogue\\\"]"))'), 'Projection actualisée')
-  assert.equal(await evaluer('document.body.textContent.includes("Menu publié après chargement du site")'), false)
-  assert.equal(await evaluer('fetch("/api/documents/' + resultat.documentId + '").then(r => r.status)'), 404)
+  await attendre(() => evaluer('document.querySelector(".planning-titre")?.textContent === "Tableau des allergènes"'), 'Retrait sans retour du menu historique')
+  assert.equal(await evaluer('document.body.textContent.includes("Menu de la semaine")'), false)
+  assert.equal((await fetch(origine + '/api/documents/' + documentId)).status, 404)
 })

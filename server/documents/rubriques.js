@@ -16,7 +16,7 @@ export async function lireRubriques(stockage, autoriser) {
   return {
     revision: catalogue.revision, rubriques: catalogue.rubriques ?? {},
     emplacements: Object.fromEntries(Object.entries(catalogue.documents)
-      .filter(([, doc]) => !doc.trash && (doc.category === 'administratif' || doc.category.startsWith('loisirs.')))
+      .filter(([, doc]) => !doc.trash && doc.slot === null && (doc.category === 'administratif' || doc.category.startsWith('loisirs.')))
       .map(([id, doc]) => [id, { titre: (doc.draft ?? doc.current ?? doc.next)?.title ?? '',
         categorie: doc.category, emplacements: doc.emplacements ?? null }]))
   }
@@ -69,7 +69,7 @@ export async function modifierRubriques(stockage, { commande, acteur, operationI
         delete rubriques[id]
       } else {
         const document = catalogue.documents[id]
-        exiger(document && !document.trash, 'DOCUMENT_INDISPONIBLE')
+        exiger(document && !document.trash && document.slot === null, 'DOCUMENT_INDISPONIBLE')
         exiger(emplacementsValides(document, rubriques, intention.emplacements), 'INTENTION_INVALIDE')
         document.emplacements = intention.emplacements
         document.updatedBy = acteur

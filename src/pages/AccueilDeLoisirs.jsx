@@ -5,8 +5,7 @@ import './centre.css';
 
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
-import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
-import PlanningCarrousel from '@partials/PlanningCarrousel';
+import VisuelCatalogue from '@partials/VisuelCatalogue';
 import CardDocument from "@partials/CardDocument"; 
 
 import entreePeri from '@/assets/entreePeri.webp';
@@ -96,20 +95,19 @@ const Centre = () => {
             </section>
 
             {/* Visuels planning activités */}
-            <ProjectionsCatalogue emplacement="loisirs" enfantsHistoriques={
             <section className="plannings mt-5">
                 <h2>Nos plannings d’activités</h2>
                 <div className="plannings-container d-flex justify-content-center  flex-wrap">
-                    <PlanningCarrousel
-                        titre="Planning des mercredis"
+                    <VisuelCatalogue
+                        categorie="loisirs.mercredis"
                         images={[merc1, merc2]}
                     />
-                    <PlanningCarrousel
-                        titre="Ouverture vacances scolaires"
+                    <VisuelCatalogue
+                        categorie="loisirs.ouvertures"
                         images={[date]}
                     />
-                    <PlanningCarrousel
-                        titre="Planning des vacances scolaires"
+                    <VisuelCatalogue
+                        categorie="loisirs.vacances"
                         images={[vac1, vac2, vac3]}
                     />
                      {/* <PlanningCarrousel
@@ -118,7 +116,6 @@ const Centre = () => {
                     /> */}
                 </div>
             </section>
-            } />
 
             {/* Documents d’inscription */}
             <section className="documents-section mt-5">

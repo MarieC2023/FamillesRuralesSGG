@@ -2,6 +2,7 @@ import {
   categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
+import { categoriesVisuelles } from './visuels-publics.js'
 import { emplacementsValides, estRubriqueValide } from './emplacements.js'
 
 export const CHEMIN_CATALOGUE = 'catalogue/v1.json'
@@ -294,7 +295,13 @@ export function validerCatalogue(catalogue) {
   exiger(objet(catalogue) && [1, 2, 3].includes(catalogue.schemaVersion), 'VERSION_CATALOGUE_INCONNUE')
   const rubriques = catalogue.rubriques ?? {}
   const avecRubriques = catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'rubriques')
-  const champs = avecRubriques ? [...CHAMPS_CATALOGUE, 'rubriques'] : CHAMPS_CATALOGUE
+  const champs = [...CHAMPS_CATALOGUE]
+  if (avecRubriques) champs.push('rubriques')
+  if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'visuelsPublics')) {
+    champs.push('visuelsPublics')
+    exiger(objet(catalogue.visuelsPublics) && Object.entries(catalogue.visuelsPublics)
+      .every(([categorie, actif]) => categoriesVisuelles.includes(categorie) && actif === true), 'CATALOGUE_INVALIDE')
+  }
   exiger(!avecRubriques || objet(catalogue.rubriques) && Object.entries(rubriques)
     .every(([id, rubrique]) => uuidValide(id) && objet(rubrique) && estRubriqueValide(rubrique)), 'RUBRIQUES_INVALIDES')
   exiger(forme(catalogue, champs) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&

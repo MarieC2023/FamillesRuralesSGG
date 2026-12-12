@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import CadreAdministration from './CadreAdministration.jsx'
 import GestionComptes from './GestionComptes.jsx'
+import DocumentsAdministratifs from './documents/DocumentsAdministratifs.jsx'
 import EditeurDocuments from './documents/EditeurDocuments.jsx'
 import EcranRubriques from './documents/EcranRubriques.jsx'
 import Corbeille from './documents/Corbeille.jsx'
@@ -81,10 +82,16 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
           {['Documents', 'Rubriques', 'Prévisualisation du site'].map(espace => <button key={espace} type="button"
             aria-pressed={espaceLoisirs === espace} onClick={() => setEspaceLoisirs(espace)}>{espace}</button>)}
         </nav>}
-        {(vue !== 'Centre de loisirs' || espaceLoisirs === 'Documents') && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
+        {vue === 'Documents administratifs' && !documentInitial && (!donnees ?
+          <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
+          <p role="alert">Les documents administratifs sont indisponibles.</p> :
+          <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />)}
+        {(vue !== 'Documents administratifs' || documentInitial) &&
+          (vue !== 'Centre de loisirs' || espaceLoisirs === 'Documents') && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
           categories={documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
             { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
-          initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} />}
+          initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial}
+          retour={vue === 'Documents administratifs' ? () => { setDocumentInitial(null); setRelecture(valeur => valeur + 1) } : undefined} />}
         {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
           <EcranRubriques key={espaceLoisirs} previsualisation={espaceLoisirs === 'Prévisualisation du site'} />}
       </> :

@@ -12,11 +12,11 @@ function fichiersPublication(document) {
     ({ href, label: document.title + ' · Original ' + (index + 1) }))]
 }
 
-export function CartesPubliques({ publications }) {
+export function CartesPubliques({ publications, afficherVisuel = true }) {
   return <div className="documents d-flex flex-wrap gap-3">{publications.map(document => <div key={document.id}>
     <CardDocument titre={document.title} description={CATEGORIES_DOCUMENTAIRES[document.category] ?? ''}
       fichiers={fichiersPublication(document)} />
-    {(document.dossier?.pages?.length ? document.dossier.pages : document.mediaType.startsWith('image/') ?
+    {afficherVisuel && (document.dossier?.pages?.length ? document.dossier.pages : document.mediaType.startsWith('image/') ?
       [{ href: document.href ?? '/api/documents/' + document.id }] : []).map(({ href, numero }) =>
       <img key={href} className="img-fluid" loading="lazy" src={href}
         alt={(document.altText ?? document.title) + (numero ? ' · Page ' + numero : '')} />)}

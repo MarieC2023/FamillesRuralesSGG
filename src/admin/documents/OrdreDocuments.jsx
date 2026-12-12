@@ -44,11 +44,16 @@ export default function OrdreDocuments({ categorie, documents, source, confirmer
       {(ids.length ? ids : elements.map(doc => doc.id)).map((id, index) => {
         const document = elements.find(doc => doc.id === id)
         if (!document) return null
-        return <li key={id}>{document.title}{' '}
-          <button type="button" className="btn btn-link btn-sm" aria-label={'Monter ' + document.title}
-            disabled={desactive || actif || Boolean(demande?.operation) || index === 0} onClick={() => deplacer(index, -1)}>↑</button>
-          <button type="button" className="btn btn-link btn-sm" aria-label={'Descendre ' + document.title}
-            disabled={desactive || actif || Boolean(demande?.operation) || index === ids.length - 1} onClick={() => deplacer(index, 1)}>↓</button>
+        return <li key={id}>
+          <div className="d-flex align-items-center justify-content-between gap-2 py-1">
+            <span className="text-break">{document.title}</span>
+            <div className="d-flex flex-shrink-0">
+              <button type="button" className="btn btn-link btn-sm" aria-label={'Monter ' + document.title}
+                disabled={desactive || actif || Boolean(demande?.operation) || index === 0} onClick={() => deplacer(index, -1)}>↑</button>
+              <button type="button" className="btn btn-link btn-sm" aria-label={'Descendre ' + document.title}
+                disabled={desactive || actif || Boolean(demande?.operation) || index === ids.length - 1} onClick={() => deplacer(index, 1)}>↓</button>
+            </div>
+          </div>
         </li>
       })}
     </ol>

@@ -2,6 +2,7 @@ import { ajouterReferencesContenu, ErreurDocumentaire, referencesFichiers } from
 import { exigerInstant } from './dates.js'
 import { identifiantsChemin, JOUR_MS } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
+import { memoriserVisuel } from './visuels-publics.js'
 import { normaliserPublication } from './regles.js'
 import { versionsRecuperables } from './versions.js'
 
@@ -56,6 +57,7 @@ export async function preparerVersionsExpirees(stockage, { maintenant, limite })
       const pieces = new Set()
       let archives = 0
       for (const [id, source] of cibles.slice(0, limite)) {
+        memoriserVisuel(catalogue, id, source, maintenant)
         const document = source.trash ? { ...source } : normaliserPublication(source, maintenant, true)
         const valides = versionsRecuperables(document, maintenant)
         for (const archive of document.anciennesVersions ?? []) {
@@ -102,6 +104,7 @@ export async function preparerCorbeillesExpirees(stockage, { maintenant, limite 
       let objets = 0
       let changement = false
       for (const [id, document] of eligibles.slice(0, limite)) {
+        memoriserVisuel(catalogue, id, document, maintenant)
         const connus = fichiers.get(id) ?? []
         if (document.current || document.draft || document.next) {
           document.current = document.draft = document.next = null

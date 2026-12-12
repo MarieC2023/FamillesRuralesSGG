@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 import './documents.css'
 import { instantParDefautParis } from '../../../server/documents/dates.js'
+import PlanningCarrousel from '@/components/partials/PlanningCarrousel'
+import { titresVisuels } from '../../../shared/visuels-documentaires.js'
 import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
 import OrdreDocuments from './OrdreDocuments.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
@@ -11,7 +14,7 @@ import { EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER } from '../../../server/documen
 const vide = { id: null, version: null, title: '', altText: '', category: '' }
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
 
-export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null }) {
+export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null, retour }) {
   const [documents, setDocuments] = useState([])
   const [recherche, setRecherche] = useState('')
   const [filtreCategorie, setFiltreCategorie] = useState('')
@@ -26,6 +29,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const [operation, setOperation] = useState(null)
   const [debut, setDebut] = useState('')
   const [fin, setFin] = useState('')
+  const fichierInput = useRef(null)
   const [depot, setDepot] = useState(null)
   const [actionEnAttente, setActionEnAttente] = useState(null)
   const titre = useRef(null)
@@ -62,8 +66,13 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     }
   }, [apercu])
 
-  function ouvrir(document = { ...vide, category: initialCategorie }) {
+  function retirerFichier() {
     setDepot(null)
+    if (fichierInput.current) fichierInput.current.value = ''
+  }
+
+  function ouvrir(document = { ...vide, category: initialCategorie }) {
+    retirerFichier()
     setActionEnAttente(null)
     setMode('edition')
     setDebut('')
@@ -137,7 +146,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         const document = await source.deposer(demande.document, demande.fichier, demande.depot, reprise)
         demande = { ...demande, document, fichierRattache: true }
         actualiser(document)
-        setDepot(null)
+        retirerFichier()
       }
       const document = demande.document
       if (demande.action !== 'brouillon' && !document.avecFichier) {
@@ -161,7 +170,15 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         setOperation(null)
         setEtat(echec.statut === 409 ? 'conflit' : 'erreur')
         setMessage(echec.statut === 409 ? 'Ce document a changé. Votre saisie a été conservée.' :
-          'Le fichier ou les paramètres ont été refusés. Vérifiez le format, la taille et les dates.')
+          ({
+            TYPE_FICHIER_INVALIDE: 'Le contenu du fichier ne correspond pas à un format accepté.',
+            STRUCTURE_FICHIER_INVALIDE: 'Le fichier ne peut pas être validé. Vérifiez qu’il est lisible et sans protection.',
+            NOMBRE_PAGES_INVALIDE: 'Le PDF ne respecte pas la limite de pages.',
+            DIMENSIONS_FICHIER_INVALIDES: 'Les dimensions de l’image dépassent la limite autorisée.',
+            TAILLE_FICHIER_INVALIDE: 'Le fichier dépasse la limite autorisée ou est vide.',
+            DATES_PUBLICATION_INVALIDES: 'Vérifiez les dates de publication.',
+            DOCUMENT_INDISPONIBLE: 'Le document est indisponible pour cette action.'
+          })[echec.code] ?? 'La demande a été refusée. Votre saisie a été conservée.')
       } else {
         setOperation(demande)
         setEtat('incertain')
@@ -264,8 +281,13 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         <button type="button" onClick={() => setMode('liste')}>Retour aux documents</button>
       </section>}
       {mode === 'edition' && <section aria-labelledby="titre-edition">
-          <button type="button" disabled={occupe || incertain} onClick={() => setMode('liste')}>Retour aux documents</button>
+          <button type="button" disabled={occupe || incertain} onClick={retour ?? (() => setMode('liste'))}>Retour aux documents</button>
           <h2 id="titre-edition">{brouillon.id ? 'Modifier le brouillon' : 'Créer un brouillon'}</h2>
+          {brouillon.slot && <section aria-label="Emplacements publics">
+            <h3 className="h5">Emplacements mis à jour avec ce document</h3>
+            <ul>{pagesAdministratives.flatMap(page => page.liens.filter(lien => lien.slot === brouillon.slot)
+              .map(lien => <li key={page.route}>{page.titre} · {lien.label}</li>))}</ul>
+          </section>}
           <form onSubmit={enregistrer}>
             <fieldset disabled={occupe || incertain || Boolean(brouillon.trashedAt)}>
               <label className="form-label" htmlFor="document-titre">Titre</label>
@@ -286,10 +308,10 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                 </select>
               </>}
               <label htmlFor="document-fichier" className="form-label">Fichier à ajouter ou à remplacer</label>
-              <input key={depot?.fichier ? 'selection' : 'vide'} id="document-fichier" className="form-control mb-2"
+              <input ref={fichierInput} id="document-fichier" className="form-control mb-2"
                 type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={choisirFichier} />
-              {depot?.fichier && <p>{depot.fichier.name} ? {(depot.fichier.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Mo
-                {' '}<button type="button" onClick={() => setDepot(null)}>Retirer le fichier choisi</button></p>}
+              {depot?.fichier && <p>{depot.fichier.name} · {(depot.fichier.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Mo
+                {' '}<button type="button" onClick={retirerFichier}>Retirer le fichier choisi</button></p>}
               <label className="form-label" htmlFor="publication-debut">Début de la programmation (Paris)</label>
               <input className="form-control mb-2" id="publication-debut" type="datetime-local" value={debut} onChange={event => setDebut(event.target.value)} />
               <label className="form-label" htmlFor="publication-fin">Fin facultative (Paris)</label>
@@ -310,8 +332,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
             </button> : [
               ['retirer', 'Retirer de la publication'], ['annuler_programmation', 'Annuler la programmation'],
               ['mettre_corbeille', 'Placer en corbeille']
-            ].filter(([action]) => action === 'mettre_corbeille' ||
-              action === 'retirer' && (brouillon.publie || brouillon.programme) ||
+            ].filter(([action]) => !brouillon.slot && (action === 'mettre_corbeille' ||
+              action === 'retirer' && (brouillon.publie || brouillon.programme)) ||
               action === 'annuler_programmation' && brouillon.programme).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
               disabled={occupe || incertain || etat === 'conflit'} onClick={() => agir(action)}>{libelle}</button>)}
           </div>}
@@ -334,7 +356,12 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
           </section>}
           {apercu?.href && <section className="atelier-documents-apercu mt-4" aria-label="Aperçu privé">
             <h3>Aperçu de la publication</h3>
-            <CartesPubliques publications={[{ ...apercu, id: apercu.documentId }]} />
+            {Object.hasOwn(titresVisuels, apercu.category) && apercu.mediaType?.startsWith('image/') &&
+              <PlanningCarrousel titre={titresVisuels[apercu.category]}
+                images={apercu.dossier?.pages.map(page => page.href) ?? [apercu.href]} />}
+            {(!Object.hasOwn(titresVisuels, apercu.category) || !apercu.mediaType?.startsWith('image/') || apercu.dossier) &&
+              <CartesPubliques publications={[{ ...apercu, id: apercu.documentId }]}
+                afficherVisuel={!(Object.hasOwn(titresVisuels, apercu.category) && apercu.mediaType?.startsWith('image/'))} />}
             {pdfLocal?.href === apercu.href && <object className="w-100" height="500" type="application/pdf" data={pdfLocal.url} aria-label="Aperçu du PDF">
               <a href={apercu.href}>Télécharger le PDF privé</a>
             </object>}

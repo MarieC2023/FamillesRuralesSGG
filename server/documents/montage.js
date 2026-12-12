@@ -10,7 +10,8 @@ import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
-import { corbeilleRestaurable, listerPublications, projeterEmplacement, publicationVisible } from './regles.js'
+import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
+import { categoriesVisuelles } from './visuels-publics.js'
 import { BLOCS_PUBLICS } from './emplacements.js'
 import { lireRubriques, modifierRubriques } from './rubriques.js'
 import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie } from './operations.js'
@@ -32,6 +33,7 @@ const erreursMetier = new Map([
   ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
+  ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
   ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
   ['RETOUR_DEPOT_REFUSE', 403], ['DEPOT_INCOMPLET', 409], ['OBJET_MODIFIE', 409], ['APERCU_NON_VERIFIE', 422],
@@ -298,9 +300,11 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (url.pathname === '/api/documents') {
         const categorie = url.searchParams.get('categorie')
         const emplacement = url.searchParams.get('emplacement')
+        const visuel = url.searchParams.get('visuel')
         if (request.method !== 'GET' || url.searchParams.size !== 1 ||
-            !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement)) return erreur(404, 'INTROUVABLE')
+            !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement) && !categoriesVisuelles.includes(visuel)) return erreur(404, 'INTROUVABLE')
         const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        if (visuel) return json(200, projeterVisuel(catalogue, visuel, horloge()))
         if (emplacement) return json(200, projeterEmplacement(catalogue, emplacement, horloge()))
         const options = listerPublications(catalogue, categorie, horloge()).map(doc => ({
           ...doc, href: '/api/documents/' + doc.id,

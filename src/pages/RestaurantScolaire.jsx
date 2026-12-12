@@ -6,8 +6,7 @@ import './resto.css';
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import CardDocument from "@partials/CardDocument";
-import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
-import PlanningCarrousel from '@partials/PlanningCarrousel';
+import VisuelCatalogue from '@partials/VisuelCatalogue';
 
 import extCantine from '@/assets/cantine.webp';
 import intCantine from '@/assets/cantine2.webp';
@@ -55,21 +54,19 @@ const RestaurantScolaire = () => {
             </section>
 
             {/* Visuels planning activités */}
-            <ProjectionsCatalogue emplacement="restauration" enfantsHistoriques={
             <section className="plannings mt-5">
                 <h2>Menus et allergènes</h2>
                 <div className="plannings-container d-flex justify-content-center flex-wrap">
-                    <PlanningCarrousel
-                        titre="Menu de la semaine"
+                    <VisuelCatalogue
+                        categorie="restauration.menus"
                         images={[menu]}
                     />
-                    <PlanningCarrousel
-                        titre="Tableau des allergènes"
+                    <VisuelCatalogue
+                        categorie="restauration.allergenes"
                         images={[allergenes]}
                     />
                 </div>
             </section>
-            } />
 
             {/* <section className="plannings mt-5">
                 <h2>Menus et allergènes</h2>

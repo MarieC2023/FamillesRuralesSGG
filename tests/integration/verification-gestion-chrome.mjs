@@ -97,7 +97,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     ['Actualiser un document', null]]) {
     await ouvrirRaccourci(nom)
     if (categorie === null) {
-      await attendre(() => evaluer('Boolean(document.querySelector("[aria-label=\\\"Consultation des documents\\\"]"))'), 'Sélection d’un document existant')
+      await attendre(() => evaluer('Boolean(document.querySelector("[aria-label=\\\"Documents administratifs par page\\\"]"))'), 'Sélection d’un document existant')
       assert.equal(await evaluer('Boolean(document.querySelector("#document-titre"))'), false)
     } else await attendre(() => evaluer(`document.querySelector('#document-categorie')?.value === ${JSON.stringify(categorie)}`), nom)
     await evaluer('if (document.querySelector(".gestion-marque .gestion-burger").getClientRects().length) document.querySelector(".gestion-marque .gestion-burger").click()')
@@ -167,7 +167,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await attendre(() => evaluer('location.pathname === "/" && Boolean(document.querySelector(".connexion-navigation"))'), 'Retour au site après déconnexion')
   if (fichiersReels) {
     await envoyer('Page.navigate', { url: origine + '/RestaurantScolaire' })
-    await attendre(() => evaluer('document.body.textContent.includes("Brouillon de recette navigateur")'), 'Publication sur la page réelle')
+    await attendre(() => evaluer('document.querySelector(".planning-titre")?.textContent === "Menu de la semaine"'), 'Carrousel historique tant que le PDF n’a pas de pages WebP')
     const publics = await (await fetch(origine + '/api/documents?categorie=restauration.menus')).json()
     const menu = publics.find(d => d.title === 'Brouillon de recette navigateur')
     assert(menu)

@@ -5,6 +5,7 @@ import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication, publierReferences } from './regles.js'
+import { memoriserVisuel } from './visuels-publics.js'
 import { contenuBrouillon, remplacerPublication, versionsRecuperables } from './versions.js'
 
 function exiger(condition, code) {
@@ -104,6 +105,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
   if (nouvelleOperation) exiger(activerV3, 'CATALOGUE_LECTURE_SEULE')
   if (activerV3 && (action === 'publier' || nouvelleOperation)) catalogue.schemaVersion = 3
   const conserver = catalogue.schemaVersion === 3
+  memoriserVisuel(catalogue, documentId, document, maintenant)
   Object.assign(document, normaliserPublication(document, maintenant, conserver))
   if (action === 'rattacher') {
     const { fileId, meta } = intention
@@ -150,6 +152,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
       remplacerPublication(document, publication, startAt, conserver)
     }
     document.withdrawnAt = null
+    memoriserVisuel(catalogue, documentId, document, maintenant)
   } else if (action === 'confirmer_validite') {
     exiger(document.category === 'administratif' && document.current && !document.current.endAt && !document.withdrawnAt,
       'DOCUMENT_INDISPONIBLE')
