@@ -1,0 +1,11 @@
+import { lancerRecetteLocale } from '../../tests/integration/lancer-recette-locale.mjs'
+import { creerValidateurFichiersPersonnels } from '../documents/validateur-fichiers-personnels.mjs'
+
+const role = process.argv[2] ?? 'ADMIN'
+if (!['ADMIN', 'MANAGER'].includes(role)) throw new Error('Choisissez ADMIN ou MANAGER')
+const validateurFichier = await creerValidateurFichiersPersonnels()
+const { origine } = await lancerRecetteLocale({
+  role, port: role === 'ADMIN' ? 5191 : 5192, modeCatalogue: 'v3', cataloguePublic: true, titresMetier: true,
+  horloge: () => new Date().toISOString(), validateurFichier
+})
+console.log(origine)

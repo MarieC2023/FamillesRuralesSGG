@@ -10,13 +10,35 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false } = {}) {
   assert(['ADMIN', 'MANAGER'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = await histoire(role, { comptesExemple: true })
   const { catalogue, octets } = preparerMigrationSynthetique()
+  if (titresMetier && !catalogueRecupere) {
+    const titres = {
+      'bulletin-cantine': 'Bulletin d’inscription cantine',
+      'coupon-inscription': "👉 Coupon d'inscription pour les Vacances de la Toussaint 📝",
+      'dossier-inscription': 'Dossier d’inscription', 'droit-image': "Droit à l'image",
+      'fiche-sanitaire': 'Fiche sanitaire', 'formulaire-adhesion': "Formulaire d'adhésion à l'association Familles Rurales",
+      'regles-vie': 'Règles de vie', 'reglement-restauration': 'Règlement intérieur',
+      'reglement-centre': "Règlement intérieur de l'accueil de loisirs"
+    }
+    const titresCourants = {
+      'restauration.menus': 'Menu', 'restauration.allergenes': 'Allergènes', 'restauration.fermetures': 'Fermeture de la restauration',
+      'restauration.vacances': 'Vacances de la restauration', 'loisirs.ouvertures': 'Ouverture pendant les vacances scolaires',
+      'loisirs.vacances': 'Programme des vacances', 'loisirs.camps': 'Camp d’été'
+    }
+    for (const document of Object.values(catalogue.documents)) {
+      const titre = titres[document.slot] ?? titresCourants[document.category]
+      if (titre) for (const version of [document.current, document.next, document.draft]) {
+        if (version) version.title = titre
+      }
+    }
+  }
   const memoire = portMemoire(catalogueRecupere ?? catalogue)
   const reference = pdfVierge(2)
+  const datesDepots = new Map()
   let origine
   let documents
   const hote = creerHoteDocumentaire({ racine: 'dist', cataloguePublic,
@@ -40,11 +62,12 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   origine = 'http://127.0.0.1:' + hote.address().port
   documents = monterDocuments({
     lectureSeule: modeCatalogue === 'lecture-seule',
-    origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge: () => instant,
+    origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge,
     lireEvenementsComptes: async () => fixture.journal.map((action, index) => ({
       action, id: id(910 + index), at: instant, acteur: null, cible: null
     })),
     async validerFichier(contenu) {
+      if (validateurFichier) return validateurFichier(contenu)
       if (!Buffer.from(contenu).equals(Buffer.from(reference))) {
         throw Object.assign(new Error('Seul le PDF de démonstration est accepté'), { code: 'TYPE_FICHIER_INVALIDE' })
       }
@@ -55,12 +78,13 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       async lireFichier(chemin) { return octets.has(chemin) ? new Response(octets.get(chemin)).body : null },
       async deposerFichier(chemin, contenu) {
         assert(!octets.has(chemin), 'Chemin synthétique déjà utilisé')
+        datesDepots.set(chemin, horloge())
         octets.set(chemin, contenu)
       },
       async verifierDepot(chemin, attendu) {
         const contenu = octets.get(chemin)
         if (!contenu || createHash('sha256').update(contenu).digest('hex') !== attendu.sha256) return null
-        return { ...attendu, createdAt: instant, etag: '"fixture-nouveau"' }
+        return { ...attendu, createdAt: datesDepots.get(chemin) ?? horloge(), etag: '"fixture-nouveau"' }
       }
     })
   })

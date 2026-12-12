@@ -3,13 +3,17 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { password } from '../auth/fixture-integration.mjs'
+import { pdfVierge } from '../documents/fixtures-migration.mjs'
+import { creerValidateurFichiersPersonnels } from '../../scripts/documents/validateur-fichiers-personnels.mjs'
 
 const harnais = process.env.FR_HARNAIS_CHROME
 assert(harnais, 'Chemin du harnais Chrome local requis')
 const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(harnais))
 
 test('modale sur deux pages réelles et administration avec session serveur locale', async t => {
-  const { hote, origine } = await lancerRecetteLocale({ role: 'ADMIN', modeCatalogue: 'v3' })
+  const fichiersReels = process.env.FR_FICHIERS_PERSONNELS === '1'
+  const validateurFichier = fichiersReels ? await creerValidateurFichiersPersonnels() : undefined
+  const { hote, origine } = await lancerRecetteLocale({ role: 'ADMIN', modeCatalogue: 'v3', validateurFichier, cataloguePublic: fichiersReels })
   t.after(() => hote.close())
   const { envoyer, evaluer, capture, erreurs } = await ouvrirChromeRecette(t)
   const redistribution = process.env.FR_REDISTRIBUTION === '1'
@@ -36,7 +40,8 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     await attendre(() => evaluer("Boolean(document.querySelector('main h1') && document.querySelector('.connexion-navigation'))"), 'Page publique chargée')
     await evaluer('scrollTo(0, 100)')
     const scroll = await evaluer('scrollY')
-    assert((await evaluer("performance.getEntriesByType('resource').every(entree => !new URL(entree.name).pathname.startsWith('/api/'))")))
+    const segmentPrive = fichiersReels ? '/api/auth' : '/api/'
+    assert(await evaluer(`performance.getEntriesByType('resource').every(entree => !new URL(entree.name).pathname.startsWith(${JSON.stringify(segmentPrive)}))`))
     await ouvrir()
     assert.equal(await evaluer('location.pathname'), chemin)
     assert.equal(await evaluer('document.querySelector("main h1").textContent.length > 0'), true)
@@ -78,20 +83,66 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     assert.equal(await evaluer('document.activeElement.textContent.trim()'), 'Menu')
   }
-  await evaluer('Array.from(document.querySelectorAll(".gestion-carte button")).find(b => b.textContent === "Ajouter un menu").click()')
+  assert.equal(await evaluer('Boolean(document.querySelector(".gestion-cadre footer.footer .footer-logo"))'), true)
+  for (const [statut, titre] of [['publie', 'Publications en cours'], ['programme', 'Publications programmées'],
+    ['expire', 'Publications expirées'], ['brouillonDistinct', 'Brouillons']]) {
+    await evaluer(`document.querySelector('[data-statut="${statut}"]').click()`)
+    await attendre(() => evaluer(`Array.from(document.querySelectorAll('h2')).some(h => h.textContent === ${JSON.stringify(titre)})`), titre)
+  }
+  async function ouvrirRaccourci(nom) {
+    await attendre(() => evaluer('Boolean(document.querySelector(".gestion-actions"))'), 'Tableau des raccourcis')
+    await evaluer(`Array.from(document.querySelectorAll('.gestion-actions button')).find(b => b.textContent.trim() === ${JSON.stringify(nom)}).click()`)
+  }
+  for (const [nom, categorie] of [['Ajouter une fiche d’allergènes', 'restauration.allergenes'], ['Ajouter un planning', ''],
+    ['Actualiser un document', null]]) {
+    await ouvrirRaccourci(nom)
+    if (categorie === null) {
+      await attendre(() => evaluer('Boolean(document.querySelector("[aria-label=\\\"Consultation des documents\\\"]"))'), 'Sélection d’un document existant')
+      assert.equal(await evaluer('Boolean(document.querySelector("#document-titre"))'), false)
+    } else await attendre(() => evaluer(`document.querySelector('#document-categorie')?.value === ${JSON.stringify(categorie)}`), nom)
+    await evaluer('if (document.querySelector(".gestion-marque .gestion-burger").getClientRects().length) document.querySelector(".gestion-marque .gestion-burger").click()')
+    await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent.trim() === "Tableau de bord" && b.getClientRects().length)'), 'Retour au tableau')
+    await evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).find(b => b.textContent.trim() === "Tableau de bord").click()')
+  }
+  await ouvrirRaccourci('Ajouter un menu')
   await attendre(() => evaluer('document.querySelector("#document-categorie")?.value === "restauration.menus"'), 'Action rapide avec catégorie choisie')
+  await attendre(() => evaluer('Boolean(document.querySelector("#document-titre:not(:disabled)"))'), 'Formulaire prêt après chargement du catalogue')
   await saisir('document-titre', 'Brouillon de recette navigateur')
-  await evaluer('document.querySelector("#document-titre").form.requestSubmit()')
+  if (fichiersReels) {
+    await evaluer(`(() => {
+      const input = document.querySelector('#document-fichier');
+      const transfert = new DataTransfer();
+      transfert.items.add(new File([Uint8Array.from(${JSON.stringify([...pdfVierge(87)])})], 'menu-de-recette.pdf', { type:'application/pdf' }));
+      input.files = transfert.files;
+      input.dispatchEvent(new Event('change', { bubbles:true }));
+    })()`)
+    await attendre(() => evaluer('Boolean(document.querySelector("button[value=apercu]:not(:disabled)"))'), 'Aperçu disponible dès la sélection')
+    await evaluer('document.querySelector("button[value=apercu]").click()')
+    await attendre(() => evaluer('Boolean(document.querySelector("object[type=\\\"application/pdf\\\"]"))'), 'Octets PDF validés et rendus en privé')
+    await capturer('apercu-pdf')
+    await evaluer('document.querySelector("button[value=publier]").click()')
+    try {
+      await attendre(() => evaluer('document.body.textContent.includes("Publication enregistrée.")'), 'Publication depuis le même formulaire')
+    } catch (echec) {
+      const etat = await evaluer('Array.from(document.querySelectorAll(".gestion-contenu [role=alert], .gestion-contenu [role=status]")).map(e => e.textContent)')
+      throw new Error(echec.message + ' · ' + etat.join(' | '), { cause: echec })
+    }
+  }
+  if (!fichiersReels) await evaluer('document.querySelector("button[value=brouillon]").click()')
   await attendre(() => evaluer('document.querySelector("#titre-edition")?.textContent === "Modifier le brouillon"'), 'Brouillon créé avec les API locales')
   await capturer('edition-document')
   const menuMobile = await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')
   if (menuMobile) await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
   await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent.trim() === "Centre de loisirs" && b.getClientRects().length)'), 'Navigation loisirs visible')
   await evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).find(b => b.textContent.trim() === "Centre de loisirs").click()')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll("nav button")).some(b => b.textContent.trim() === "Rubriques")'), 'Espaces du centre de loisirs')
+  await evaluer('Array.from(document.querySelectorAll("nav button")).find(b => b.textContent.trim() === "Rubriques").click()')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).some(b => b.textContent === "Ajouter une rubrique")'), 'Liste des rubriques')
+  await evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).find(b => b.textContent === "Ajouter une rubrique").click()')
   await attendre(() => evaluer('Boolean(document.querySelector("#rubrique-titre"))'), 'Éditeur des rubriques')
   await saisir('rubrique-titre', 'Rubrique de recette navigateur')
   await evaluer('document.querySelector("#rubrique-titre").form.requestSubmit()')
-  await attendre(() => evaluer('Array.from(document.querySelectorAll("#rubrique option")).some(o => o.textContent === "Rubrique de recette navigateur")'), 'Rubrique enregistrée en V3')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll(".gestion-liste strong")).some(o => o.textContent === "Rubrique de recette navigateur")'), 'Rubrique enregistrée en V3')
   await capturer('rubriques')
   async function naviguer(nom) {
     if (menuMobile) await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
@@ -114,5 +165,15 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-panneau button"))'), 'Panneau Mon compte')
   await evaluer('document.querySelector(".gestion-panneau button").click()')
   await attendre(() => evaluer('location.pathname === "/" && Boolean(document.querySelector(".connexion-navigation"))'), 'Retour au site après déconnexion')
+  if (fichiersReels) {
+    await envoyer('Page.navigate', { url: origine + '/RestaurantScolaire' })
+    await attendre(() => evaluer('document.body.textContent.includes("Brouillon de recette navigateur")'), 'Publication sur la page réelle')
+    const publics = await (await fetch(origine + '/api/documents?categorie=restauration.menus')).json()
+    const menu = publics.find(d => d.title === 'Brouillon de recette navigateur')
+    assert(menu)
+    const original = await fetch(origine + menu.href)
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), pdfVierge(87))
+    await capturer('publication-restauration')
+  }
   assert.deepEqual(erreurs, [])
 })
