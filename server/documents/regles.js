@@ -48,6 +48,15 @@ export function listerPublications(catalogue, categorie, maintenant) {
     .sort(comparerDocuments)
     .map(({ id, document, publication }) => ({
       id, title: publication.title, altText: publication.altText, category: document.category,
-      mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt
+      mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt,
+      ...(publication.dossier ? { dossier: publierReferences(catalogue.files, id, publication.dossier) } : {})
     }))
+}
+
+function publierReferences(files, id, dossier) {
+  const href = fichier => '/api/documents/' + id + '/fichiers/' + fichier
+  return {
+    pages: dossier.pages.map(({ numero, apercu }) => ({ numero, href: href(apercu) })),
+    annexes: dossier.annexes.map(fichier => ({ href: href(fichier), mediaType: files[fichier].mediaType }))
+  }
 }

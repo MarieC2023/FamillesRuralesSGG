@@ -13,6 +13,7 @@ export const EMPLACEMENTS = Object.freeze({
 })
 
 export const TYPES_FICHIER = Object.freeze(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+export const TYPE_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const OCTETS_MAX = 4_000_000
 export const PIXELS_MAX = 24_000_000
 export const JOUR_MS = 24 * 60 * 60 * 1000

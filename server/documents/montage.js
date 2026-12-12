@@ -25,7 +25,7 @@ const erreursMetier = new Map([
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
   ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
-  ['RESERVATION_INVALIDE', 409], ['PLAFOND_DEPOTS_ATTEINT', 429]
+  ['COMPOSITION_DOSSIER_INVALIDE', 409], ['RESERVATION_INVALIDE', 409], ['PLAFOND_DEPOTS_ATTEINT', 429]
 ])
 
 async function lireOctets(request, maximum) {
@@ -130,16 +130,18 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     if (lecture) {
       if (action === 'previsualisation') {
         const binaire = url.searchParams.get('fichier') === '1'
-        if (url.searchParams.size !== (binaire ? 3 : 2) ||
+        const original = url.searchParams.get('original')
+        if (url.searchParams.size !== (binaire || original !== null ? 3 : 2) ||
+            original !== null && (binaire || !uuidValide(original)) ||
             !url.searchParams.has('version') || !url.searchParams.has('vue')) return erreur(400, 'INTENTION_INVALIDE')
         const version = Number(url.searchParams.get('version'))
         const vue = url.searchParams.get('vue')
         if (!versionValide(version)) return erreur(400, 'INTENTION_INVALIDE')
         const options = { documentId: id, version, vue, ...contexte }
-        if (!binaire) return json(200, await previsualiserDocument(stockage, options))
-        const resultat = await lireFluxPrevisualisation(stockage, options)
+        if (!binaire && original === null) return json(200, await previsualiserDocument(stockage, options))
+        const resultat = await lireFluxPrevisualisation(stockage, { ...options, fichierId: original ?? undefined })
         const headers = { ...prive, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }
-        if (resultat.mediaType === 'application/pdf') headers['Content-Disposition'] = 'attachment'
+        if (original !== null || resultat.mediaType === 'application/pdf') headers['Content-Disposition'] = 'attachment'
         return new Response(resultat.stream, { headers })
       }
       const { catalogue } = await lireCatalogueOrigine(stockage)

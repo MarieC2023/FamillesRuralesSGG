@@ -1,5 +1,5 @@
 import {
-  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, TYPES_FICHIER, uuidValide
+  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
 
@@ -48,13 +48,59 @@ export function catalogueVide(maintenant) {
   }
 }
 
-function validerContenu(contenu, files, id, publication) {
+function validerComposition(contenu, files, id) {
+  const { dossier } = contenu
+  exiger(forme(dossier, ['originaux', 'pages', 'annexes']) &&
+    Array.isArray(dossier.originaux) && dossier.originaux.length > 0 &&
+    Array.isArray(dossier.pages) && dossier.pages.length > 0 &&
+    Array.isArray(dossier.annexes), 'COMPOSITION_DOSSIER_INVALIDE')
+
+  const originaux = new Map()
+  for (const original of dossier.originaux) {
+    exiger(forme(original, ['id', 'nombrePages']) && uuidValide(original.id) &&
+      Object.hasOwn(files, original.id) && files[original.id].documentId === id && !originaux.has(original.id) &&
+      (files[original.id].mediaType === 'application/pdf'
+        ? entier(original.nombrePages, 1)
+        : original.nombrePages === null), 'REFERENCE_FICHIER_INVALIDE')
+    originaux.set(original.id, original)
+  }
+  const pages = new Set()
+  const apercus = new Set()
+  for (const page of dossier.pages) {
+    const original = originaux.get(page?.fichier)
+    const cle = page?.fichier + '/' + page?.numero
+    exiger(forme(page, ['fichier', 'numero', 'apercu']) && original &&
+      files[original.id].mediaType !== TYPE_DOCX && entier(page.numero, 1) &&
+      page.numero <= (original.nombrePages ?? 1) && !pages.has(cle) &&
+      uuidValide(page.apercu) && Object.hasOwn(files, page.apercu) &&
+      files[page.apercu].documentId === id && files[page.apercu].mediaType === 'image/webp' &&
+      !apercus.has(page.apercu), 'PAGE_DOSSIER_INVALIDE')
+    pages.add(cle)
+    apercus.add(page.apercu)
+  }
+
+  const annexes = new Set()
+  for (const annexe of dossier.annexes) {
+    exiger(originaux.has(annexe) && !annexes.has(annexe) &&
+      ['application/pdf', TYPE_DOCX].includes(files[annexe].mediaType), 'ANNEXE_DOSSIER_INVALIDE')
+    annexes.add(annexe)
+  }
+  exiger(contenu.fileId === dossier.pages[0].apercu, 'REFERENCE_FICHIER_INVALIDE')
+}
+
+function validerContenu(contenu, files, id, publication, slot) {
   if (contenu === null) return
-  const champs = publication ? [...CHAMPS_CONTENU, 'startAt', 'endAt'] : CHAMPS_CONTENU
+  const champs = publication ? [...CHAMPS_CONTENU, 'startAt', 'endAt'] : [...CHAMPS_CONTENU]
+  if (Object.hasOwn(contenu ?? {}, 'dossier')) champs.push('dossier')
   exiger(forme(contenu, champs) && texte(contenu.title) && texteOptionnel(contenu.altText), 'CONTENU_INVALIDE')
   if (contenu.fileId !== null || publication) {
     exiger(uuidValide(contenu.fileId) && Object.hasOwn(files, contenu.fileId) &&
-      files[contenu.fileId].documentId === id, 'REFERENCE_FICHIER_INVALIDE')
+      files[contenu.fileId].documentId === id && TYPES_FICHIER.includes(files[contenu.fileId].mediaType),
+    'REFERENCE_FICHIER_INVALIDE')
+  }
+  if (Object.hasOwn(contenu, 'dossier')) {
+    exiger(slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    validerComposition(contenu, files, id)
   }
   if (publication) {
     const fichier = files[contenu.fileId]
@@ -80,9 +126,9 @@ function validerDocuments(documents, files) {
       dateOptionnelle(document.withdrawnAt), 'METADONNEES_DOCUMENT_INVALIDES')
     exiger(document.trash === null || (forme(document.trash, ['trashedAt']) &&
       instantValide(document.trash.trashedAt)), 'CORBEILLE_INVALIDE')
-    validerContenu(document.draft, files, id, false)
-    validerContenu(document.current, files, id, true)
-    validerContenu(document.next, files, id, true)
+    validerContenu(document.draft, files, id, false, document.slot)
+    validerContenu(document.current, files, id, true, document.slot)
+    validerContenu(document.next, files, id, true, document.slot)
     if (document.current && document.next) {
       exiger(lireInstant(document.next.startAt) > lireInstant(document.current.startAt), 'ORDRE_PUBLICATIONS_INVALIDE')
     }
@@ -94,7 +140,8 @@ function validerFichiers(files, documents) {
     exiger(uuidValide(id) && forme(fichier, ['documentId', 'pathname', 'mediaType', 'sizeBytes',
       'sha256', 'etag', 'createdAt']), 'FICHIER_INVALIDE')
     exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
-      fichier.pathname === cheminFichier(fichier.documentId, id) && TYPES_FICHIER.includes(fichier.mediaType) &&
+      fichier.pathname === cheminFichier(fichier.documentId, id) &&
+      (TYPES_FICHIER.includes(fichier.mediaType) || fichier.mediaType === TYPE_DOCX) &&
       entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= OCTETS_MAX &&
       empreinte(fichier.sha256) && texte(fichier.etag) && instantValide(fichier.createdAt), 'METADONNEES_FICHIER_INVALIDES')
   }
@@ -136,6 +183,8 @@ export function referencesFichiers(catalogue) {
   for (const document of Object.values(catalogue.documents)) {
     for (const contenu of [document.draft, document.current, document.next]) {
       if (contenu?.fileId) ids.add(contenu.fileId)
+      for (const original of contenu?.dossier?.originaux ?? []) ids.add(original.id)
+      for (const page of contenu?.dossier?.pages ?? []) ids.add(page.apercu)
     }
   }
   return ids

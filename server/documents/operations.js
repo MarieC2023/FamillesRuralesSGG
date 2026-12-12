@@ -28,6 +28,17 @@ function intentionNormalisee(commande, scopeKey) {
     exiger(Number.isSafeInteger(commande.version) && commande.version > 0, 'VERSION_INVALIDE')
     return { action, documentId, version: commande.version, ...contenu }
   }
+  if (action === 'composer_dossier') {
+    const { dossier, version } = commande
+    exiger(Number.isSafeInteger(version) && version > 0 && empreinteSessionValide(scopeKey) &&
+      objet(dossier) && Array.isArray(dossier.originaux) && Array.isArray(dossier.pages) && Array.isArray(dossier.annexes) &&
+      dossier.originaux.every(objet) && dossier.pages.every(objet) && dossier.pages.length > 0, 'COMPOSITION_DOSSIER_INVALIDE')
+    return { action, documentId, version, scopeKey, dossier: {
+      originaux: dossier.originaux.map(({ id, nombrePages }) => ({ id, nombrePages })),
+      pages: dossier.pages.map(({ fichier, numero, apercu }) => ({ fichier, numero, apercu })),
+      annexes: [...dossier.annexes]
+    } }
+  }
   if (action === 'rattacher') {
     exiger(Number.isSafeInteger(commande.version) && commande.version > 0 && uuidValide(commande.fileId) &&
       objet(commande.meta) && empreinteSessionValide(scopeKey), 'INTENTION_INVALIDE')
@@ -74,11 +85,18 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
       !catalogue.files[fileId] && !catalogue.garbage.some(marqueur => marqueur.pathname === pathname),
     'RESERVATION_INVALIDE')
     exiger(document.draft, 'AUCUN_BROUILLON')
+    exiger(!document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
     catalogue.files[fileId] = { ...meta, documentId, pathname }
     document.draft.fileId = fileId
     delete catalogue.pendingUploads[fileId]
+  } else if (action === 'composer_dossier') {
+    exiger(document.draft && document.slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    document.draft.dossier = intention.dossier
+    document.draft.fileId = intention.dossier.pages[0].apercu
   } else if (action === 'modifier') {
-    document.draft = { title, altText, fileId: document.draft?.fileId ?? document.current?.fileId ?? null }
+    const contenu = document.draft?.fileId ? document.draft : document.current
+    document.draft = { title, altText, fileId: contenu?.fileId ?? null,
+      ...(contenu?.dossier ? { dossier: contenu.dossier } : {}) }
   } else if (action === 'publier') {
     const fichier = catalogue.files[document.draft?.fileId]
     exiger(fichier, 'AUCUN_FICHIER_VALIDE')
@@ -263,6 +281,7 @@ export async function reserverDepot(stockage, options) {
       const confirme = rattachementConfirme(catalogue)
       if (confirme) return { changement: false, resultat: confirme }
       exiger(document.draft && document.version === version, 'CONFLIT_VERSION')
+      exiger(!document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
       const precedent = catalogue.pendingUploads[fileId]
       if (correspond(precedent)) return { changement: false, resultat: { pathname, expiresAt: precedent.expiresAt } }
       exiger(!reconcilierSeulement, 'DEPOT_A_RECONCILIER')
@@ -288,7 +307,7 @@ export async function reserverDepot(stockage, options) {
   })
 }
 
-async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, autoriser }) {
+async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, fichierId, autoriser }) {
   exiger(uuidValide(documentId) && uuidValide(acteur) && ['draft', 'current', 'next'].includes(vue) &&
     typeof autoriser === 'function', 'PREVISUALISATION_INVALIDE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
@@ -299,7 +318,12 @@ async function chargerPrevisualisation(stockage, { documentId, acteur, version, 
   exiger(document.version === version, 'CONFLIT_VERSION')
   const contenu = document[vue]
   exiger(contenu, 'VERSION_INDISPONIBLE')
-  return { document, contenu, fichier: catalogue.files[contenu.fileId] }
+  const fileId = fichierId ?? contenu.fileId
+  if (fichierId !== undefined) {
+    exiger(uuidValide(fichierId) && contenu.dossier?.originaux.some(original => original.id === fichierId),
+      'DOCUMENT_INDISPONIBLE')
+  }
+  return { document, contenu, fichier: catalogue.files[fileId] }
 }
 
 export async function previsualiserDocument(stockage, options) {
