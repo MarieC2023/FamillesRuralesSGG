@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ErreurDocumentaire, objet } from './catalogue.js'
+import { declarationDepotDirectValide, ErreurDocumentaire, objet } from './catalogue.js'
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
@@ -29,11 +29,12 @@ function intentionNormalisee(commande, scopeKey) {
     return { action, documentId, version: commande.version, ...contenu }
   }
   if (action === 'composer_dossier') {
-    const { dossier, version } = commande
+    const { dossier, version, depots = [] } = commande
     exiger(Number.isSafeInteger(version) && version > 0 && empreinteSessionValide(scopeKey) &&
       objet(dossier) && Array.isArray(dossier.originaux) && Array.isArray(dossier.pages) && Array.isArray(dossier.annexes) &&
-      dossier.originaux.every(objet) && dossier.pages.every(objet) && dossier.pages.length > 0, 'COMPOSITION_DOSSIER_INVALIDE')
-    return { action, documentId, version, scopeKey, dossier: {
+      dossier.originaux.every(objet) && dossier.pages.every(objet) && dossier.pages.length > 0 &&
+      Array.isArray(depots) && depots.every(depot => uuidValide(depot?.id) && objet(depot.meta)), 'COMPOSITION_DOSSIER_INVALIDE')
+    return { action, documentId, version, scopeKey, ...(depots.length ? { depots } : {}), dossier: {
       originaux: dossier.originaux.map(({ id, nombrePages }) => ({ id, nombrePages })),
       pages: dossier.pages.map(({ fichier, numero, apercu }) => ({ fichier, numero, apercu })),
       annexes: [...dossier.annexes],
@@ -59,6 +60,22 @@ function intentionNormalisee(commande, scopeKey) {
   return { action, documentId, version: commande.version }
 }
 
+function rattacherDepotDirect(catalogue, id, meta, { documentId, version, scopeKey, dossier }, acteur, maintenant) {
+  const reservation = catalogue.pendingUploads[id]
+  const pathname = cheminFichier(documentId, id)
+  const instant = exigerInstant(maintenant)
+  const reference = dossier.originaux.some(source => source.id === id) || dossier.pages.some(page => page.apercu === id)
+  exiger(reference && reservation?.direct && reservation.documentId === documentId && reservation.pathname === pathname &&
+    reservation.actor === acteur && reservation.scopeKey === scopeKey && reservation.expectedVersion === version &&
+    instant < exigerInstant(reservation.expiresAt) &&
+    exigerInstant(meta.createdAt) >= exigerInstant(reservation.createdAt) && exigerInstant(meta.createdAt) <= instant &&
+    ['mediaType', 'sizeBytes', 'sha256'].every(cle => reservation.direct[cle] === meta[cle]) &&
+    !Object.hasOwn(catalogue.files, id) && !catalogue.garbage.some(marqueur => marqueur.pathname === pathname),
+  'RESERVATION_INVALIDE')
+  catalogue.files[id] = { ...meta, documentId, pathname }
+  delete catalogue.pendingUploads[id]
+}
+
 function appliquer(catalogue, intention, document, acteur, operationId, maintenant) {
   const { action, documentId, title, altText } = intention
   if (action === 'creer') {
@@ -78,7 +95,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     const { fileId, meta } = intention
     const reservation = catalogue.pendingUploads[fileId]
     const pathname = cheminFichier(documentId, fileId)
-    exiger(reservation?.documentId === documentId && reservation.pathname === pathname &&
+    exiger(reservation?.documentId === documentId && reservation.pathname === pathname && !reservation.direct &&
       reservation.actor === acteur && reservation.operationId === operationId && reservation.scopeKey === intention.scopeKey &&
       reservation.expectedVersion === intention.version &&
       exigerInstant(meta.createdAt) >= exigerInstant(reservation.createdAt) && exigerInstant(meta.createdAt) <= exigerInstant(maintenant) &&
@@ -92,6 +109,9 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     delete catalogue.pendingUploads[fileId]
   } else if (action === 'composer_dossier') {
     exiger(document.draft && document.slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    for (const { id, meta } of intention.depots ?? []) {
+      rattacherDepotDirect(catalogue, id, meta, intention, acteur, maintenant)
+    }
     catalogue.schemaVersion = 2
     document.draft.dossier = intention.dossier
     document.draft.fileId = intention.dossier.pages[0].apercu
@@ -240,13 +260,15 @@ export async function reordonnerCategorie(stockage, options) {
 
 export async function reserverDepot(stockage, options) {
   const { documentId, fileId, acteur, operationId, scopeKey, version, maintenant, expiresAt, autoriser,
-    controleReprise, reconcilierSeulement = false } = options
+    controleReprise, direct, limitesDirectes, reconcilierSeulement = false } = options
   const instant = exigerInstant(maintenant)
   const expiration = exigerInstant(expiresAt)
   exiger([documentId, fileId, acteur, operationId].every(uuidValide) &&
     empreinteSessionValide(scopeKey) &&
     Number.isSafeInteger(version) && version > 0 && expiration > instant && expiration <= instant + JOUR_MS &&
-    typeof autoriser === 'function', 'RESERVATION_INVALIDE')
+    typeof autoriser === 'function' && (direct === undefined || (declarationDepotDirectValide(direct) &&
+      Number.isSafeInteger(limitesDirectes?.fichiers) && limitesDirectes.fichiers > 0 &&
+      Number.isSafeInteger(limitesDirectes?.octets) && limitesDirectes.octets > 0)), 'RESERVATION_INVALIDE')
   const pathname = cheminFichier(documentId, fileId)
   let categorie
 
@@ -257,7 +279,9 @@ export async function reserverDepot(stockage, options) {
 
   function correspond(depot) {
     return depot?.pathname === pathname && depot.operationId === operationId && depot.actor === acteur &&
-      depot.scopeKey === scopeKey && depot.expectedVersion === version && instant < lireInstant(depot.expiresAt)
+      depot.scopeKey === scopeKey && depot.expectedVersion === version && instant < lireInstant(depot.expiresAt) &&
+      (direct === undefined ? depot.direct === undefined : depot.direct &&
+        ['mediaType', 'sizeBytes', 'sha256'].every(cle => depot.direct[cle] === direct[cle]))
   }
 
   function rattachementConfirme(catalogue) {
@@ -282,9 +306,9 @@ export async function reserverDepot(stockage, options) {
       exiger(document && !document.trash, 'DOCUMENT_INDISPONIBLE')
       const confirme = rattachementConfirme(catalogue)
       if (confirme) return { changement: false, resultat: confirme }
-      exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
+      exigerEcritureCatalogue(stockage, direct === undefined ? catalogue.schemaVersion : 2)
       exiger(document.draft && document.version === version, 'CONFLIT_VERSION')
-      exiger(!document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
+      exiger(direct !== undefined || !document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
       const precedent = catalogue.pendingUploads[fileId]
       if (correspond(precedent)) return { changement: false, resultat: { pathname, expiresAt: precedent.expiresAt } }
       exiger(!reconcilierSeulement, 'DEPOT_A_RECONCILIER')
@@ -293,11 +317,19 @@ export async function reserverDepot(stockage, options) {
         !depots.some(depot => depot.operationId === operationId) &&
         !catalogue.garbage.some(marqueur => marqueur.pathname === pathname), 'RESERVATION_INVALIDE')
       const actifs = depots.filter(depot => depot.scopeKey === scopeKey && instant < lireInstant(depot.expiresAt))
-      exiger(actifs.length < 2, 'PLAFOND_DEPOTS_ATTEINT')
+      const groupes = new Set(actifs.map(depot => depot.direct ? 'direct:' + depot.documentId : 'simple:' + depot.operationId))
+      if (direct === undefined) exiger(groupes.size < 2, 'PLAFOND_DEPOTS_ATTEINT')
+      else {
+        const groupe = depots.filter(depot => depot.direct && depot.documentId === documentId && instant < lireInstant(depot.expiresAt))
+        exiger((groupes.has('direct:' + documentId) || groupes.size < 2) && groupe.length < limitesDirectes.fichiers &&
+          groupe.reduce((taille, depot) => taille + depot.direct.sizeBytes, direct.sizeBytes) <= limitesDirectes.octets,
+        'PLAFOND_DEPOTS_ATTEINT')
+      }
       catalogue.pendingUploads[fileId] = {
         documentId, pathname, operationId, actor: acteur, scopeKey, expectedVersion: version,
-        createdAt: maintenant, expiresAt
+        createdAt: maintenant, expiresAt, ...(direct === undefined ? {} : { direct })
       }
+      if (direct !== undefined) catalogue.schemaVersion = 2
       return { changement: true, resultat: { pathname, expiresAt } }
     },
     avantEcriture: verifierAcces,

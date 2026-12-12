@@ -1,5 +1,5 @@
 import {
-  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, TYPE_DOCX, TYPES_FICHIER, uuidValide
+  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
 
@@ -151,7 +151,7 @@ function validerFichiers(files, documents, version) {
     exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
       fichier.pathname === cheminFichier(fichier.documentId, id) &&
       (TYPES_FICHIER.includes(fichier.mediaType) || version === 2 && fichier.mediaType === TYPE_DOCX) &&
-      entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= OCTETS_MAX &&
+      entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= (version === 2 ? OCTETS_MAX_DIRECT : OCTETS_MAX) &&
       empreinte(fichier.sha256) && texte(fichier.etag) && instantValide(fichier.createdAt), 'METADONNEES_FICHIER_INVALIDES')
   }
 }
@@ -199,6 +199,11 @@ export function referencesFichiers(catalogue) {
   return ids
 }
 
+export function declarationDepotDirectValide(direct) {
+  return forme(direct, ['mediaType', 'sizeBytes', 'sha256']) && typeDepotDirectValide(direct.mediaType) &&
+    entier(direct.sizeBytes, 1) && direct.sizeBytes <= OCTETS_MAX_DIRECT && empreinte(direct.sha256)
+}
+
 function validerMaintenance(catalogue) {
   const { maintenance, pendingUploads, garbage, files } = catalogue
   const champsMaintenance = ['lock', 'scanCursor', 'lastSuccessfulAt', 'lastAttemptAt']
@@ -225,7 +230,12 @@ function validerMaintenance(catalogue) {
 
   const operationsEnCours = new Set()
   for (const [id, depot] of Object.entries(pendingUploads)) {
-    exiger(uuidValide(id) && forme(depot, ['documentId', 'pathname', 'operationId', 'actor', 'scopeKey', 'expectedVersion', 'createdAt', 'expiresAt']) &&
+    const champs = ['documentId', 'pathname', 'operationId', 'actor', 'scopeKey', 'expectedVersion', 'createdAt', 'expiresAt']
+    if (Object.hasOwn(depot ?? {}, 'direct')) {
+      exiger(catalogue.schemaVersion === 2 && declarationDepotDirectValide(depot.direct), 'DEPOT_INVALIDE')
+      champs.push('direct')
+    }
+    exiger(uuidValide(id) && forme(depot, champs) &&
       uuidValide(depot.documentId) && depot.pathname === cheminFichier(depot.documentId, id) &&
       Object.hasOwn(catalogue.documents, depot.documentId) && !Object.hasOwn(files, id) &&
       uuidValide(depot.operationId) && !operationsEnCours.has(depot.operationId) && uuidValide(depot.actor) && empreinte(depot.scopeKey) &&

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { Socket } from 'node:net'
 import { test } from 'node:test'
@@ -19,6 +20,7 @@ registerHooks({
   }
 })
 
+const { getPayloadFromClientToken } = await import('@vercel/blob/client')
 const { ouvrirStockageBlob: ouvrirReel } = await import('../../server/documents/adaptateur-blob.js')
 const { ouvrirStockageBlob: ouvrir } = await import('../../server/documents/adaptateur-blob.js?fixture')
 const jeton = 'vercel_blob_rw_fixtures_exemple-synthetique'
@@ -32,6 +34,31 @@ test('le registre livré ferme l’adaptateur et les variables cohérentes étra
   assert.throws(() => ouvrirReel(config), { code: 'CIBLE_BLOB_REFUSEE' })
   assert.throws(() => ouvrir({ ...config, storeId: 'autre', token: 'vercel_blob_rw_autre_exemple-test',
     storesApprouves: { recette: 'autre' } }), { code: 'CIBLE_BLOB_REFUSEE' })
+  assert.equal(appels, 0)
+})
+
+test('le SDK 2.4.0 signe la réservation et authentifie seulement le retour du store approuvé hors réseau', async () => {
+  let appels = 0
+  globalThis.fetch = () => { appels++; throw new Error('APPEL_INTERDIT') }
+  const port = ouvrir(config)
+  const validUntil = Date.now() + 60_000
+  const attendues = { pathname: chemin, allowedContentTypes: ['application/pdf'], maximumSizeInBytes: 5_000_000,
+    validUntil, addRandomSuffix: false, allowOverwrite: false }
+  const autorisation = await port.emettreAutorisationDepotDirect({ ...attendues, access: 'private' })
+  assert.deepEqual(getPayloadFromClientToken(autorisation), attendues)
+  await assert.rejects(port.emettreAutorisationDepotDirect({ ...attendues, access: 'private', allowOverwrite: true }),
+    { code: 'RESERVATION_INVALIDE' })
+
+  const retour = { type: 'blob.upload-completed', payload: { blob: { pathname: chemin, url: origine + '/' + chemin } } }
+  const signer = body => createHmac('sha256', jeton).update(JSON.stringify(body)).digest('hex')
+  const requete = signature => new Request('https://recette.example.invalid/depot', {
+    method: 'POST', headers: { 'x-vercel-signature': signature }
+  })
+  assert.equal(await port.authentifierRetourDepotDirect({ request: requete(signer(retour)), body: retour }), chemin)
+  assert.equal(await port.authentifierRetourDepotDirect({ request: requete('0'.repeat(64)), body: retour }), null)
+  const etranger = structuredClone(retour)
+  etranger.payload.blob.url = 'https://etranger.invalid/' + chemin
+  assert.equal(await port.authentifierRetourDepotDirect({ request: requete(signer(etranger)), body: etranger }), null)
   assert.equal(appels, 0)
 })
 

@@ -10,9 +10,11 @@ import { listerPublications, publicationVisible } from './regles.js'
 import { executerIntention, lireFluxPrevisualisation, previsualiserDocument, reordonnerCategorie } from './operations.js'
 import { instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
-import { CATEGORIES, categorieConnue, EMPLACEMENTS, OCTETS_MAX, uuidValide } from './referentiel.js'
+import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
+import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, OCTETS_MAX, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
+const retourDepotDirect = '/api/documents/retour-depot-direct'
 const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive', 'acces_recupere'])
 const prive = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 const json = (statut, data) => Response.json(data, { status: statut, headers: prive })
@@ -25,6 +27,8 @@ const erreursMetier = new Map([
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
   ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
+  ['RETOUR_DEPOT_REFUSE', 403], ['DEPOT_INCOMPLET', 409], ['OBJET_MODIFIE', 409], ['APERCU_NON_VERIFIE', 422],
+  ['TAILLE_DOSSIER_INVALIDE', 413], ['USAGE_FICHIER_REFUSE', 403], ['ORIGINAL_PUBLIC_INVALIDE', 400],
   ['COMPOSITION_DOSSIER_INVALIDE', 409], ['RESERVATION_INVALIDE', 409], ['PLAFOND_DEPOTS_ATTEINT', 429]
 ])
 
@@ -69,7 +73,7 @@ function projection(id, doc, revisions, maintenant) {
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, lectureSeule = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, lectureSeule = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
@@ -111,6 +115,40 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id) || a.source.localeCompare(b.source))
       .slice(0, limite)
     return json(200, { journal, documents: documents.status === 'fulfilled', comptes: comptes.status === 'fulfilled' })
+  }
+
+  async function traiterRetourDepot(request, url) {
+    if (!depotsDirects || request.method !== 'POST' || url.search) return erreur(404, 'INTROUVABLE')
+    const body = await lireObjet(request, ['type', 'payload'])
+    if (body?.type !== 'blob.upload-completed') return erreur(403, 'RETOUR_DEPOT_REFUSE')
+    await releverRetourDepotDirect(await ouvrirStockage(), { request, body }, undefined, horloge())
+    return json(200, { statut: 'RECU' })
+  }
+
+  async function traiterDepotDirect(request, url, documentId, finalisation) {
+    if (!depotsDirects || url.search || !uuidValide(documentId)) return erreur(404, 'INTROUVABLE')
+    if (request.method !== 'POST') return erreur(405, 'METHODE_REFUSEE')
+    if (request.headers.get('sec-fetch-site') === 'cross-site' || request.headers.get('origin') !== origine) {
+      return erreur(403, 'ORIGINE_REFUSEE')
+    }
+    const contexte = await lireContexte(request.headers)
+    if (!contexte) return erreur(403, 'ACCES_REFUSE')
+    const operationId = request.headers.get('idempotency-key')
+    if (!uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
+    const champs = await lireObjet(request, finalisation
+      ? ['categorie', 'version', 'sources', 'pages', 'annexes', 'originauxPublics']
+      : ['fileId', 'version', 'direct'])
+    if (!champs || !versionValide(champs.version)) return erreur(400, 'INTENTION_INVALIDE')
+    const stockage = await ouvrirStockage()
+    if (finalisation) {
+      return json(200, await finaliserDossierDirect(stockage, { ...champs, documentId }, {
+        ...depotsDirects, ...contexte, horloge, operationId
+      }))
+    }
+    const expiresAt = new Date(Date.parse(horloge()) + DUREE_DEPOT_DIRECT_MS).toISOString()
+    return json(200, await reserverDepotDirect(stockage, {
+      ...champs, ...contexte, horloge, documentId, operationId, expiresAt, plafonds: depotsDirects.plafonds
+    }, contraintes => stockage.emettreAutorisationDepotDirect(contraintes, origine + retourDepotDirect)))
   }
 
   async function administrer(request, url, document, ordre) {
@@ -190,6 +228,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (lectureSeule && url.pathname.startsWith('/api/admin/') && !['GET', 'HEAD'].includes(request.method)) {
         return erreur(503, 'ECRITURES_SUSPENDUES')
       }
+      if (url.pathname === retourDepotDirect) return await traiterRetourDepot(request, url)
+      const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
+      if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
       if (url.pathname === api + '/actions') return await actions(request)
       if (url.pathname === '/api/maintenance/quotidienne') return await cron(request)

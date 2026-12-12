@@ -2,10 +2,11 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { env } from 'node:process'
 import { BlobPreconditionFailedError, del, get, head, list, put } from '@vercel/blob'
+import { generateClientTokenFromReadWriteToken, handleUpload } from '@vercel/blob/client'
 import { ErreurDocumentaire, validerCatalogue } from './catalogue.js'
 import { protegerOuvertureBlob } from './cible-blob.js'
 import { STORES_BLOB_APPROUVES } from './stores-blob-approuves.js'
-import { identifiantsChemin, OCTETS_MAX, TYPES_FICHIER } from './referentiel.js'
+import { DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPES_FICHIER } from './referentiel.js'
 
 const CATALOGUE = 'catalogue/v1.json'
 const PREFIXE_FICHIERS = 'fichiers/'
@@ -86,7 +87,69 @@ function construireStockage({ token, access, storeId }) {
     }
   }
 
+  async function releverDate(pathname, blob) {
+    let meta
+    try {
+      meta = await head(pathname, options())
+    } catch {
+      throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
+    }
+    exiger(meta.etag === blob.etag && meta.pathname === pathname && meta.url === origine + '/' + pathname &&
+      Number.isFinite(meta.uploadedAt.getTime()), 'OBJET_MODIFIE')
+    return meta.uploadedAt.toISOString()
+  }
+
   return {
+    async emettreAutorisationDepotDirect({ pathname, access, allowedContentTypes, maximumSizeInBytes, validUntil,
+      addRandomSuffix, allowOverwrite }, callbackUrl) {
+      verifierFichier(pathname)
+      const duree = validUntil - Date.now()
+      exiger(access === 'private' && allowOverwrite === false && addRandomSuffix === false &&
+        Array.isArray(allowedContentTypes) && allowedContentTypes.length === 1 &&
+        typeDepotDirectValide(allowedContentTypes[0]) &&
+        Number.isSafeInteger(maximumSizeInBytes) && maximumSizeInBytes > 0 && maximumSizeInBytes <= OCTETS_MAX_DIRECT &&
+        Number.isSafeInteger(validUntil) && duree > 0 && duree <= DUREE_DEPOT_DIRECT_MS, 'RESERVATION_INVALIDE')
+      let onUploadCompleted
+      if (callbackUrl !== undefined) {
+        const retour = URL.parse(callbackUrl)
+        exiger(retour?.protocol === 'https:' && !retour.username && !retour.password && !retour.search && !retour.hash &&
+          retour.pathname === '/api/documents/retour-depot-direct', 'RETOUR_DEPOT_REFUSE')
+        onUploadCompleted = { callbackUrl: retour.href }
+      }
+      return generateClientTokenFromReadWriteToken({
+        token, pathname, allowedContentTypes, maximumSizeInBytes, validUntil, addRandomSuffix, allowOverwrite,
+        ...(onUploadCompleted ? { onUploadCompleted } : {})
+      })
+    },
+    async authentifierRetourDepotDirect({ request, body } = {}) {
+      if (body?.type !== 'blob.upload-completed' || request?.method !== 'POST' ||
+          !/^[a-f0-9]{64}$/i.test(request.headers.get('x-vercel-signature') ?? '')) return null
+      let pathname
+      try {
+        await handleUpload({
+          token, request, body,
+          onBeforeGenerateToken: () => { throw new ErreurDocumentaire('RETOUR_DEPOT_REFUSE') },
+          onUploadCompleted({ blob }) {
+            verifierFichier(blob?.pathname)
+            exiger(blob.url === origine + '/' + blob.pathname, 'RETOUR_DEPOT_REFUSE')
+            pathname = blob.pathname
+          }
+        })
+      } catch {
+        return null
+      }
+      return pathname ?? null
+    },
+    async lireDepotDirect(pathname, { limite }) {
+      verifierFichier(pathname)
+      exiger(Number.isSafeInteger(limite) && limite > 0 && limite <= OCTETS_MAX_DIRECT, 'RESERVATION_INVALIDE')
+      const resultat = await lire(pathname)
+      if (!resultat) return null
+      const { blob, stream } = resultat
+      const octets = await lireOctets(stream, limite)
+      verifierETag(blob.etag)
+      return { octets, etag: blob.etag, mediaType: blob.contentType, createdAt: await releverDate(pathname, blob) }
+    },
     async lireCatalogue() {
       const resultat = await lire(CATALOGUE)
       if (!resultat) return null
@@ -128,16 +191,8 @@ function construireStockage({ token, access, storeId }) {
       const sha256 = createHash('sha256').update(octets).digest('hex')
       exiger(octets.length === attendu.sizeBytes && blob.contentType === attendu.mediaType &&
         sha256 === attendu.sha256, 'OBJET_MODIFIE')
-      let meta
-      try {
-        meta = await head(pathname, options())
-      } catch {
-        throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
-      }
-      exiger(meta.etag === blob.etag && meta.pathname === pathname && meta.url === origine + '/' + pathname &&
-        Number.isFinite(meta.uploadedAt.getTime()), 'OBJET_MODIFIE')
       return { etag: blob.etag, mediaType: attendu.mediaType, sizeBytes: octets.length, sha256,
-        createdAt: meta.uploadedAt.toISOString() }
+        createdAt: await releverDate(pathname, blob) }
     },
     async lireFichier(pathname, attendu) {
       verifierFichier(pathname)
