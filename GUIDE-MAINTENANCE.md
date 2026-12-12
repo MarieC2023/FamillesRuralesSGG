@@ -66,7 +66,7 @@ Pour exposer les projections lors de la recette locale, ajouter `cataloguePublic
 
 ## Recette avec vos fichiers
 
-Depuis le worktree d’intégration, exécutez d’abord `npm.cmd run build`, puis `node scripts/recette/lancer-fichiers-personnels.mjs`. Ouvrez `http://127.0.0.1:5191/`. Utilisez `test_compte` et le mot de passe fictif `Mot de passe fictif du lot 04`. Pour le profil restauration seul, transmettez `MANAGER` au script et ouvrez le port 5192. Le lanceur dépend de QPDF, sharp et Python déjà installés dans le banc Windows. Il échoue au démarrage si leur résolution échoue.
+Depuis le worktree d’intégration, exécutez d’abord `npm.cmd run build`, puis `node scripts/recette/lancer-fichiers-personnels.mjs`. Ouvrez `http://127.0.0.1:5193/`. Utilisez `test_compte` et le mot de passe fictif `Mot de passe fictif du lot 04`. Pour le profil restauration seul, transmettez `MANAGER` au script et ouvrez le port 5194. Le lanceur dépend de QPDF, sharp et Python déjà installés dans le banc Windows. Il échoue au démarrage si leur résolution échoue.
 
 Ce candidat traite un PDF, JPEG, PNG ou WebP par dépôt jusqu’à 4 000 000 octets, quatre pages pour un PDF et un plafond de 24 mégapixels pour une image. Il utilise l’horloge actuelle et le double local en mémoire. Les octets de recette ne quittent pas la boucle locale et les documents de l’instance sont perdus à l’arrêt. Les titres métier ne concernent que les jeux synthétiques. Le contrat des tests historiques continue d’injecter son horloge.
 

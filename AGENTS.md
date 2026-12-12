@@ -258,6 +258,12 @@ Préserver l'identité visuelle du site public et l'utiliser comme référence p
 
 Ne pas modifier l'identité visuelle du site public sans demande explicite.
 
+### Référence publique permanente
+
+Le site sur la révision `main` validée constitue la référence fonctionnelle, graphique et éditoriale. Adapter le backend aux emplacements et interactions existants. Préserver mot pour mot les textes, titres et libellés, ainsi que les illustrations, carrousels, agrandissements, téléchargements, composants, couleurs, typographies, espacements, navigation et responsive. Toute modification du rendu public doit avoir été demandée. Utiliser les composants existants pour intégrer les contenus administrables. Les captures d’un candidat ne remplacent jamais la référence validée.
+
+Comparer le candidat à la référence isolée sur ordinateur, tablette et mobile. Cliquer sur tous les liens historiques et vérifier les octets reçus. Une indisponibilité du catalogue ne doit jamais réintroduire un document retiré ou exposer un brouillon. Valider tous les documents migrés avant de supprimer les anciens accès statiques. Voir [la recette publique](RECETTE-NON-REGRESSION-PUBLIQUE.md).
+
 ## 13. Tests et validation
 
 Pour chaque évolution, prévoir selon le périmètre :

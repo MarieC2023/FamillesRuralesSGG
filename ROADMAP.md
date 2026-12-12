@@ -2,6 +2,8 @@
 
 Dernière mise à jour : 09/12/2026
 
+Le candidat local de décembre conserve les carrousels publics et réamorce les alias administratifs avec les PDF historiques. Voir [la référence publique et ses preuves](RECETTE-NON-REGRESSION-PUBLIQUE.md). Les recettes connectées restent suspendues jusqu’à validation de ce candidat. Avant la bascule, vérifier les documents migrés et le point de secours en lecture seule compatible avec le catalogue déployé.
+
 # 1. Présentation du projet
 
 ## Contexte
