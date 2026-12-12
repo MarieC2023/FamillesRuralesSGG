@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
 const docs = [
   'BulletinInscriptionCantine.pdf', 'CouponInscription.pdf', 'DossierInscription.pdf',
@@ -28,11 +28,11 @@ const spa = new RegExp(`^/${rewrite.source.slice(7, -1)}$`)
 for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue', '/docs/DossierInscription.pdf']) {
   assert(spa.test(p), p)
 }
-for (const p of ['/api/recette-neon', '/api/recette-blob', '/api/recette-blob/']) {
+for (const p of ['/api', '/api/', '/api/recette-neon', '/api/recette-blob', '/api/recette-blob/', '/api/auth/get-session']) {
   assert(!spa.test(p), p)
 }
-assert.deepEqual(functions, {
-  'api/recette-neon.js': { regions: ['fra1'] },
-  'api/recette-blob.js': { regions: ['fra1'] }
-})
-console.log('Build public : 9 PDF identiques, aucun module de sonde livré, routage et région déclarés conformes.')
+assert.equal(functions, undefined)
+for (const chemin of ['api/recette-neon.js', 'api/recette-blob.js', 'server/recette/sonde.js']) {
+  assert(!existsSync(new URL('../../' + chemin, import.meta.url)), chemin)
+}
+console.log('Build public : 9 PDF identiques, sondes retirées et routes API exclues du repli SPA.')
