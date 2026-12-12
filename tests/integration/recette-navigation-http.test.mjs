@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
+import { password } from '../auth/fixture-integration.mjs'
+
+test('hôte local : Better Auth, comptes, journal, expiration et déconnexion', async t => {
+  const { hote, origine, fixture } = await lancerRecetteLocale()
+  t.after(() => new Promise(resolve => hote.close(resolve)))
+  const cookies = new Map()
+  async function appeler(path, method = 'GET', body) {
+    const headers = { origin: origine, cookie: [...cookies.values()].join('; ') }
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const resultat = await fetch(origine + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    for (const valeur of resultat.headers.getSetCookie()) {
+      const paire = valeur.split(';', 1)[0]
+      const position = paire.indexOf('=')
+      if (paire.length === position + 1) cookies.delete(paire.slice(0, position))
+      else cookies.set(paire.slice(0, position), paire)
+    }
+    return resultat
+  }
+  assert.equal((await appeler('/api/admin/comptes')).status, 403)
+  assert.equal((await appeler('/api/admin/documents')).status, 403)
+  assert.equal((await fetch(origine + '/api/auth/sign-in/username', {
+    method: 'POST', headers: { origin: 'https://autre.example.invalid', 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'test_compte', password })
+  })).status, 403)
+  assert.equal((await appeler('/api/auth/sign-in/username', 'POST', { username: 'test_compte', password: 'mot de passe invalide' })).status, 401)
+  const connexion = await appeler('/api/auth/sign-in/username', 'POST', { username: 'test_compte', password })
+  assert.equal(connexion.status, 200)
+  const entetes = connexion.headers.getSetCookie().join('\n')
+  assert.match(entetes, /HttpOnly/i)
+  assert.match(entetes, /Secure/i)
+  assert.match(entetes, /SameSite=Strict|SameSite=Lax/i)
+  assert.equal((await (await appeler('/api/auth/get-session')).json()).session.role, 'ADMIN')
+  assert.equal((await appeler('/api/admin/documents')).status, 200)
+  assert.equal((await appeler('/api/admin/comptes')).status, 200)
+
+  const invitation = await appeler('/api/admin/comptes', 'POST', {
+    nom: 'Responsable synthétique', identifiant: 'responsable_demo', role: 'MANAGER'
+  })
+  assert.equal(invitation.status, 201)
+  const compte = await invitation.json()
+  assert((await (await appeler('/api/admin/comptes')).json()).comptes.some(ligne => ligne.id === compte.id))
+  assert.equal((await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat: 'desactive' })).status, 200)
+  const journal = await (await appeler('/api/admin/journal')).json()
+  assert(journal.journal.some(entree => entree.action === 'compte_cree'), JSON.stringify({ actions: journal.journal.map(e => e.action), fixture: fixture.journal, comptes: journal.comptes }))
+  assert(journal.journal.some(entree => entree.action === 'compte_desactive'))
+
+  for (const session of fixture.data.session) session.expiresAt = new Date(0)
+  assert.equal((await (await appeler('/api/auth/get-session')).json()).session, null)
+  assert.equal((await appeler('/api/admin/documents')).status, 403)
+  assert.equal((await appeler('/api/auth/sign-in/username', 'POST', { username: 'test_compte', password })).status, 200)
+  assert.equal((await appeler('/api/auth/sign-out', 'POST')).status, 200)
+  assert.equal((await (await appeler('/api/auth/get-session')).json()).session, null)
+})
