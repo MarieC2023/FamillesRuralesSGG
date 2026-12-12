@@ -41,6 +41,10 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     assert.equal(await evaluer('location.pathname'), chemin)
     assert.equal(await evaluer('document.querySelector("main h1").textContent.length > 0'), true)
     assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
+    assert.equal(await evaluer(`(() => {
+      const {x,y,width,height} = document.querySelector('.gestion-connexion').getBoundingClientRect();
+      return Math.abs(x+width/2-innerWidth/2) < 10 && Math.abs(y+height/2-innerHeight/2) < 10;
+    })()`), true)
     if (chemin === sources[0]) await capturer('connexion-site')
     await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
@@ -64,6 +68,8 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await attendre(() => evaluer('document.querySelector(".gestion-titre h1")?.textContent === "Tableau de bord"'), 'Session et tableau validés')
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-compteurs"))'), 'Données documentaires chargées')
   assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
+  assert.equal(await evaluer('getComputedStyle(document.querySelector(".gestion-contenu")).marginTop'), '0px')
+  assert.equal(await evaluer('getComputedStyle(document.querySelector(".gestion-titre h1")).color'), 'rgb(35, 56, 68)')
   await capturer('tableau-direction-site')
   if (await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')) {
     await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')

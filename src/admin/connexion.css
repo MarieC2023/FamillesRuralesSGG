@@ -1,6 +1,9 @@
 html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .gestion-connexion {
   box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(460px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   overflow: auto;
@@ -15,7 +18,7 @@ html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable;
 }
 .gestion-connexion::backdrop { background: #18314380; backdrop-filter: blur(2px); }
 .gestion-connexion .logo-modale { display: block; width: min(205px, 72%); height: auto; margin: 0 0 14px; }
-.gestion-connexion h2 { font: 700 clamp(1.6rem, 5vw, 2rem)/1.2 var(--font-titre); margin: 0 0 6px; }
+.gestion-connexion h2 { color: #233844; font: 700 clamp(1.6rem, 5vw, 2rem)/1.2 var(--font-titre); margin: 0 0 6px; }
 .gestion-connexion p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .gestion-connexion button { font: inherit; cursor: pointer; }
 .gestion-connexion :is(button,input,summary):focus-visible { outline: 3px solid #185a78; outline-offset: 3px; }

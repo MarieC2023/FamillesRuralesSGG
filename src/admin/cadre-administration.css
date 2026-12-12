@@ -7,7 +7,8 @@
   font: 1rem/1.5 var(--font-texte);
 }
 .gestion-cadre :is(button,a):focus-visible { outline: 3px solid #185a78; outline-offset: 3px; }
-.gestion-cadre :is(h1,h2) { font-family: var(--font-titre); }
+.gestion-cadre :is(h1,h2,h3) { font-family: var(--font-titre); color: #233844; }
+.gestion-cadre p { margin: 0 0 8px; }
 .gestion-bandeau { display: flex; position: relative; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 76px; padding: 8px clamp(12px, 2.5vw, 30px); background: var(--color-secondary); }
 .gestion-marque, .gestion-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(7px, 1.5vw, 15px); }
 .gestion-marque img { width: clamp(105px, 15vw, 180px); max-width: 100%; height: auto; }
@@ -22,7 +23,7 @@
 .gestion-lateral :is(button,a) { text-align: left; min-height: 44px; border: 0; border-radius: 8px; padding: 8px; background: transparent; color: #304551; }
 .gestion-lateral [aria-current=page] { font-weight: 700; background: #e6f3f9; box-shadow: inset 3px 0 #3386a5; }
 .gestion-stockage { border-top: 1px solid #e5e0dc; padding-top: 8px; }
-.gestion-contenu { width: 100%; max-width: 1350px; margin-inline: auto; padding: clamp(12px, 3vw, 38px); overflow-wrap: anywhere; }
+.gestion-contenu { width: 100%; max-width: 1350px; margin: 0 auto; padding: clamp(12px, 3vw, 38px); overflow-wrap: anywhere; }
 .gestion-titre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
 .gestion-titre h1 { margin: 0; font-size: clamp(1.5rem, 3.2vw, 2.7rem); }
 .gestion-titre span, .gestion-badge { border: 1px solid #abc8d4; color: #245064; background: #edf6fa; border-radius: 24px; padding: 3px 10px; }
@@ -34,7 +35,7 @@
 .gestion-compteurs strong { display: block; font-size: 1.4rem; }
 .gestion-compteurs button[aria-pressed=true] { border-color: #377c99; background: #edf6fa; }
 .gestion-carte { border: 1px solid #e0d9d0; border-radius: 12px; background: #fff; padding: 14px; margin-bottom: 12px; }
-.gestion-carte h2 { font-size: 1.35rem; }
+.gestion-carte h2 { margin: 0 0 10px; font-size: 1.35rem; }
 .gestion-liste { margin: 0; padding: 0; list-style: none; }
 .gestion-liste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #efebe5; padding: 8px 0; }
 @media (max-width: 900px) {
