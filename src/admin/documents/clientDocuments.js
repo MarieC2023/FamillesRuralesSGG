@@ -1,0 +1,64 @@
+const racine = '/api/admin/documents'
+
+async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {} } = {}) {
+  const reponse = await fetch(racine + chemin, {
+    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    headers: { ...headers, ...(objet ? { 'content-type': 'application/json' } : {}),
+      ...(operation ? { 'idempotency-key': operation.id } : {}) },
+    body: objet ? JSON.stringify(objet) : corps
+  })
+  const resultat = await reponse.json().catch(() => null)
+  if (!reponse.ok || resultat === null) {
+    throw Object.assign(new Error('Demande documentaire indisponible'), {
+      code: resultat?.erreur ?? 'REPONSE_INDISPONIBLE', statut: reponse.status
+    })
+  }
+  return resultat
+}
+
+const creerOperation = document => ({
+  id: crypto.randomUUID(), fileId: crypto.randomUUID(), documentId: document.id ?? crypto.randomUUID()
+})
+const relire = resultat => appeler('/' + resultat.documentId)
+
+export const sourceDocuments = {
+  creerOperation,
+  lister: () => appeler(),
+  enregistrer(document, operation) {
+    const contenu = { title: document.title.trim(), altText: document.altText?.trim() || null }
+    return appeler(document.id ? '/' + document.id : '', {
+      method: document.id ? 'PATCH' : 'POST',
+      operation,
+      objet: document.id ? { ...contenu, version: document.version } : {
+        ...contenu, category: document.category, slot: document.slot || null, documentId: operation.documentId
+      }
+    }).then(relire)
+  },
+  async previsualiser(document) {
+    const chemin = '/' + document.id + '/previsualisation?version=' + document.version + '&vue=draft'
+    const resultat = await appeler(chemin)
+    return { ...resultat, href: resultat.mediaType ? racine + chemin + '&fichier=1' : null }
+  },
+  async reordonner(categorie, documentIds, categoryRevision, operation) {
+    const reponse = await fetch('/api/admin/categories/' + encodeURIComponent(categorie) + '/ordre', {
+      method: 'PUT', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+      headers: { 'content-type': 'application/json', 'idempotency-key': operation.id },
+      body: JSON.stringify({ documentIds, categoryRevision })
+    })
+    if (!reponse.ok) {
+      const diagnostic = await reponse.json().catch(() => null)
+      throw Object.assign(new Error('Ordre non confirmé'), { statut: reponse.status, code: diagnostic?.erreur })
+    }
+    return appeler()
+  },
+  publier(commande, operation) {
+    return appeler('/actions', { method: 'POST', operation, objet: commande }).then(relire)
+  },
+  deposer(document, fichier, operation, reprendre) {
+    return appeler('/' + document.id + '/fichier', {
+      method: 'POST', corps: fichier, operation,
+      headers: { 'x-document-file-id': operation.fileId, 'x-document-version': document.version,
+        ...(reprendre ? { 'x-document-reprise': 'lecture' } : {}) }
+    }).then(relire)
+  }
+}
