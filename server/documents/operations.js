@@ -4,7 +4,7 @@ import { declarationDepotDirectValide, ErreurDocumentaire, objet } from './catal
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
-import { corbeilleRestaurable, normaliserPublication } from './regles.js'
+import { corbeilleRestaurable, normaliserPublication, publierReferences } from './regles.js'
 import { contenuBrouillon, remplacerPublication, versionsRecuperables } from './versions.js'
 
 function exiger(condition, code) {
@@ -374,7 +374,7 @@ export async function reserverDepot(stockage, options) {
   })
 }
 
-export async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, fichierId, autoriser }) {
+export async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, fichierId, pieceId, autoriser }) {
   exiger(uuidValide(documentId) && uuidValide(acteur) && ['draft', 'current', 'next'].includes(vue) &&
     typeof autoriser === 'function', 'PREVISUALISATION_INVALIDE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
@@ -385,12 +385,16 @@ export async function chargerPrevisualisation(stockage, { documentId, acteur, ve
   exiger(document.version === version, 'CONFLIT_VERSION')
   const contenu = document[vue]
   exiger(contenu, 'VERSION_INDISPONIBLE')
-  const fileId = fichierId ?? contenu.fileId
+  const fileId = fichierId ?? pieceId ?? contenu.fileId
+  if (pieceId !== undefined) {
+    exiger(uuidValide(pieceId) && (contenu.dossier?.pages.some(page => page.apercu === pieceId) ||
+      contenu.dossier?.annexes.includes(pieceId) || contenu.dossier?.originauxPublics?.includes(pieceId)), 'DOCUMENT_INDISPONIBLE')
+  }
   if (fichierId !== undefined) {
     exiger(uuidValide(fichierId) && contenu.dossier?.originaux.some(original => original.id === fichierId),
       'DOCUMENT_INDISPONIBLE')
   }
-  return { document, contenu, fichier: catalogue.files[fileId] }
+  return { document, contenu, fichier: catalogue.files[fileId], fichiers: catalogue.files }
 }
 
 export async function listerVersionsDocument(stockage, { documentId, acteur, autoriser, maintenant }) {
@@ -405,11 +409,13 @@ export async function listerVersionsDocument(stockage, { documentId, acteur, aut
 }
 
 export async function previsualiserDocument(stockage, options) {
-  const { document, contenu, fichier } = await chargerPrevisualisation(stockage, options)
+  const { document, contenu, fichier, fichiers } = await chargerPrevisualisation(stockage, options)
   const { documentId, version, vue } = options
+  const base = '/api/admin/documents/' + documentId + '/previsualisation?version=' + version + '&vue=' + vue
   return {
     documentId, version, vue, category: document.category, title: contenu.title, altText: contenu.altText ?? contenu.title,
-    mediaType: fichier?.mediaType ?? null, startAt: contenu.startAt ?? null, endAt: contenu.endAt ?? null
+    mediaType: fichier?.mediaType ?? null, startAt: contenu.startAt ?? null, endAt: contenu.endAt ?? null,
+    ...(contenu.dossier ? { dossier: publierReferences(fichiers, contenu.dossier, piece => base + '&piece=' + piece) } : {})
   }
 }
 

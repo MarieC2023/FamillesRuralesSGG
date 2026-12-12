@@ -23,11 +23,15 @@ export async function lireRubriques(stockage, autoriser) {
 }
 
 export async function modifierRubriques(stockage, { commande, acteur, operationId, maintenant, autoriser }) {
-  const { action, id, revision, rubrique, emplacements } = commande
+  const { action, id, revision, rubrique, emplacements, voisin } = commande
   exiger(uuidValide(id) && uuidValide(acteur) && uuidValide(operationId) &&
     Number.isSafeInteger(revision) && revision >= 0, 'INTENTION_INVALIDE')
   let intention = { action, id, revision }
-  if (action === 'enregistrer_rubrique') {
+  exiger(action === 'deplacer_rubrique' || voisin === undefined, 'INTENTION_INVALIDE')
+  if (action === 'deplacer_rubrique') {
+    exiger(uuidValide(voisin) && voisin !== id && rubrique === undefined && emplacements === undefined, 'INTENTION_INVALIDE')
+    intention = { ...intention, voisin }
+  } else if (action === 'enregistrer_rubrique') {
     exiger(estRubriqueValide(rubrique) && emplacements === undefined, 'INTENTION_INVALIDE')
     const { titre, rang, visible, debut, fin } = rubrique
     intention = { ...intention, rubrique: { titre, rang, visible, debut, fin } }
@@ -50,7 +54,15 @@ export async function modifierRubriques(stockage, { commande, acteur, operationI
       exiger(revision === catalogue.revision, 'CONFLIT_VERSION')
       const rubriques = catalogue.rubriques ??= {}
       let categorie = 'loisirs.ponctuel'
-      if (action === 'enregistrer_rubrique') rubriques[id] = intention.rubrique
+      if (action === 'deplacer_rubrique') {
+        const ordre = Object.keys(rubriques).sort((a, b) => rubriques[a].rang - rubriques[b].rang || a.localeCompare(b))
+        const depart = ordre.indexOf(id)
+        const arrivee = ordre.indexOf(voisin)
+        exiger(depart >= 0 && arrivee >= 0 && Math.abs(arrivee - depart) === 1, 'CONFLIT_VERSION')
+        ordre[depart] = voisin
+        ordre[arrivee] = id
+        ordre.forEach((cle, rang) => { rubriques[cle].rang = rang })
+      } else if (action === 'enregistrer_rubrique') rubriques[id] = intention.rubrique
       else if (action === 'supprimer_rubrique') {
         exiger(Object.hasOwn(rubriques, id), 'DOCUMENT_INDISPONIBLE')
         exiger(!Object.values(catalogue.documents).some(doc => doc.emplacements?.includes(id)), 'RUBRIQUE_UTILISEE')

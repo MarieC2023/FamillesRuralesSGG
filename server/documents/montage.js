@@ -149,11 +149,11 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (url.searchParams.size !== 1 || !instantValide(date)) return erreur(400, 'INTENTION_INVALIDE')
       const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
       if (!await contexte.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
-      return json(200, Object.fromEntries(BLOCS_PUBLICS.map(bloc => [bloc, projeterEmplacement(catalogue, bloc, date)])))
+      return json(200, Object.fromEntries(BLOCS_PUBLICS.map(bloc => [bloc, projeterEmplacement(catalogue, bloc, date, { prive: true })])))
     }
     const operationId = request.headers.get('idempotency-key')
     if (url.search || !uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
-    const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements'])
+    const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements', 'voisin'])
     if (!commande) return erreur(400, 'INTENTION_INVALIDE')
     return json(200, await modifierRubriques(await ouvrirStockage(), {
       commande, acteur: contexte.acteur, operationId, maintenant: horloge(), autoriser: contexte.autoriserDirection
@@ -217,7 +217,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (action === 'previsualisation') {
         const binaire = url.searchParams.get('fichier') === '1'
         const original = url.searchParams.get('original')
-        if (url.searchParams.size !== (binaire || original !== null ? 3 : 2) ||
+        const piece = url.searchParams.get('piece')
+        if (url.searchParams.size !== (binaire || original !== null || piece !== null ? 3 : 2) ||
+            piece !== null && (binaire || original !== null || !uuidValide(piece)) ||
             original !== null && (binaire || !uuidValide(original)) ||
             !url.searchParams.has('version') || !url.searchParams.has('vue')) return erreur(400, 'INTENTION_INVALIDE')
         const version = Number(url.searchParams.get('version'))
@@ -227,8 +229,8 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         if (original !== null && (teteOriginal || request.headers.has('range'))) {
           return lireOriginalParPlage(stockage, { ...options, fichierId: original }, request)
         }
-        if (!binaire && original === null) return json(200, await previsualiserDocument(stockage, options))
-        const resultat = await lireFluxPrevisualisation(stockage, { ...options, fichierId: original ?? undefined })
+        if (!binaire && original === null && piece === null) return json(200, await previsualiserDocument(stockage, options))
+        const resultat = await lireFluxPrevisualisation(stockage, { ...options, fichierId: original ?? undefined, pieceId: piece ?? undefined })
         const headers = { ...prive, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }
         if (original !== null || resultat.mediaType === 'application/pdf') headers['Content-Disposition'] = 'attachment'
         return new Response(resultat.stream, { headers })

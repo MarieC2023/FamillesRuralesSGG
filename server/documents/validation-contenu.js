@@ -14,7 +14,7 @@ function exiger(condition, code) {
   if (!condition) throw new ErreurDocumentaire(code)
 }
 
-function identifier(octets) {
+export function identifierTypeFichier(octets) {
   if (/^%PDF-[12]\.\d(?:\r|\n)/.test(octets.toString('latin1', 0, 10))) return PDF
   if (octets.subarray(0, 8).equals(signaturePng)) return PNG
   if (octets[0] === 255 && octets[1] === 216 && octets[2] === 255) return JPEG
@@ -38,7 +38,7 @@ export function creerValidateurDocumentaire({ inspecterPdf, inspecterDocx, decod
       Object.hasOwn(limites.octetsParType, mediaType) && entree.byteLength <= limites.octetsParType[mediaType],
     'TAILLE_FICHIER_INVALIDE')
     const octets = Buffer.from(entree.buffer, entree.byteOffset, entree.byteLength)
-    exiger(identifier(octets) === mediaType, 'TYPE_FICHIER_INVALIDE')
+    exiger(identifierTypeFichier(octets) === mediaType, 'TYPE_FICHIER_INVALIDE')
     if (mediaType === PDF) {
       exiger(/%%EOF[\t\n\f\r ]*$/.test(octets.subarray(-1024).toString('latin1')), 'STRUCTURE_FICHIER_INVALIDE')
       const pdf = await inspecterPdf(octets, limites)

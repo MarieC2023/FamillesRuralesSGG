@@ -95,6 +95,12 @@ test('la composition réutilise l’original, conserve l’ordre et sépare l’
     { code: 'DOCUMENT_INDISPONIBLE' })
   await assert.rejects(lireFluxPrevisualisation(stockage, { ...apercuPrive, version: 1 }), { code: 'CONFLIT_VERSION' })
   assert.equal(lectures(), 1)
+  const piece = { ...apercuPrive, fichierId: undefined, pieceId: apercu2 }
+  const apercuPiece = await lireFluxPrevisualisation(stockage, piece)
+  assert.equal(apercuPiece.mediaType, 'image/webp')
+  await apercuPiece.stream.cancel()
+  await assert.rejects(lireFluxPrevisualisation(stockage, { ...piece, pieceId: ecarte }), { code: 'DOCUMENT_INDISPONIBLE' })
+  assert.equal(lectures(), 2)
   async function agir(action, version, autres = {}) {
     return executerIntention(stockage, { ...profil, maintenant: instant, operationId: id(310 + version),
       commande: { action, version, documentId: id(1), ...autres } })

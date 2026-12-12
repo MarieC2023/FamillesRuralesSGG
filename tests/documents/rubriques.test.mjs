@@ -65,4 +65,12 @@ test('la réorganisation des rubriques est conditionnelle, journalisée et réco
   assert.deepEqual(await reordonner(), await reordonner())
   assert.deepEqual(projeterEmplacement(stockage.lireEtat(), 'loisirs', milieu).rubriques.map(r => r.id), [rubriqueId, autre])
   assert.equal(stockage.lireEtat().documentEvents.filter(event => event.id === id(317)).length, 1)
+  const revision = stockage.lireEtat().revision
+  const bouger = () => definir(stockage, revision, 320, 'deplacer_rubrique', autre, { voisin: rubriqueId })
+  const deplacement = await bouger()
+  assert.deepEqual(await bouger(), deplacement)
+  assert.deepEqual(projeterEmplacement(stockage.lireEtat(), 'loisirs', milieu).rubriques.map(r => r.id), [autre, rubriqueId])
+  assert.equal(stockage.lireEtat().documentEvents.filter(event => event.id === id(320)).length, 1)
+  const prive = projeterEmplacement(stockage.lireEtat(), 'loisirs', milieu, { prive: true })
+  assert.match(prive.rubriques[0].publications[0].href, /^\/api\/admin\/documents\/[^/]+\/previsualisation\?version=\d+&vue=current&fichier=1$/)
 })

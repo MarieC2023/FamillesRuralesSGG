@@ -45,35 +45,40 @@ export function listerPublications(catalogue, categorie, maintenant) {
   return publicationsSelectionnees(catalogue, maintenant, document => document.category === categorie && !document.emplacements)
 }
 
-export function projeterEmplacement(catalogue, emplacement, maintenant) {
+export function projeterEmplacement(catalogue, emplacement, maintenant, { prive = false } = {}) {
   if (!BLOCS_PUBLICS.includes(emplacement)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
-  const publications = publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(emplacement))
+  const publications = publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(emplacement), prive)
   const rubriques = emplacement === 'loisirs' ? Object.entries(catalogue.rubriques ?? {})
     .filter(([, rubrique]) => rubriqueVisible(rubrique, maintenant))
     .sort(([idA, a], [idB, b]) => a.rang - b.rang || idA.localeCompare(idB))
     .map(([id, rubrique]) => ({ id, titre: rubrique.titre,
-      publications: publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(id)) }))
+      publications: publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(id), prive) }))
     .filter(rubrique => rubrique.publications.length) : []
   return { publications, rubriques }
 }
 
-function publicationsSelectionnees(catalogue, maintenant, filtrer) {
+function publicationsSelectionnees(catalogue, maintenant, filtrer, prive = false) {
   exigerInstant(maintenant)
   return Object.entries(catalogue.documents)
     .filter(([, document]) => filtrer(document))
     .map(([id, document]) => ({ id, document, publication: publicationVisible(document, maintenant) }))
     .filter(element => element.publication !== null)
     .sort(comparerDocuments)
-    .map(({ id, document, publication }) => ({
-      id, title: publication.title, altText: publication.altText, category: document.category,
-      mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt,
-      ...(document.slot ? { alias: '/docs/' + EMPLACEMENTS[document.slot] } : {}),
-      ...(publication.dossier ? { dossier: publierReferences(catalogue.files, id, publication.dossier) } : {})
-    }))
+    .map(({ id, document, publication }) => {
+      const base = '/api/admin/documents/' + id + '/previsualisation?version=' + document.version +
+        '&vue=' + (publication === document.next ? 'next' : 'current')
+      const lien = prive ? fichier => base + '&piece=' + fichier : fichier => '/api/documents/' + id + '/fichiers/' + fichier
+      return {
+        id, title: publication.title, altText: publication.altText, category: document.category,
+        mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt,
+        ...(document.slot ? { alias: '/docs/' + EMPLACEMENTS[document.slot] } : {}),
+        ...(prive ? { href: base + '&fichier=1' } : {}),
+        ...(publication.dossier ? { dossier: publierReferences(catalogue.files, publication.dossier, lien) } : {})
+      }
+    })
 }
 
-function publierReferences(files, id, dossier) {
-  const href = fichier => '/api/documents/' + id + '/fichiers/' + fichier
+export function publierReferences(files, dossier, href) {
   return {
     pages: dossier.pages.map(({ numero, apercu }) => ({ numero, href: href(apercu) })),
     annexes: dossier.annexes.map(fichier => ({ href: href(fichier), mediaType: files[fichier].mediaType })),
