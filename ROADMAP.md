@@ -1049,9 +1049,14 @@ Les lots 00, 00 bis, 01 et 02 sont clôturés. La recette connectée du lot 03 e
 
 ## Retour arrière du catalogue documentaire
 
-Le même objet catalogue est mis à jour sous ETag. La version est portée par `schemaVersion` dans le JSON. Déployer d’abord le lecteur compatible V1/V2 en mode V1 et confirmer les lectures, le journal et les neuf alias. Autoriser les écritures V2 seulement après qualification de la campagne Blob et des validateurs. La première réservation directe ou composition multipièce engage la V2.
+Le même objet catalogue est mis à jour sous ETag. La version est portée par `schemaVersion` dans le JSON.
 
-Pour suspendre les mutations, passer les routes éditoriales et la maintenance documentaire en lecture seule, interrompre les émetteurs de jetons et attendre leur expiration. Les lectures continuent avec le lecteur compatible V2. Vérifier la révision à l’origine et les références des publications et des originaux. Une réponse perdue se réconcilie par la même intention, sans restauration à l’aveugle. Avant la première écriture V2, le lecteur historique peut relire le catalogue V1. Après cette écriture, revenir si besoin à une version compatible V2 en lecture seule. La rétroconversion destructive et la remise en ligne d’une sauvegarde V1 après des changements éditoriaux sont exclues de ce retour arrière.
+1. Déployer un lecteur compatible V1/V2 en mode V1. Garder le dépôt direct et les écritures V2 fermés.
+2. Vérifier les documents existants, les neuf alias, le journal et les téléchargements privés. Capturer la révision à l’origine.
+3. Épingler `72cbfd2a4181dcf32d104e27ee4ef33539005fc9` comme candidat de secours compatible V2. Éprouver le mode lecture seule de l’artefact effectivement publié avant de l’approuver pour le secours.
+4. Activer les écritures V2 uniquement sur autorisation distincte, après qualification Blob et des validateurs. Le point de non-retour pour le lecteur historique est la première écriture V2 persistante, y compris une réservation dont la réponse est perdue. Un refus ou une interruption avant persistance conserve la V1.
+
+Pour suspendre les mutations, fermer les nouvelles demandes d’écriture, arrêter la maintenance et les émetteurs de jetons, puis attendre la fin des écritures déjà lancées et l’expiration des autorisations délivrées. Sur serverless, vérifier que les anciennes instances et les anciens déploiements ne peuvent plus poursuivre d’écritures. Le test local vérifie le mode à la dernière étape avant le CAS et avant l’émission du jeton. Une mutation déjà acceptée par le fournisseur doit être réconciliée par la lecture à l’origine. Les lectures continuent avec le lecteur compatible V2. Vérifier la révision à l’origine et les références des publications et des originaux. Une réponse perdue se réconcilie par la même intention, sans restauration à l’aveugle. Avant la première écriture V2, le lecteur historique peut relire le catalogue V1. Après cette écriture, revenir si besoin à une version compatible V2 en lecture seule. La rétroconversion destructive et la remise en ligne d’une sauvegarde V1 après des changements éditoriaux sont exclues de ce retour arrière.
 
 Les quatre tests de l’atelier React restent conservés dans l’archive locale de couverture avec leurs fixtures. Réutiliser ces tests au raccordement du futur frontend.
 
