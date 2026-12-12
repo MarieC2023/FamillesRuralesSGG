@@ -1041,11 +1041,19 @@ Les 22 avertissements relatifs à `-moz-column-gap` observés en Preview étaien
 
 # 16. Point de reprise
 
-Les lots 00, 00 bis, 01 et 02 sont clôturés. Le lot 03 est en cours sur `feature/preparation-environnements`. La migration, les droits du service et le pooler local sont validés en recette. Les lots 04 et 05 ont des travaux locaux anticipés dans des répertoires distincts. Leur intégration et leurs validations connectées restent à autoriser.
+Les lots 00, 00 bis, 01 et 02 sont clôturés. La recette connectée du lot 03 est terminée. Neon a confirmé l’annulation de l’écriture de recette et Blob a confirmé sur `develop` au commit `cf759be` l’exécution en `fra1`, le refus anonyme 403, le conflit ETag 412 et le nettoyage. Le retrait des sondes est intégré localement par `976ab0d`. La migration, les droits du service et le pooler local sont validés en recette. Les worktrees d’origine des lots 04 et 05 sont préservés. Leurs socles sont intégrés dans une branche locale dédiée. L’intégration à `develop` et les validations connectées restent à autoriser.
 
-1. Après validation du bilan des deux commits locaux et autorisation de publication, publier les sondes étendues sur la branche de travail. Les **Build Logs** de la Preview `develop` à `26117ee` sont validés.
-2. Après validation des changements locaux et autorisation d'une nouvelle Preview, exécuter la [campagne connectée](RECETTE-LOT-03.md) sur l'alias protégé de `develop`. Vérifier `fra1`, la connexion sécurisée Neon, l'écriture annulée, la cible indépendante avant le premier POST Blob, le store privé, le nettoyage, l'isolation, les quotas et la non-régression.
-3. Soumettre le bilan avant les opérations Git de clôture et la suppression des sondes temporaires. La préférence de partage des données Vercel reste une décision distincte.
+1. `feature/integration-socles-locaux` réunit le retrait des sondes, les socles d’authentification et documentaire, le correctif 409 et les tests de liaison. Les routes ont été éprouvées en boucle locale. Le montage Vercel, le choix du pilote après le palier Neon direct et pooler, ainsi que l’application des migrations restent soumis à validation.
+2. La composition locale conserve les originaux, l’ordre des pages WebP et les annexes. Les liens publics vers les originaux sont choisis explicitement par version. Le dépôt direct privé et son rattachement atomique ont été exercés avec des doubles. L’ouverture des routes en recette attend la qualification des validateurs serveur, de la Preview protégée et des limites opérationnelles. [Dossier Blob volumineux](RECETTE-BLOB-VOLUMINEUX.md) · [Dossier Neon](RECETTE-NEON-SOCLES.md)
+3. Avant mise en production, valider la disponibilité de tous les documents migrés avant de supprimer les anciens accès statiques. Traiter les anciennes Preview des sondes et la publication parallèle GitHub Pages avant la mise en service du backend. La préférence de partage des données Vercel reste une décision distincte.
+
+## Retour arrière du catalogue documentaire
+
+Le même objet catalogue est mis à jour sous ETag. La version est portée par `schemaVersion` dans le JSON. Déployer d’abord le lecteur compatible V1/V2 en mode V1 et confirmer les lectures, le journal et les neuf alias. Autoriser les écritures V2 seulement après qualification de la campagne Blob et des validateurs. La première réservation directe ou composition multipièce engage la V2.
+
+Pour suspendre les mutations, passer les routes éditoriales et la maintenance documentaire en lecture seule, interrompre les émetteurs de jetons et attendre leur expiration. Les lectures continuent avec le lecteur compatible V2. Vérifier la révision à l’origine et les références des publications et des originaux. Une réponse perdue se réconcilie par la même intention, sans restauration à l’aveugle. Avant la première écriture V2, le lecteur historique peut relire le catalogue V1. Après cette écriture, revenir si besoin à une version compatible V2 en lecture seule. La rétroconversion destructive et la remise en ligne d’une sauvegarde V1 après des changements éditoriaux sont exclues de ce retour arrière.
+
+Les quatre tests de l’atelier React restent conservés dans l’archive locale de couverture avec leurs fixtures. Réutiliser ces tests au raccordement du futur frontend.
 
 ## Échéance de mise en production du 27 décembre 2026
 
