@@ -5,6 +5,7 @@ import './centre.css';
 
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
+import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
 import PlanningCarrousel from '@partials/PlanningCarrousel';
 import CardDocument from "@partials/CardDocument"; 
 
@@ -95,6 +96,7 @@ const Centre = () => {
             </section>
 
             {/* Visuels planning activités */}
+            <ProjectionsCatalogue emplacement="loisirs" enfantsHistoriques={
             <section className="plannings mt-5">
                 <h2>Nos plannings d’activités</h2>
                 <div className="plannings-container d-flex justify-content-center  flex-wrap">
@@ -116,6 +118,7 @@ const Centre = () => {
                     /> */}
                 </div>
             </section>
+            } />
 
             {/* Documents d’inscription */}
             <section className="documents-section mt-5">

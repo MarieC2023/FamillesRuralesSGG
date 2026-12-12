@@ -1,6 +1,6 @@
 import { ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant, lireInstant } from './dates.js'
-import { categorieConnue, JOUR_MS } from './referentiel.js'
+import { categorieConnue, EMPLACEMENTS, JOUR_MS } from './referentiel.js'
 import { remplacerPublication } from './versions.js'
 import { BLOCS_PUBLICS, rubriqueVisible } from './emplacements.js'
 
@@ -67,6 +67,7 @@ function publicationsSelectionnees(catalogue, maintenant, filtrer) {
     .map(({ id, document, publication }) => ({
       id, title: publication.title, altText: publication.altText, category: document.category,
       mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt,
+      ...(document.slot ? { alias: '/docs/' + EMPLACEMENTS[document.slot] } : {}),
       ...(publication.dossier ? { dossier: publierReferences(catalogue.files, id, publication.dossier) } : {})
     }))
 }

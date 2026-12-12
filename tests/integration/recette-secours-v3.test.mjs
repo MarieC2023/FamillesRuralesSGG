@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
+import { id } from '../documents/fixtures.mjs'
+import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
+
+test('le build est servi avec le même catalogue V3 en lecture seule et sans finalisation', async t => {
+  const origineV1 = await lancerRecetteLocale()
+  t.after(() => origineV1.hote.close())
+  const catalogueRecupere = origineV1.releverCatalogue()
+  catalogueRecupere.schemaVersion = 3
+  catalogueRecupere.rubriques = { [id(402)]: { titre: 'Rubrique de secours', rang: 0, visible: true, debut: null, fin: null } }
+  const doc = Object.values(catalogueRecupere.documents).find(d => d.category === 'loisirs.mercredis' && d.current)
+  doc.emplacements = [id(402)]
+  const { hote, origine, releverCatalogue } = await lancerRecetteLocale({ modeCatalogue: 'lecture-seule', catalogueRecupere, cataloguePublic: true })
+  t.after(() => hote.close())
+  const get = chemin => fetch(origine + chemin)
+  const publicHtml = await get('/AccueilDeLoisirs')
+  assert.equal(publicHtml.status, 200)
+  assert.match(await publicHtml.text(), /name="catalogue-public" content="actif"/)
+  const projection = await (await get('/api/documents?emplacement=loisirs')).json()
+  assert.equal(projection.rubriques[0].titre, 'Rubrique de secours')
+  for (const nom of Object.values(EMPLACEMENTS)) assert.equal((await get('/docs/' + nom)).status, 200, nom)
+  for (const path of ['/api/admin/documents/actions', '/api/admin/rubriques', '/api/documents/retour-depot-direct']) {
+    assert.equal((await fetch(origine + path, { method: 'POST' })).status, 503)
+  }
+  assert.equal((await get('/api/maintenance/quotidienne')).status, 404)
+  assert.deepEqual(releverCatalogue(), catalogueRecupere)
+})

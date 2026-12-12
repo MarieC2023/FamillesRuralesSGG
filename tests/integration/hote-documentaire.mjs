@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
@@ -9,7 +9,7 @@ const types = Object.freeze({ '.html': 'text/html; charset=utf-8', '.js': 'text/
   '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' })
 
-export function creerHoteDocumentaire({ routes, racine, auth }) {
+export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = false }) {
   const dist = resolve(racine)
   return createServer(async (entrant, sortant) => {
     try {
@@ -46,6 +46,11 @@ export function creerHoteDocumentaire({ routes, racine, auth }) {
       if (!type) return sortant.writeHead(404).end()
       const entree = await stat(fichier).catch(() => null)
       if (!entree?.isFile()) return sortant.writeHead(404).end()
+      if (cataloguePublic && fichier === resolve(dist, 'index.html')) {
+        const html = (await readFile(fichier, 'utf8')).replace('</head>', '<meta name="catalogue-public" content="actif"></head>')
+        sortant.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(html), 'X-Content-Type-Options': 'nosniff' })
+        return sortant.end(entrant.method === 'HEAD' ? undefined : html)
+      }
       sortant.writeHead(200, { 'Content-Type': type, 'Content-Length': entree.size, 'X-Content-Type-Options': 'nosniff' })
       if (entrant.method === 'HEAD') return sortant.end()
       await pipeline(createReadStream(fichier), sortant)
