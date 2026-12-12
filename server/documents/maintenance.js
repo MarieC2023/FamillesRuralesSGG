@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { ErreurDocumentaire } from './catalogue.js'
-import { exigerInstant } from './dates.js'
+import { echeanceCalendaireParis, exigerInstant } from './dates.js'
 import { lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
-import { preparerCorbeillesExpirees, supprimerObjetMarque } from './nettoyage.js'
+import { preparerCorbeillesExpirees, preparerVersionsExpirees, supprimerObjetMarque } from './nettoyage.js'
 import { JOUR_MS } from './referentiel.js'
 
 export function echeanceJournal(instant) {
@@ -153,13 +154,51 @@ export async function executerPurgeBlob(stockage, { limite, horloge = () => new 
   })
 }
 
+const temporaires = new Set([
+  'restauration.menus', 'restauration.allergenes', 'restauration.fermetures',
+  'loisirs.mercredis', 'loisirs.ouvertures', 'loisirs.vacances', 'loisirs.camps', 'loisirs.ponctuel'
+])
+
+export async function placerPublicationsExpirees(stockage, { maintenant, limite }) {
+  const borne = exigerInstant(maintenant)
+  verifierLimite(limite)
+  return modifierCatalogue(stockage, {
+    maintenant,
+    preparer(catalogue) {
+      const eligibles = []
+      for (const [id, document] of Object.entries(catalogue.documents)) {
+        if (!temporaires.has(document.category) || document.trash || document.withdrawnAt || document.next ||
+            !document.current?.endAt || exigerInstant(document.current.endAt) > borne) continue
+        const { startAt: _debut, endAt, ...publie } = document.current
+        // Une copie de travail identique subsiste après publication. Seul un brouillon distinct bloque la corbeille.
+        if (document.draft && !isDeepStrictEqual(document.draft, publie)) continue
+        const echeance = echeanceCalendaireParis(endAt, 30)
+        if (exigerInstant(echeance) <= borne) eligibles.push({ id, document, echeance })
+      }
+      eligibles.sort((a, b) => exigerInstant(a.echeance) - exigerInstant(b.echeance) || a.id.localeCompare(b.id))
+      const selection = eligibles.slice(0, limite)
+      for (const { id, document } of selection) {
+        catalogue.documentEvents.push({ id: randomUUID(), at: maintenant, documentId: id, category: document.category,
+          actor: '00000000-0000-4000-8000-000000000000', action: 'corbeille_automatique' })
+        document.trash = { trashedAt: maintenant }
+        document.updatedAt = maintenant
+        document.version++
+        catalogue.categoryRevisions[document.category] = (catalogue.categoryRevisions[document.category] ?? 0) + 1
+      }
+      return { changement: selection.length > 0, resultat: { places: selection.length, suite: eligibles.length > limite } }
+    }
+  })
+}
+
 export async function entretenirDocumentsBlob(stockage, options) {
   const maintenant = options.horloge?.() ?? new Date().toISOString()
+  const versions = await preparerVersionsExpirees(stockage, { maintenant, limite: options.limite })
+  const expirations = await placerPublicationsExpirees(stockage, { maintenant, limite: options.limite })
   const corbeille = await preparerCorbeillesExpirees(stockage, { maintenant, limite: options.limite })
   const objets = await executerPurgeBlob(stockage, options)
   const journal = await purgerJournalDocumentaire(stockage, { maintenant, limite: options.limite })
-  return { corbeille, objets, journal,
-    suite: corbeille.suite || journal.suite || objets.status === 'partiel' || objets.status === 'echec' }
+  return { versions, expirations, corbeille, objets, journal,
+    suite: versions.suite || expirations.suite || corbeille.suite || journal.suite || objets.status === 'partiel' || objets.status === 'echec' }
 }
 
 // Les deux traitements ont chacun la responsabilité de leur verrou et de leur état durable.

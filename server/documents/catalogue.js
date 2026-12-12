@@ -108,7 +108,7 @@ function validerContenu(contenu, files, id, publication, slot, version) {
     'REFERENCE_FICHIER_INVALIDE')
   }
   if (Object.hasOwn(contenu, 'dossier')) {
-    exiger(version === 2 && slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
+    exiger(version >= 2 && slot === null, 'COMPOSITION_DOSSIER_INVALIDE')
     validerComposition(contenu, files, id)
   }
   if (publication) {
@@ -122,7 +122,14 @@ function validerContenu(contenu, files, id, publication, slot, version) {
 function validerDocuments(documents, files, version) {
   const emplacements = new Set()
   for (const [id, document] of Object.entries(documents)) {
-    exiger(uuidValide(id) && forme(document, CHAMPS_DOCUMENT), 'DOCUMENT_INVALIDE')
+    const historique = Object.hasOwn(document ?? {}, 'anciennesVersions')
+    const champs = [...CHAMPS_DOCUMENT]
+    if (historique && version === 3) champs.push('anciennesVersions')
+    if (version === 3 && Object.hasOwn(document ?? {}, 'verifiedAt')) {
+      champs.push('verifiedAt')
+      exiger(document.category === 'administratif' && instantValide(document.verifiedAt), 'VERIFICATION_DOCUMENT_INVALIDE')
+    }
+    exiger(uuidValide(id) && forme(document, champs), 'DOCUMENT_INVALIDE')
     exiger(categorieConnue(document.category) && emplacementValide(document.category, document.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
     if (document.slot !== null) {
       exiger(!emplacements.has(document.slot), 'EMPLACEMENT_DEJA_OCCUPE')
@@ -133,11 +140,23 @@ function validerDocuments(documents, files, version) {
       instantValide(document.createdAt) && instantValide(document.updatedAt) &&
       lireInstant(document.updatedAt) >= lireInstant(document.createdAt) &&
       dateOptionnelle(document.withdrawnAt), 'METADONNEES_DOCUMENT_INVALIDES')
-    exiger(document.trash === null || (forme(document.trash, ['trashedAt']) &&
+    const champsCorbeille = version === 3 && document.trash?.purgeAnticipee === true ? ['trashedAt', 'purgeAnticipee'] : ['trashedAt']
+    exiger(document.trash === null || (forme(document.trash, champsCorbeille) &&
       instantValide(document.trash.trashedAt)), 'CORBEILLE_INVALIDE')
     validerContenu(document.draft, files, id, false, document.slot, version)
     validerContenu(document.current, files, id, true, document.slot, version)
     validerContenu(document.next, files, id, true, document.slot, version)
+    if (historique) {
+      const ids = new Set()
+      exiger(Array.isArray(document.anciennesVersions), 'VERSION_REMPLACEE_INVALIDE')
+      for (const archive of document.anciennesVersions) {
+        exiger(forme(archive, ['id', 'remplaceeLe', 'contenu']) && empreinte(archive.id) && !ids.has(archive.id) &&
+          instantValide(archive.remplaceeLe) && objet(archive.contenu) &&
+          lireInstant(archive.contenu.startAt) <= lireInstant(archive.remplaceeLe), 'VERSION_REMPLACEE_INVALIDE')
+        validerContenu(archive.contenu, files, id, true, document.slot, version)
+        ids.add(archive.id)
+      }
+    }
     if (document.current && document.next) {
       exiger(lireInstant(document.next.startAt) > lireInstant(document.current.startAt), 'ORDRE_PUBLICATIONS_INVALIDE')
     }
@@ -150,8 +169,8 @@ function validerFichiers(files, documents, version) {
       'sha256', 'etag', 'createdAt']), 'FICHIER_INVALIDE')
     exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
       fichier.pathname === cheminFichier(fichier.documentId, id) &&
-      (TYPES_FICHIER.includes(fichier.mediaType) || version === 2 && fichier.mediaType === TYPE_DOCX) &&
-      entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= (version === 2 ? OCTETS_MAX_DIRECT : OCTETS_MAX) &&
+      (TYPES_FICHIER.includes(fichier.mediaType) || version >= 2 && fichier.mediaType === TYPE_DOCX) &&
+      entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= (version >= 2 ? OCTETS_MAX_DIRECT : OCTETS_MAX) &&
       empreinte(fichier.sha256) && texte(fichier.etag) && instantValide(fichier.createdAt), 'METADONNEES_FICHIER_INVALIDES')
   }
 }
@@ -187,14 +206,20 @@ function validerOperations(catalogue) {
   }
 }
 
+export function ajouterReferencesContenu(contenu, ids = new Set()) {
+  if (contenu?.fileId) ids.add(contenu.fileId)
+  for (const original of contenu?.dossier?.originaux ?? []) ids.add(original.id)
+  for (const page of contenu?.dossier?.pages ?? []) ids.add(page.apercu)
+  return ids
+}
+
 export function referencesFichiers(catalogue) {
   const ids = new Set()
   for (const document of Object.values(catalogue.documents)) {
     for (const contenu of [document.draft, document.current, document.next]) {
-      if (contenu?.fileId) ids.add(contenu.fileId)
-      for (const original of contenu?.dossier?.originaux ?? []) ids.add(original.id)
-      for (const page of contenu?.dossier?.pages ?? []) ids.add(page.apercu)
+      ajouterReferencesContenu(contenu, ids)
     }
+    for (const archive of document.anciennesVersions ?? []) ajouterReferencesContenu(archive.contenu, ids)
   }
   return ids
 }
@@ -232,7 +257,7 @@ function validerMaintenance(catalogue) {
   for (const [id, depot] of Object.entries(pendingUploads)) {
     const champs = ['documentId', 'pathname', 'operationId', 'actor', 'scopeKey', 'expectedVersion', 'createdAt', 'expiresAt']
     if (Object.hasOwn(depot ?? {}, 'direct')) {
-      exiger(catalogue.schemaVersion === 2 && declarationDepotDirectValide(depot.direct), 'DEPOT_INVALIDE')
+      exiger(catalogue.schemaVersion >= 2 && declarationDepotDirectValide(depot.direct), 'DEPOT_INVALIDE')
       champs.push('direct')
     }
     exiger(uuidValide(id) && forme(depot, champs) &&
@@ -261,7 +286,7 @@ function validerMaintenance(catalogue) {
 }
 
 export function validerCatalogue(catalogue) {
-  exiger(objet(catalogue) && [1, 2].includes(catalogue.schemaVersion), 'VERSION_CATALOGUE_INCONNUE')
+  exiger(objet(catalogue) && [1, 2, 3].includes(catalogue.schemaVersion), 'VERSION_CATALOGUE_INCONNUE')
   exiger(forme(catalogue, CHAMPS_CATALOGUE) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&
     [catalogue.documents, catalogue.files, catalogue.categoryRevisions, catalogue.pendingUploads].every(objet) &&
     Array.isArray(catalogue.recentOperations) && Array.isArray(catalogue.documentEvents) &&

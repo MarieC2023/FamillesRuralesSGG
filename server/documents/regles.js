@@ -1,6 +1,7 @@
 import { ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant, lireInstant } from './dates.js'
 import { categorieConnue, JOUR_MS } from './referentiel.js'
+import { remplacerPublication } from './versions.js'
 
 function selectionPublication(document, maintenant) {
   if (document.next && lireInstant(document.next.startAt) <= maintenant) return document.next
@@ -15,15 +16,15 @@ export function publicationVisible(document, maintenant) {
     (publication.endAt === null || instant < lireInstant(publication.endAt)) ? publication : null
 }
 
-export function normaliserPublication(document, maintenant) {
+export function normaliserPublication(document, maintenant, conserver = false) {
   const instant = exigerInstant(maintenant)
   if (!document.next || lireInstant(document.next.startAt) > instant) return document
-  return { ...document, current: document.next, next: null }
+  return remplacerPublication({ ...document, next: null }, document.next, document.next.startAt, conserver)
 }
 
 export function corbeilleRestaurable(document, maintenant) {
   const instant = exigerInstant(maintenant)
-  if (!document.trash) return false
+  if (!document.trash || document.trash.purgeAnticipee) return false
   const supprime = lireInstant(document.trash.trashedAt)
   return instant >= supprime && instant < supprime + 7 * JOUR_MS
 }

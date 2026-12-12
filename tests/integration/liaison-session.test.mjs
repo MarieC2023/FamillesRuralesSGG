@@ -14,6 +14,14 @@ test('l’empreinte dépend de la preuve serveur et change pour une autre sessio
   assert.notEqual(premier.scopeKey, second.scopeKey)
   assert.equal(await premier.autoriser({ categorie: 'restauration.menus' }), true)
   assert.equal(await premier.autoriser({ categorie: 'administratif' }), false)
+  assert.equal(await premier.autoriser({ categorie: 'restauration.vacances' }), false)
+  assert.equal(await premier.autoriser({ categorie: 'restauration.menus', action: 'supprimer_definitivement' }), false)
+  assert.equal(await contexteDocumentaire(async () => ({ ...initial, role: 'SUPER_ADMIN' }), cle), null)
+  for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+    const direction = await contexteDocumentaire(async () => ({ ...initial, role,
+      totp_verifie_le: '2026-12-09T12:00:00Z' }), cle)
+    assert.equal(await direction.autoriser({ categorie: 'restauration.menus', action: 'supprimer_definitivement' }), true)
+  }
 })
 
 test('la relecture des droits bloque une session révoquée ou un profil qui change de révision', async () => {

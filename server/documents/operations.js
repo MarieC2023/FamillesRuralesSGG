@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { declarationDepotDirectValide, ErreurDocumentaire, objet } from './catalogue.js'
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication } from './regles.js'
+import { contenuBrouillon, remplacerPublication, versionsRecuperables } from './versions.js'
 
 function exiger(condition, code) {
   if (!condition) throw new ErreurDocumentaire(code)
@@ -48,8 +50,15 @@ function intentionNormalisee(commande, scopeKey) {
     return { action, documentId, version: commande.version, fileId: commande.fileId, scopeKey,
       meta: { mediaType, sizeBytes, sha256, etag, createdAt } }
   }
-  exiger(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer'].includes(action) && Number.isSafeInteger(commande.version) &&
+  exiger(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'].includes(action) && Number.isSafeInteger(commande.version) &&
     commande.version > 0, 'INTENTION_INVALIDE')
+  if (action === 'supprimer_definitivement') exiger(commande.confirmer === true, 'INTENTION_INVALIDE')
+  if (action === 'recuperer_version') {
+    exiger(empreinteSessionValide(commande.versionSource) &&
+      (commande.remplacerBrouillon === undefined || typeof commande.remplacerBrouillon === 'boolean'), 'INTENTION_INVALIDE')
+    return { action, documentId, version: commande.version, versionSource: commande.versionSource,
+      remplacerBrouillon: commande.remplacerBrouillon === true }
+  }
   if (action === 'publier' && (commande.startAt != null || commande.endAt != null)) {
     const { startAt, endAt } = commande
     exiger((startAt == null || instantValide(startAt)) && (endAt == null || instantValide(endAt)),
@@ -76,7 +85,7 @@ function rattacherDepotDirect(catalogue, id, meta, { documentId, version, scopeK
   delete catalogue.pendingUploads[id]
 }
 
-function appliquer(catalogue, intention, document, acteur, operationId, maintenant) {
+function appliquer(catalogue, intention, document, acteur, operationId, maintenant, activerV3) {
   const { action, documentId, title, altText } = intention
   if (action === 'creer') {
     exiger(!document, 'CONFLIT_VERSION')
@@ -88,9 +97,14 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     catalogue.categoryRevisions[intention.category] = (catalogue.categoryRevisions[intention.category] ?? 0) + 1
     return catalogue.documents[documentId]
   }
-  exiger(document && (action === 'restaurer' ? document.trash : !document.trash), 'DOCUMENT_INDISPONIBLE')
+  const corbeille = ['restaurer', 'supprimer_definitivement'].includes(action)
+  exiger(document && (corbeille ? document.trash : !document.trash), 'DOCUMENT_INDISPONIBLE')
   exiger(document.version === intention.version, 'CONFLIT_VERSION')
-  Object.assign(document, normaliserPublication(document, maintenant))
+  const nouvelleOperation = ['confirmer_validite', 'supprimer_definitivement'].includes(action)
+  if (nouvelleOperation) exiger(activerV3, 'CATALOGUE_LECTURE_SEULE')
+  if (activerV3 && (action === 'publier' || nouvelleOperation)) catalogue.schemaVersion = 3
+  const conserver = catalogue.schemaVersion === 3
+  Object.assign(document, normaliserPublication(document, maintenant, conserver))
   if (action === 'rattacher') {
     const { fileId, meta } = intention
     const reservation = catalogue.pendingUploads[fileId]
@@ -112,7 +126,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     for (const { id, meta } of intention.depots ?? []) {
       rattacherDepotDirect(catalogue, id, meta, intention, acteur, maintenant)
     }
-    catalogue.schemaVersion = 2
+    catalogue.schemaVersion = Math.max(2, catalogue.schemaVersion)
     document.draft.dossier = intention.dossier
     document.draft.fileId = intention.dossier.pages[0].apercu
   } else if (action === 'modifier') {
@@ -133,9 +147,22 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
       if (document.withdrawnAt !== null) document.current = null
       document.next = publication
     } else {
-      document.current = publication
+      remplacerPublication(document, publication, startAt, conserver)
     }
     document.withdrawnAt = null
+  } else if (action === 'confirmer_validite') {
+    exiger(document.category === 'administratif' && document.current && !document.current.endAt && !document.withdrawnAt,
+      'DOCUMENT_INDISPONIBLE')
+    document.verifiedAt = maintenant
+  } else if (action === 'supprimer_definitivement') {
+    exiger(!document.trash.purgeAnticipee, 'DOCUMENT_INDISPONIBLE')
+    document.trash.purgeAnticipee = true
+  } else if (action === 'recuperer_version') {
+    const archive = versionsRecuperables(document, maintenant).find(version => version.id === intention.versionSource)
+    exiger(archive, 'VERSION_INDISPONIBLE')
+    const courant = document.current && contenuBrouillon(document.current)
+    exiger(!document.draft || isDeepStrictEqual(document.draft, courant) || intention.remplacerBrouillon, 'BROUILLON_A_CONFIRMER')
+    document.draft = structuredClone(contenuBrouillon(archive.contenu))
   } else if (action === 'annuler_programmation') {
     exiger(document.next, 'PROGRAMMATION_ABSENTE')
     document.next = null
@@ -144,6 +171,11 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
   } else if (action === 'restaurer') {
     exiger(corbeilleRestaurable(document, maintenant), 'CORBEILLE_EXPIREE')
     document.trash = null
+    if (!document.next && document.current?.endAt && exigerInstant(document.current.endAt) <= exigerInstant(maintenant)) {
+      const { startAt: _debut, endAt: _fin, ...contenu } = document.current
+      document.draft ??= contenu
+      document.withdrawnAt ??= maintenant
+    }
   } else {
     document.withdrawnAt = maintenant
   }
@@ -179,7 +211,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
       if (precedent) return { changement: false, resultat: precedent }
 
       cible = document?.category ?? intention.category
-      const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant)
+      const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant, stockage.modeCatalogue === 'v3')
       const resultat = { documentId, version: modifie.version }
       suivi.consigner(catalogue, { resultat, documentId, categorie: cible, maintenant })
       return { changement: true, resultat }
@@ -306,7 +338,7 @@ export async function reserverDepot(stockage, options) {
       exiger(document && !document.trash, 'DOCUMENT_INDISPONIBLE')
       const confirme = rattachementConfirme(catalogue)
       if (confirme) return { changement: false, resultat: confirme }
-      exigerEcritureCatalogue(stockage, direct === undefined ? catalogue.schemaVersion : 2)
+      exigerEcritureCatalogue(stockage, direct === undefined ? catalogue.schemaVersion : Math.max(2, catalogue.schemaVersion))
       exiger(document.draft && document.version === version, 'CONFLIT_VERSION')
       exiger(direct !== undefined || !document.draft.dossier, 'COMPOSITION_DOSSIER_INVALIDE')
       const precedent = catalogue.pendingUploads[fileId]
@@ -329,7 +361,7 @@ export async function reserverDepot(stockage, options) {
         documentId, pathname, operationId, actor: acteur, scopeKey, expectedVersion: version,
         createdAt: maintenant, expiresAt, ...(direct === undefined ? {} : { direct })
       }
-      if (direct !== undefined) catalogue.schemaVersion = 2
+      if (direct !== undefined) catalogue.schemaVersion = Math.max(2, catalogue.schemaVersion)
       return { changement: true, resultat: { pathname, expiresAt } }
     },
     avantEcriture: verifierAcces,
@@ -359,6 +391,17 @@ export async function chargerPrevisualisation(stockage, { documentId, acteur, ve
       'DOCUMENT_INDISPONIBLE')
   }
   return { document, contenu, fichier: catalogue.files[fileId] }
+}
+
+export async function listerVersionsDocument(stockage, { documentId, acteur, autoriser, maintenant }) {
+  const { catalogue } = await lireCatalogueOrigine(stockage)
+  const document = catalogue.documents[documentId]
+  exiger(document && !document.trash &&
+    await autoriser({ action: 'consulter_versions', acteur, documentId, categorie: document.category }) === true,
+  'DOCUMENT_INDISPONIBLE')
+  const courant = normaliserPublication(document, maintenant, catalogue.schemaVersion === 3)
+  return versionsRecuperables(courant, maintenant).map(({ id, remplaceeLe, contenu }) =>
+    ({ id, remplaceeLe, title: contenu.title, startAt: contenu.startAt, endAt: contenu.endAt })).reverse()
 }
 
 export async function previsualiserDocument(stockage, options) {

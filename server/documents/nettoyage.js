@@ -1,7 +1,9 @@
-import { ErreurDocumentaire, referencesFichiers } from './catalogue.js'
+import { ajouterReferencesContenu, ErreurDocumentaire, referencesFichiers } from './catalogue.js'
 import { exigerInstant } from './dates.js'
 import { identifiantsChemin, JOUR_MS } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
+import { normaliserPublication } from './regles.js'
+import { versionsRecuperables } from './versions.js'
 
 function candidatValide(objet) {
   const cible = identifiantsChemin(objet?.pathname)
@@ -40,6 +42,41 @@ function marquerDansCatalogue(catalogue, objet, maintenant, references = referen
   return { changement: true, resultat: marqueur }
 }
 
+export async function preparerVersionsExpirees(stockage, { maintenant, limite }) {
+  const borne = exigerInstant(maintenant)
+  if (!Number.isSafeInteger(limite) || limite < 1 || limite > 10) throw new ErreurDocumentaire('LIMITE_PURGE_INVALIDE')
+  return modifierCatalogue(stockage, {
+    maintenant,
+    preparer(catalogue) {
+      if (catalogue.schemaVersion < 3) return { changement: false, resultat: { archives: 0, suite: false } }
+      const cibles = Object.entries(catalogue.documents).filter(([, document]) =>
+        (!document.trash && document.next && exigerInstant(document.next.startAt) <= borne) ||
+        versionsRecuperables(document, maintenant).length < (document.anciennesVersions?.length ?? 0))
+        .sort(([a], [b]) => a.localeCompare(b))
+      const pieces = new Set()
+      let archives = 0
+      for (const [id, source] of cibles.slice(0, limite)) {
+        const document = source.trash ? { ...source } : normaliserPublication(source, maintenant, true)
+        const valides = versionsRecuperables(document, maintenant)
+        for (const archive of document.anciennesVersions ?? []) {
+          if (!valides.includes(archive)) {
+            ajouterReferencesContenu(archive.contenu, pieces)
+            archives++
+          }
+        }
+        if (valides.length) catalogue.documents[id] = { ...document, anciennesVersions: valides }
+        else {
+          const { anciennesVersions: _historique, ...courant } = document
+          catalogue.documents[id] = courant
+        }
+      }
+      const references = referencesFichiers(catalogue)
+      for (const id of pieces) marquerDansCatalogue(catalogue, catalogue.files[id], maintenant, references)
+      return { changement: cibles.length > 0, resultat: { archives, suite: cibles.length > limite } }
+    }
+  })
+}
+
 export async function preparerCorbeillesExpirees(stockage, { maintenant, limite }) {
   const borne = exigerInstant(maintenant)
   if (!Number.isSafeInteger(limite) || limite < 1 || limite > 10) throw new ErreurDocumentaire('LIMITE_PURGE_INVALIDE')
@@ -55,7 +92,7 @@ export async function preparerCorbeillesExpirees(stockage, { maintenant, limite 
       const depots = new Set(Object.values(catalogue.pendingUploads).map(depot => depot.documentId))
       const marques = new Set(catalogue.garbage.map(marqueur => marqueur.pathname))
       const eligibles = Object.entries(catalogue.documents).filter(([id, document]) => {
-        if (!document.trash || exigerInstant(document.trash.trashedAt) + 7 * JOUR_MS > borne) return false
+        if (!document.trash || (!document.trash.purgeAnticipee && exigerInstant(document.trash.trashedAt) + 7 * JOUR_MS > borne)) return false
         const connus = fichiers.get(id) ?? []
         return document.current || document.draft || document.next ||
           (!connus.length && !depots.has(id)) || connus.some(fichier => !marques.has(fichier.pathname))

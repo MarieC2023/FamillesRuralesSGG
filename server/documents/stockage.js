@@ -11,7 +11,7 @@ export async function lireCatalogueOrigine(stockage) {
 
 export function exigerEcritureCatalogue(stockage, version) {
   const mode = stockage.modeCatalogue ?? 'v1'
-  if (mode === 'v2' || (mode === 'v1' && version === 1)) return
+  if ((mode === 'v3' && version <= 3) || (mode === 'v2' && version <= 2) || (mode === 'v1' && version === 1)) return
   throw new ErreurDocumentaire('CATALOGUE_LECTURE_SEULE')
 }
 

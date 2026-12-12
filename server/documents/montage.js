@@ -7,9 +7,10 @@ import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
 import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
+import { lireIndicateursStockage } from './indicateurs-stockage.js'
 import { listerPublications, publicationVisible } from './regles.js'
-import { executerIntention, lireFluxPrevisualisation, previsualiserDocument, reordonnerCategorie } from './operations.js'
-import { instantValide } from './dates.js'
+import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie } from './operations.js'
+import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
 import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, OCTETS_MAX, uuidValide } from './referentiel.js'
@@ -64,13 +65,19 @@ async function lireObjet(request, champs) {
 }
 
 function projection(id, doc, revisions, maintenant) {
+  const publication = publicationVisible(doc, maintenant)
   const contenu = doc.draft ?? doc.current ?? doc.next
+  const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
+    ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
   return { id, version: doc.version, category: doc.category, slot: doc.slot, title: contenu?.title ?? '',
     altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
     publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
     programme: Boolean(doc.next && Date.parse(doc.next.startAt) > Date.parse(maintenant) && !doc.withdrawnAt),
-    publie: Boolean(publicationVisible(doc, maintenant)), trashedAt: doc.trash?.trashedAt ?? null,
-    manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0 }
+    publie: Boolean(publication), trashedAt: doc.trash?.trashedAt ?? null,
+    ...(verificationDueAt ? { verificationDueAt, verificationARevoir: Date.parse(verificationDueAt) <= Date.parse(maintenant) } : {}),
+    manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0,
+    ...(doc.verifiedAt ? { verifiedAt: doc.verifiedAt } : {}),
+    ...(doc.trash?.purgeAnticipee ? { purgeAnticipee: true } : {}) }
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
@@ -169,6 +176,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     if (!contexte) return erreur(403, 'ACCES_REFUSE')
     const stockage = await ouvrirStockage()
     if (lecture) {
+      if (action === 'versions') return json(200, await listerVersionsDocument(stockage, {
+        ...contexte, documentId: id, maintenant: horloge()
+      }))
       if (action === 'previsualisation') {
         const binaire = url.searchParams.get('fichier') === '1'
         const original = url.searchParams.get('original')
@@ -238,6 +248,12 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
+      if (url.pathname === api + '/stockage') {
+        if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
+        const contexte = await lireContexte(request.headers)
+        if (!contexte) return erreur(403, 'ACCES_REFUSE')
+        return json(200, await lireIndicateursStockage(await ouvrirStockage(), { ...contexte, maintenant: horloge() }))
+      }
       if (url.pathname === api + '/actions') return await actions(request)
       if (url.pathname === '/api/maintenance/quotidienne') return await cron(request)
       if (url.pathname === '/api/documents') {
@@ -251,7 +267,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         return json(200, options)
       }
       if (url.pathname.startsWith('/docs/') || url.pathname.startsWith('/api/documents/')) return await fichiers(request)
-      const document = trouver(url, /^\/api\/admin\/documents\/([a-f0-9-]+)(?:\/(fichier|previsualisation))?$/)
+      const document = trouver(url, /^\/api\/admin\/documents\/([a-f0-9-]+)(?:\/(fichier|previsualisation|versions))?$/)
       const ordre = trouver(url, /^\/api\/admin\/categories\/([a-z.]+)\/ordre$/)
       if (document && !uuidValide(document[1]) || ordre && !Object.hasOwn(CATEGORIES, ordre[1])) return erreur(404, 'INTROUVABLE')
       if (url.pathname === api || document || ordre) return await administrer(request, url, document, ordre)

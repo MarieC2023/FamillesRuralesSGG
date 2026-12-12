@@ -23,8 +23,10 @@ export async function contexteDocumentaire(lirePreuve, cle) {
   return {
     acteur,
     scopeKey,
-    async autoriser({ categorie }) {
-      return peutGererDocuments(await relirePreuveCourante(), [categorie])
+    async autoriser({ categorie, action }) {
+      const actuelle = await relirePreuveCourante()
+      return peutGererDocuments(actuelle, [categorie]) &&
+        (action !== 'supprimer_definitivement' || actuelle.role === ROLES.ADMIN || actuelle.role === ROLES.SUPER_ADMIN)
     },
     async autoriserJournal() {
       const actuelle = await relirePreuveCourante()

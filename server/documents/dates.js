@@ -33,12 +33,43 @@ export function instantsParis(date, heure) {
   const cible = lireInstant(`${date}T${heure}:00Z`)
   if (!Number.isFinite(cible)) return []
 
+  return candidatsParis(cible).map(instant => ({
+    instant: new Date(instant).toISOString(), decalageMinutes: (cible - instant) / 60_000
+  }))
+}
+
+const unJour = 86_400_000
+
+function candidatsParis(cible) {
   // Les deux jours voisins couvrent les offsets de part et d’autre d’un changement d’heure.
-  const unJour = 86_400_000
   const offsets = new Set([cible - unJour, cible, cible + unJour].map(instant => horlogeParisCommeUtc(instant) - instant))
   return [...offsets].filter(Number.isFinite)
-    .map(offset => ({ instant: cible - offset, decalageMinutes: offset / 60_000 }))
-    .filter(candidat => horlogeParisCommeUtc(candidat.instant) === cible)
-    .sort((a, b) => a.instant - b.instant)
-    .map(candidat => ({ ...candidat, instant: new Date(candidat.instant).toISOString() }))
+    .map(offset => cible - offset)
+    .filter(instant => horlogeParisCommeUtc(instant) === cible)
+    .sort((a, b) => a - b)
+}
+
+// Une heure répétée retient sa seconde occurrence. Une heure absente avance de la durée du saut.
+export function echeanceCalendaireParis(iso, jours) {
+  const instant = exigerInstant(iso)
+  return resoudreEcheanceParis(instant, horlogeParisCommeUtc(instant) + jours * unJour)
+}
+
+export function anniversaireParis(iso) {
+  const instant = exigerInstant(iso)
+  const cible = new Date(horlogeParisCommeUtc(instant))
+  const jour = cible.getUTCDate()
+  cible.setUTCDate(1)
+  cible.setUTCFullYear(cible.getUTCFullYear() + 1)
+  const finDuMois = new Date(cible)
+  finDuMois.setUTCMonth(finDuMois.getUTCMonth() + 1, 0)
+  cible.setUTCDate(Math.min(jour, finDuMois.getUTCDate()))
+  return resoudreEcheanceParis(instant, cible.getTime())
+}
+
+function resoudreEcheanceParis(instant, cible) {
+  const veille = cible - unJour
+  const avantSaut = horlogeParisCommeUtc(veille) - veille
+  const millisecondes = instant - Math.floor(instant / 1000) * 1000
+  return new Date((candidatsParis(cible).at(-1) ?? cible - avantSaut) + millisecondes).toISOString()
 }

@@ -16,7 +16,7 @@ test('le catalogue v1 refuse une version inconnue, une catégorie inconnue et un
   assert.deepEqual(validerCatalogue(catalogueVide(maintenant)).documents, {})
   const catalogue = documentaire()
   assert.equal(validerCatalogue(catalogue).revision, 0)
-  assert.throws(() => validerCatalogue({ ...catalogue, schemaVersion: 3 }), { code: 'VERSION_CATALOGUE_INCONNUE' })
+  assert.throws(() => validerCatalogue({ ...catalogue, schemaVersion: 4 }), { code: 'VERSION_CATALOGUE_INCONNUE' })
   catalogue.documents[id(1)].category = '__proto__'
   assert.throws(() => validerCatalogue(catalogue), { code: 'CATEGORIE_OU_EMPLACEMENT_INVALIDE' })
   catalogue.documents[id(1)].category = 'restauration.menus'

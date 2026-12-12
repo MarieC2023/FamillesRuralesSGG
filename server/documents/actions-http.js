@@ -3,12 +3,13 @@ import { executerIntention } from './operations.js'
 import { uuidValide } from './referentiel.js'
 
 const MAX_CORPS = 4096
-const ACTIONS = new Set(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer'])
+const ACTIONS = new Set(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'])
 const STATUTS = new Map([
   ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['CORBEILLE_EXPIREE', 409],
   ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409],
   ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
+  ['VERSION_INDISPONIBLE', 404], ['BROUILLON_A_CONFIRMER', 409],
   ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
   ['ECRITURE_A_RECONCILIER', 503]
 ])
@@ -37,6 +38,8 @@ async function lireCommande(request) {
         !Number.isSafeInteger(commande.version) || commande.version < 1) return null
     const champs = ['action', 'documentId', 'version']
     if (commande.action === 'publier') champs.push('startAt', 'endAt')
+    if (commande.action === 'supprimer_definitivement') champs.push('confirmer')
+    if (commande.action === 'recuperer_version') champs.push('versionSource', 'remplacerBrouillon')
     return Object.keys(commande).every(champ => champs.includes(champ)) ? commande : null
   } catch (erreur) {
     if (erreur instanceof ErreurDocumentaire) throw erreur
