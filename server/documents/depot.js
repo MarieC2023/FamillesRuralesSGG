@@ -14,7 +14,8 @@ function exigerOctets(octets) {
 export async function deposerDocumentValide(stockage, options) {
   const { octets, valider, horloge, reconcilierSeulement = false, ...reservation } = options
   exigerOctets(octets)
-  await reserverDepot(stockage, { ...reservation, maintenant: horloge() })
+  const demande = { ...reservation, reconcilierSeulement }
+  await reserverDepot(stockage, { ...demande, maintenant: horloge(), controleReprise: {} })
   const resultat = await valider(octets)
   exigerOctets(resultat?.octets)
   if (!TYPES_FICHIER.includes(resultat.mediaType)) throw new ErreurDocumentaire('TYPE_FICHIER_INVALIDE')
@@ -25,7 +26,8 @@ export async function deposerDocumentValide(stockage, options) {
   }
 
   // Les droits ou la version peuvent avoir changé pendant la validation des octets.
-  const depot = await reserverDepot(stockage, { ...reservation, maintenant: horloge() })
+  const depot = await reserverDepot(stockage, { ...demande, maintenant: horloge(), controleReprise: attendu })
+  if (depot.rattachement) return depot.rattachement
   if (!reconcilierSeulement) {
     try {
       await stockage.deposerFichier(depot.pathname, octetsValides, attendu.mediaType)

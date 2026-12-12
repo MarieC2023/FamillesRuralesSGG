@@ -219,7 +219,8 @@ export async function reordonnerCategorie(stockage, options) {
 }
 
 export async function reserverDepot(stockage, options) {
-  const { documentId, fileId, acteur, operationId, scopeKey, version, maintenant, expiresAt, autoriser } = options
+  const { documentId, fileId, acteur, operationId, scopeKey, version, maintenant, expiresAt, autoriser,
+    controleReprise, reconcilierSeulement = false } = options
   const instant = exigerInstant(maintenant)
   const expiration = exigerInstant(expiresAt)
   exiger([documentId, fileId, acteur, operationId].every(uuidValide) &&
@@ -239,15 +240,32 @@ export async function reserverDepot(stockage, options) {
       depot.scopeKey === scopeKey && depot.expectedVersion === version && instant < lireInstant(depot.expiresAt)
   }
 
+  function rattachementConfirme(catalogue) {
+    if (!controleReprise || !catalogue.recentOperations.some(operation => operation.id === operationId)) return null
+    const meta = catalogue.files[fileId]
+    exiger(meta?.documentId === documentId && meta.pathname === pathname, 'CLE_OPERATION_DEJA_UTILISEE')
+    const intention = intentionNormalisee({ action: 'rattacher', documentId, fileId, version, meta }, scopeKey)
+    const resultat = suiviOperation({ intention, acteur, operationId, instant }).relire(catalogue)
+    if (controleReprise.sha256 !== undefined) {
+      exiger(meta.sha256 === controleReprise.sha256 && meta.sizeBytes === controleReprise.sizeBytes &&
+        meta.mediaType === controleReprise.mediaType, 'CLE_OPERATION_DEJA_UTILISEE')
+    }
+    return { rattachement: resultat }
+  }
+
   return modifierCatalogue(stockage, {
     maintenant,
     async preparer(catalogue) {
       const document = catalogue.documents[documentId]
       categorie = document?.category
       await verifierAcces()
-      exiger(document.draft && !document.trash && document.version === version, 'CONFLIT_VERSION')
+      exiger(document && !document.trash, 'DOCUMENT_INDISPONIBLE')
+      const confirme = rattachementConfirme(catalogue)
+      if (confirme) return { changement: false, resultat: confirme }
+      exiger(document.draft && document.version === version, 'CONFLIT_VERSION')
       const precedent = catalogue.pendingUploads[fileId]
       if (correspond(precedent)) return { changement: false, resultat: { pathname, expiresAt: precedent.expiresAt } }
+      exiger(!reconcilierSeulement, 'DEPOT_A_RECONCILIER')
       const depots = Object.values(catalogue.pendingUploads)
       exiger(!precedent && !catalogue.recentOperations.some(operation => operation.id === operationId) && !catalogue.files[fileId] &&
         !depots.some(depot => depot.operationId === operationId) &&
@@ -265,7 +283,7 @@ export async function reserverDepot(stockage, options) {
       categorie = catalogue.documents[documentId]?.category
       await verifierAcces()
       const depot = catalogue.pendingUploads[fileId]
-      return correspond(depot) ? { pathname, expiresAt: depot.expiresAt } : null
+      return rattachementConfirme(catalogue) ?? (correspond(depot) ? { pathname, expiresAt: depot.expiresAt } : null)
     }
   })
 }
