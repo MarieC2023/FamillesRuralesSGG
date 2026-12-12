@@ -243,3 +243,13 @@ L’hôte de tests raccorde la session Better Auth et le catalogue synthétique.
 ### Firefox et zoom réel
 
 Avec l’hôte local, répéter sur Chrome et Firefox. Remettre le zoom à 100 % avec Ctrl+0 et relever la largeur effective affichée par le navigateur. Essayer à 390, 820 et 1440 px, puis à 200 % depuis un écran large. Depuis la restauration et le centre de loisirs, ouvrir la modale avec Tab puis Entrée. Vérifier qu’Échap rend le focus au bouton sans modifier la page ni son défilement. Essayer un mot de passe faux, la connexion, les filtres, l’ouverture du menu étroit, sa fermeture avec Échap, la création d’un brouillon ou d’une rubrique synthétique, puis la déconnexion. Fermer et rouvrir les panneaux au clavier. Vérifier le repli du contenu, les zones interactives, les états indisponibles, l’absence de défilement horizontal et le défilement interne de la modale uniquement si nécessaire. Sur un échec, relever navigateur, version, zoom, largeur effective et étape.
+
+## Parcours de la refonte de l’administration
+
+Dans la consultation documentaire, vérifier que le filtre « En cours » ne présente que des publications visibles. « Brouillons » peut inclure un document dont la version précédente est encore publiée. Vérifier la distinction entre documents hors corbeille et publications en cours. Tester Ajout, Édition et Ordre comme trois accès volontaires. Le titre fournit le libellé de secours des images. Les alternatives spécifiques restent dans le catalogue et les tableaux complexes nécessitent une restitution accessible dédiée.
+
+La corbeille ne présente ni création, ni formulaire éditorial, ni classement. Vérifier les dates, les états récupérables et en attente de purge, puis restaurer un document expiré et vérifier son maintien en brouillon. Une suppression anticipée requiert une confirmation et une session récente côté serveur. Un profil de restauration n’obtient pas cette action.
+
+L’écran Utilisateurs présente les comptes autorisés avant l’invitation. Le double inclut un compte restauration actif, une invitation en attente et un compte désactivé. Les profils et identifiants techniques restent hors du périmètre Direction. Tester chargement, erreur, états vides et ouverture du formulaire à la demande.
+
+Sur l’hôte optant pour les projections, vérifier la publication et le retrait sur les pages publiques sans nouveau build, les annexes, le classement des rubriques et la conservation des liens historiques. Les styles natifs des fenêtres système et le zoom réel font partie des contrôles manuels Firefox et Chrome.

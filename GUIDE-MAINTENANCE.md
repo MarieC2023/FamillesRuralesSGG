@@ -59,3 +59,7 @@ node --input-type=module -e "import {lancerRecetteLocale} from './tests/integrat
 ```
 
 Ouvrir `http://127.0.0.1:5188/`, puis « Connexion » après « Contact ». L’identifiant de la fixture est `test_compte` et son mot de passe fictif est `Mot de passe fictif du lot 04`. Les documents, comptes et changements du double sont en mémoire. Pour essayer les restrictions restauration, démarrer une autre instance sur un autre port en ajoutant `role:'MANAGER'` dans les options. L’atelier isolé sur le port 5187 conserve ses identifiants de démonstration distincts. Pour les preuves multi-navigateurs et zoom, suivre [la procédure de recette des écrans](RECETTE-LOT-02.md#firefox-et-zoom-réel).
+
+## Vérifier la diffusion et le secours V3 en local
+
+Pour exposer les projections lors de la recette locale, ajouter `cataloguePublic: true` aux options de l’hôte synthétique. Le build ordinaire conserve le site statique. L’option `modeCatalogue: 'lecture-seule'` empêche les mutations, les notifications de dépôt et les purges. Le test `tests/integration/recette-secours-v3.test.mjs` reprend un instantané V3 et vérifie le build, les neuf alias, une rubrique et les refus. La réouverture distante reste soumise à une preuve sur la cible réelle et à l’expiration des autorisations de dépôt déjà délivrées.

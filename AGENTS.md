@@ -308,3 +308,7 @@ Aucune action non autorisée ne doit être réalisée.
 Appliquer les conditions d'arrêt et de validation de la section 7.
 
 Le maintien d'un site fonctionnel, sécurisé, gratuit et maintenable prime sur la rapidité de développement.
+
+## Administration et identité graphique
+
+L’administration partage l’identité visuelle du site. Réutiliser les composants React et les variables CSS existants, notamment les typographies, le bouton d’action et les couleurs. Utiliser des surfaces crème ou d’autres couleurs déjà présentes dans le site, y compris dans les menus, les champs, les modales et les aperçus. Les fichiers présentés conservent leurs couleurs. Toute nouvelle couleur ou variable graphique nécessite une justification et une validation préalable. Préserver les usages des composants publics partagés.

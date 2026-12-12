@@ -35,3 +35,7 @@ Dans la future administration, une version remplacée reste disponible pendant s
 ## Connexion et navigation
 
 Depuis une page du site, choisir « Connexion » après « Contact » et saisir son identifiant. En cas d’oubli, « Accès perdu ? » indique à qui s’adresser. Une fois connecté, le menu présente les espaces correspondant au rôle. Sur écran étroit, utiliser « Menu ». « Retour au site » conserve la session. « Déconnexion » termine la session et ramène au site public. Les captures définitives du guide seront prises après la recette des parcours raccordés.
+
+## Consulter et gérer les documents
+
+L’écran de documents s’ouvre sur la liste. Choisir « Ajouter un document », ouvrir une ligne pour la modifier ou utiliser « Gérer l’ordre ». Le filtre « En cours » affiche les publications visibles. Le filtre « Brouillons » aide à retrouver les préparations. Dans la corbeille, la date et le délai affichés indiquent ce qui peut encore être restauré. Seuls les profils autorisés peuvent demander une suppression définitive, après confirmation. Dans Utilisateurs, choisir « Inviter un utilisateur » pour ouvrir le formulaire.

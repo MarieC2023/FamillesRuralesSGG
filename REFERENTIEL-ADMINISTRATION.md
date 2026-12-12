@@ -31,3 +31,11 @@ Les décisions fonctionnelles ci-dessus sont validées. Les mécanismes de sché
 ## Administration et preuve de recette
 
 La connexion s’ouvre depuis « Connexion », après « Contact » dans le Header public. La fermeture conserve la page et la position. La connexion confirmée par le serveur ouvre l’espace du rôle. Le départ volontaire de l’administration vers le site peut conserver la session. La déconnexion ramène au site public. Le logo transparent et le bandeau bleu « Espace de gestion » sont retenus, avec menu fixe sur ordinateur, commande d’ouverture sur écran étroit et fermeture clavier. La recette graphique vérifie Chrome et Firefox à 100 % et 200 % et les largeurs de référence. Les tests locaux sur doubles et l’accord graphique ne remplacent pas la recette fournisseur.
+
+## Identité commune et parcours d’administration
+
+L’administration réutilise la charte du site, ses composants et ses variables CSS. Les interfaces de gestion utilisent des surfaces issues de cette charte sans fond blanc pur. Les fichiers importés sont présentés avec leurs couleurs d’origine. Les titres, actions, états actifs, contrastes et focus restent lisibles sur chaque format.
+
+Les documents s’ouvrent depuis une liste filtrable. L’ajout, la modification et le classement s’activent à la demande. La corbeille a son écran dédié, limité à la récupération et à la suppression autorisées. La suppression anticipée requiert une confirmation et une session récente vérifiée côté serveur. Les utilisateurs sont affichés avant le formulaire d’invitation, qui s’ouvre sur demande.
+
+Le titre sert de libellé accessible par défaut. Les alternatives spécifiques existantes sont conservées. Les tableaux d’allergènes et les documents convertis en images peuvent nécessiter une restitution structurée distincte. Un titre seul ne transmet pas les cellules d’un tableau. Les trois catégories de restauration de la V1 sont Menus, Allergènes et Fermetures. Les catégories historiques restent dans le catalogue. Leur éventuelle migration relève d’un passage explicite et tracé.
