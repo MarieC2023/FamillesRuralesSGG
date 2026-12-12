@@ -67,10 +67,10 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
     <img className="logo-modale" src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" />
     <h2 id="titre-connexion">{titres[etape]}</h2>
     {etape === 'aide' ? <>
-      <p>Pour un compte de restauration, contacte la direction. Pour un compte de direction, contacte la responsable technique.</p>
+      <p>Pour un compte de restauration, contactez la direction. Pour un compte de direction, contactez la responsable technique.</p>
       <button className="secondaire" onClick={() => changerEtape('connexion')}>Retour à la connexion</button>
     </> : <>
-      {etape === 'connexion' && <p>Accède à l’espace de gestion de l’association.</p>}
+      {etape === 'connexion' && <p>Accédez à l’espace de gestion de l’association.</p>}
       {configuration && <section aria-label="Configuration du second facteur">
         <p>Ajoute cette clé dans ton application d’authentification.</p>
         <p><code>{configuration.cle}</code></p>

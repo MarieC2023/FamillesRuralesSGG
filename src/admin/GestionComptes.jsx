@@ -47,7 +47,7 @@ export default function GestionComptes({ role }) {
       {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
       {jeton && (
         <div className="fr-admin-revelation">
-          <p>Remets ce code directement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>
+          <p>Remettez ce code directement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>
           <p><code>{jeton}</code></p>
           <button type="button" className="btn btn-outline-dark" onClick={() => setJeton(null)}>Masquer le code</button>
         </div>
@@ -72,10 +72,10 @@ export default function GestionComptes({ role }) {
       {comptes?.length === 0 && <p>Aucun compte à afficher.</p>}
       {!comptes && !message && <p role="status">Chargement des comptes…</p>}
       {comptes?.map(compte => (
-        <article className="fr-admin-compte" key={compte.id}>
+        <article className="gestion-carte mt-3" key={compte.id}>
           <h3>{compte.nom}</h3>
-          <p>{compte.identifiant} · {compte.role === 'MANAGER' ? 'Responsable restauration' : 'Direction'} ·{' '}
-            {{ actif: 'Actif', invite: 'Invitation en attente', desactive: 'Désactivé' }[compte.etat] ?? compte.etat}</p>
+          <p>{compte.identifiant} · {compte.role === 'MANAGER' ? 'Responsable restauration' : 'Direction'}{' '}
+            <span className="gestion-badge">{{ actif: 'Actif', invite: 'Invitation en attente', desactive: 'Désactivé' }[compte.etat] ?? compte.etat}</span></p>
           {compte.etat !== 'desactive' && (
             <div className="d-flex flex-wrap gap-2">
               <button type="button" className="btn btn-outline-dark" disabled={enCours}

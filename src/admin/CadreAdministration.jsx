@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logo from '@/assets/logo.png'
+import Footer from '@/components/layout/Footer'
 import Icone from '@/components/partials/Icone'
 
 const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas', 'Centre de loisirs': 'loisirs',
@@ -79,6 +80,6 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
         {children}
       </main>
     </div>
-    <footer className="gestion-pied">Familles Rurales – Saint-Georges-des-Gardes</footer>
+    <Footer />
   </div>
 }

@@ -30,15 +30,15 @@ async function appelApi(url, { corps, signal, method = corps === undefined ? 'GE
 
 export function messageAuth(erreur) {
   if (erreur?.statut === 429) return erreur.delai > 0
-    ? `Trop de tentatives. Réessaie dans ${erreur.delai} secondes.`
-    : 'Trop de tentatives. Réessaie plus tard.'
+    ? `Trop de tentatives. Réessayez dans ${erreur.delai} secondes.`
+    : 'Trop de tentatives. Réessayez plus tard.'
   if (erreur?.statut === 401) return 'Les informations saisies sont incorrectes ou ont expiré.'
   if (erreur?.statut === 413 || erreur?.statut === 415) return 'Les données envoyées dépassent le format ou la taille autorisée.'
-  if (erreur?.statut === 400) return 'Vérifie les informations saisies.'
-  if (erreur?.statut === 403) return 'Cette action t’est refusée. Une connexion récente peut être nécessaire.'
-  if (erreur?.code === 'ENROLLEMENT_EN_COURS') return 'Une vérification est déjà en cours. Réessaie dans un instant.'
-  if (erreur?.statut === 409) return 'Ce compte existe déjà ou a été modifié. Recharge la liste.'
-  return 'L’administration est temporairement indisponible. Réessaie plus tard.'
+  if (erreur?.statut === 400) return 'Vérifiez les informations saisies.'
+  if (erreur?.statut === 403) return 'Cette action a été refusée. Le serveur n’a pas précisé le motif.'
+  if (erreur?.code === 'ENROLLEMENT_EN_COURS') return 'Une vérification est déjà en cours. Réessayez dans un instant.'
+  if (erreur?.statut === 409) return 'Ce compte existe déjà ou a été modifié. Rechargez la liste.'
+  return 'L’administration est temporairement indisponible. Réessayez plus tard.'
 }
 
 export async function authentifierAdministration({ etape, identifiant, valeur, signal }) {

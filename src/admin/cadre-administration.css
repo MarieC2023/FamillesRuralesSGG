@@ -27,7 +27,6 @@
 .gestion-titre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
 .gestion-titre h1 { margin: 0; font-size: clamp(1.5rem, 3.2vw, 2.7rem); }
 .gestion-titre span, .gestion-badge { border: 1px solid var(--color-text); color: var(--color-text); background: var(--color-secondary); border-radius: 24px; padding: 3px 10px; }
-.gestion-pied { background: var(--color-text); color: var(--color-background-opaque); padding: 12px; }
 .gestion-compteurs, .gestion-cartes { display: grid; gap: 12px; margin-bottom: 16px; }
 .gestion-compteurs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
 .gestion-cartes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }

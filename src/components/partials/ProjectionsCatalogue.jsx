@@ -5,19 +5,19 @@ import { CATEGORIES_DOCUMENTAIRES } from '../../../shared/categories-documentair
 const categorieRestauration = ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures']
 
 function fichiersPublication(document) {
-  const href = '/api/documents/' + document.id
+  const href = document.href ?? '/api/documents/' + document.id
   return [{ href, label: document.title }, ...(document.dossier?.annexes ?? []).map(({ href }, index) =>
     ({ href, label: document.title + ' · Annexe ' + (index + 1) })),
   ...(document.dossier?.originaux ?? []).map(({ href }, index) =>
     ({ href, label: document.title + ' · Original ' + (index + 1) }))]
 }
 
-function CartesPubliques({ publications }) {
+export function CartesPubliques({ publications }) {
   return <div className="documents d-flex flex-wrap gap-3">{publications.map(document => <div key={document.id}>
     <CardDocument titre={document.title} description={CATEGORIES_DOCUMENTAIRES[document.category] ?? ''}
       fichiers={fichiersPublication(document)} />
     {(document.dossier?.pages?.length ? document.dossier.pages : document.mediaType.startsWith('image/') ?
-      [{ href: '/api/documents/' + document.id }] : []).map(({ href, numero }) =>
+      [{ href: document.href ?? '/api/documents/' + document.id }] : []).map(({ href, numero }) =>
       <img key={href} className="img-fluid" loading="lazy" src={href}
         alt={(document.altText ?? document.title) + (numero ? ' · Page ' + numero : '')} />)}
   </div>)}</div>

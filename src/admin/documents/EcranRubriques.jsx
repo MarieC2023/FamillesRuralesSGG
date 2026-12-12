@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
 import { instantParDefautParis } from '../../../server/documents/dates.js'
 import { sourceRubriques } from './clientDocuments.js'
 
@@ -7,11 +8,12 @@ const heureParis = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', 
 const champDate = date => date ? heureParis.format(new Date(date)).replace(' ', 'T') : ''
 const lireDate = texte => texte ? instantParDefautParis(...texte.split('T')) : null
 
-export default function EcranRubriques() {
+export default function EcranRubriques({ previsualisation = false }) {
   const [donnees, setDonnees] = useState(null)
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
-  const [courante, setCourante] = useState('')
+  const [courante, setCourante] = useState(null)
+  const [association, setAssociation] = useState(false)
   const [document, setDocument] = useState('')
   const [apercu, setApercu] = useState(null)
   const [attente, setAttente] = useState(false)
@@ -34,13 +36,14 @@ export default function EcranRubriques() {
       setDonnees(await sourceRubriques.lire())
       setApercu(null)
       setMessage('Modification enregistrée.')
+      setCourante(null)
     } catch (echec) {
-      if (echec.code === 'RUBRIQUE_UTILISEE') setErreur('Retire les associations à cette rubrique avant de la supprimer.')
+      if (echec.code === 'RUBRIQUE_UTILISEE') setErreur('Retirez les associations à cette rubrique avant de la supprimer.')
       else if (echec.statut === 409) {
-        setErreur('Les rubriques ont changé. Vérifie la liste actualisée avant de recommencer.')
+        setErreur('Les rubriques ont changé. Vérifiez la liste actualisée avant de recommencer.')
         setDonnees(await sourceRubriques.lire().catch(() => donnees))
       } else if (echec.code === 'CATALOGUE_LECTURE_SEULE') setErreur('Le catalogue est en lecture seule.')
-      else if (echec.statut >= 400 && echec.statut < 500) setErreur('Vérifie les champs et tes droits avant de recommencer.')
+      else if (echec.statut >= 400 && echec.statut < 500) setErreur('Vérifiez les champs et vos droits avant de recommencer.')
       else {
         setAVerifier({ commande, operation })
         setErreur('La modification reste à confirmer.')
@@ -64,23 +67,31 @@ export default function EcranRubriques() {
     {aVerifier && <button type="button" disabled={attente} onClick={() =>
       enregistrer(aVerifier.commande, aVerifier.operation)}>Vérifier la même demande</button>}
     {donnees && <fieldset disabled={attente || Boolean(aVerifier)}>
-      <label className="form-label" htmlFor="rubrique">Choisir une rubrique</label>
-      <select className="form-select mb-2" id="rubrique" value={courante} onChange={event => setCourante(event.target.value)}>
-        <option value="">Nouvelle rubrique</option>
-        {rubriques.map(([id, r]) => <option key={id} value={id}>{r.titre}</option>)}
-      </select>
-      <form key={courante + ':' + donnees.revision} onSubmit={event => {
+      {!previsualisation && courante === null && !association && <>
+        <button type="button" onClick={() => setCourante('')}>Ajouter une rubrique</button>
+        <button type="button" onClick={() => setAssociation(true)}>Gérer les associations</button>
+        <ul className="gestion-liste">{rubriques.map(([id, r], index) => <li key={id}>
+          <div><strong>{r.titre}</strong><p>{r.visible ? 'Visible selon sa période' : 'Masquée'}
+            {r.debut && ' · Début ' + champDate(r.debut).replace('T', ' ')}
+            {r.fin && ' · Fin ' + champDate(r.fin).replace('T', ' ')}</p>
+            <p>{Object.values(donnees.emplacements).filter(doc => doc.emplacements?.includes(id)).map(doc => doc.titre).join(', ') || 'Aucun document associé'}</p>
+          </div>
+          <div><button type="button" onClick={() => setCourante(id)}>Modifier</button>
+            {[-1, 1].map(sens => <button key={sens} type="button" disabled={!rubriques[index + sens]}
+              onClick={() => envoyer('deplacer_rubrique', id, { voisin: rubriques[index + sens][0] })}>
+              {sens < 0 ? 'Monter' : 'Descendre'}</button>)}</div>
+        </li>)}</ul>
+      </>}
+      {!previsualisation && courante !== null && <form key={courante + ':' + donnees.revision} onSubmit={event => {
         event.preventDefault()
         const champs = new FormData(event.currentTarget)
         envoyer('enregistrer_rubrique', courante || crypto.randomUUID(), { rubrique: {
-          titre: champs.get('titre').trim(), rang: Number(champs.get('rang')), visible: champs.has('visible'),
+          titre: champs.get('titre').trim(), rang: courante ? rubrique.rang : 1 + Math.max(-1, ...rubriques.map(([, r]) => r.rang)), visible: champs.has('visible'),
           debut: lireDate(champs.get('debut')), fin: lireDate(champs.get('fin'))
         } })
       }}>
         <label className="form-label" htmlFor="rubrique-titre">Titre</label>
         <input className="form-control mb-2" id="rubrique-titre" name="titre" maxLength={120} required defaultValue={rubrique.titre} />
-        <label className="form-label" htmlFor="rubrique-rang">Position dans la liste</label>
-        <input className="form-control mb-2" id="rubrique-rang" name="rang" type="number" min="0" required defaultValue={rubrique.rang} />
         <div className="row">
           <div className="col-sm"><label className="form-label" htmlFor="rubrique-debut">Visible à partir de (Paris)</label>
             <input className="form-control" id="rubrique-debut" type="datetime-local" name="debut" defaultValue={champDate(rubrique.debut)} /></div>
@@ -92,10 +103,11 @@ export default function EcranRubriques() {
         {courante && <button className="ms-2" type="button" onClick={async () => {
           if (!window.confirm('Supprimer cette rubrique vide ?')) return
           await envoyer('supprimer_rubrique', courante)
-          setCourante('')
+          setCourante(null)
         }}>Supprimer la rubrique</button>}
-      </form>
-      <form className="mt-4" key={document + ':' + donnees.revision} onSubmit={event => {
+        <button type="button" onClick={() => setCourante(null)}>Retour aux rubriques</button>
+      </form>}
+      {!previsualisation && association && <form className="mt-4" key={document + ':' + donnees.revision} onSubmit={event => {
         event.preventDefault()
         envoyer('associer_emplacements', document, { emplacements: new FormData(event.currentTarget).getAll('emplacements') })
       }}>
@@ -114,8 +126,9 @@ export default function EcranRubriques() {
           </label>)}
           <button type="submit">Enregistrer les associations</button>
         </>}
-      </form>
-      <form className="mt-4" onSubmit={async event => {
+        <button type="button" onClick={() => setAssociation(false)}>Retour aux rubriques</button>
+      </form>}
+      {previsualisation && <form className="mt-4" onSubmit={async event => {
         event.preventDefault()
         const date = lireDate(new FormData(event.currentTarget).get('date'))
         try { setApercu((await sourceRubriques.previsualiser(date)).loisirs); setErreur('') }
@@ -124,11 +137,12 @@ export default function EcranRubriques() {
         <label className="form-label" htmlFor="rubrique-apercu">Date de prévisualisation (Paris)</label>
         <input className="form-control mb-2" id="rubrique-apercu" type="datetime-local" name="date" required />
         <button type="submit">Voir la composition publique</button>
-      </form>
-      {apercu && <section><h3>Composition des rubriques</h3>
-        {apercu.rubriques.length ? <ul>{apercu.rubriques.map(r => <li key={r.id}>{r.titre}
-          <ul>{r.publications.map(p => <li key={p.id}>{p.title}</li>)}</ul>
-        </li>)}</ul> : <p>Aucune rubrique visible à cette date.</p>}
+      </form>}
+      {previsualisation && apercu && <section><h3>Composition des rubriques</h3>
+        <CartesPubliques publications={apercu.publications} />
+        {apercu.rubriques.length ? apercu.rubriques.map(r => <section key={r.id}><h4>{r.titre}</h4>
+          <CartesPubliques publications={r.publications} />
+        </section>) : <p>Aucune rubrique visible à cette date.</p>}
       </section>}
     </fieldset>}
   </section>

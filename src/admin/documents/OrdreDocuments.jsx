@@ -32,7 +32,7 @@ export default function OrdreDocuments({ categorie, documents, source, confirmer
     } catch (echec) {
       if (echec.statut >= 400 && echec.statut < 500) setDemande(null)
       setEtat(echec.code === 'CONFLIT_ORDRE'
-        ? 'L’ordre a changé. Recharge les documents avant de recommencer.'
+        ? 'L’ordre a changé. Rechargez les documents avant de recommencer.'
         : 'Ordre non confirmé.')
     } finally { setActif(false) }
   }

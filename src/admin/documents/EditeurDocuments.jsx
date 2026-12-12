@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './documents.css'
-import PublicationDocument from './PublicationDocument.jsx'
+import { instantParDefautParis } from '../../../server/documents/dates.js'
+import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
 import OrdreDocuments from './OrdreDocuments.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import LignesDocuments from './LignesDocuments.jsx'
@@ -10,18 +11,21 @@ import { EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER } from '../../../server/documen
 const vide = { id: null, version: null, title: '', altText: '', category: '' }
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
 
-export default function EditeurDocuments({ source, categories, initialCategorie = '', documentInitial = null }) {
+export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null }) {
   const [documents, setDocuments] = useState([])
   const [recherche, setRecherche] = useState('')
   const [filtreCategorie, setFiltreCategorie] = useState('')
   const [filtreEtat, setFiltreEtat] = useState('')
-  const [mode, setMode] = useState(documentInitial || initialCategorie ? 'edition' : 'liste')
+  const [mode, setMode] = useState(documentInitial || ajout || initialCategorie ? 'edition' : 'liste')
   const [brouillon, setBrouillon] = useState(documentInitial ?? { ...vide, category: initialCategorie })
   const [apercu, setApercu] = useState(null)
+  const [pdfLocal, setPdfLocal] = useState(null)
   const [anciennesVersions, setAnciennesVersions] = useState(null)
   const [etat, setEtat] = useState('chargement')
   const [message, setMessage] = useState('')
   const [operation, setOperation] = useState(null)
+  const [debut, setDebut] = useState('')
+  const [fin, setFin] = useState('')
   const [depot, setDepot] = useState(null)
   const [actionEnAttente, setActionEnAttente] = useState(null)
   const titre = useRef(null)
@@ -38,10 +42,32 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     return () => { present = false }
   }, [source])
 
+  useEffect(() => {
+    if (apercu?.mediaType !== 'application/pdf' || !apercu.href) return
+    const controleur = new AbortController()
+    let url
+    fetch(apercu.href, { credentials: 'same-origin', cache: 'no-store', signal: controleur.signal })
+      .then(reponse => {
+        if (!reponse.ok || reponse.headers.get('content-type') !== 'application/pdf') throw Error('Aperçu indisponible')
+        return reponse.blob()
+      }).then(blob => {
+        if (!controleur.signal.aborted) {
+          url = URL.createObjectURL(blob)
+          setPdfLocal({ href: apercu.href, url })
+        }
+      }).catch(() => {})
+    return () => {
+      controleur.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [apercu])
+
   function ouvrir(document = { ...vide, category: initialCategorie }) {
     setDepot(null)
     setActionEnAttente(null)
     setMode('edition')
+    setDebut('')
+    setFin('')
     setBrouillon({ ...document })
     setAnciennesVersions(null)
     setApercu(null)
@@ -72,7 +98,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         }
         setBrouillon(ancien => ({ ...ancien, version: version.version }))
         setOperation(null)
-        setMessage('Version récente chargée. Vérifie ta saisie avant de l’enregistrer.')
+        setMessage('Version récente chargée. Vérifiez votre saisie avant de l’enregistrer.')
       }
       setEtat('pret')
     } catch {
@@ -83,49 +109,71 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
 
   async function enregistrer(evenement) {
     evenement.preventDefault()
-    const nouvelleOperation = operation ?? source.creerOperation(brouillon)
-    setOperation(nouvelleOperation)
+    const action = evenement.nativeEvent.submitter?.value || 'brouillon'
+    if (occupe || actionEnAttente) return
+    let demande = operation
+    if (!demande) {
+      const startAt = action === 'programmer' && debut ? instantParDefautParis(...debut.split('T')) : null
+      const endAt = fin ? instantParDefautParis(...fin.split('T')) : null
+      if (action === 'programmer' && !startAt || fin && (!endAt || startAt && endAt <= startAt)) {
+        setEtat('erreur')
+        setMessage('Vérifiez les dates de publication en heure de Paris.')
+        return
+      }
+      demande = { action, startAt, endAt, fichier: depot?.fichier, saisie: brouillon, edition: source.creerOperation(brouillon) }
+    }
     setEtat('enregistrement')
-    setMessage('')
+    setMessage('Traitement du document en cours?')
+    setApercu(null)
     try {
-      const resultat = await source.enregistrer(brouillon, nouvelleOperation)
-      setBrouillon(resultat)
-      setDocuments(anciens => anciens.some(document => document.id === resultat.id)
-        ? anciens.map(document => document.id === resultat.id ? resultat :
-          document.category === resultat.category ? { ...document, categoryRevision: resultat.categoryRevision } : document)
-        : [...anciens.map(document => document.category === resultat.category
-          ? { ...document, categoryRevision: resultat.categoryRevision } : document), resultat])
+      if (!demande.document) {
+        const document = await source.enregistrer(demande.saisie, demande.edition)
+        demande = { ...demande, document }
+        actualiser(document)
+      }
+      if (demande.fichier && !demande.fichierRattache) {
+        const reprise = Boolean(demande.depot)
+        demande = { ...demande, depot: demande.depot ?? source.creerOperation(demande.document) }
+        const document = await source.deposer(demande.document, demande.fichier, demande.depot, reprise)
+        demande = { ...demande, document, fichierRattache: true }
+        actualiser(document)
+        setDepot(null)
+      }
+      const document = demande.document
+      if (demande.action !== 'brouillon' && !document.avecFichier) {
+        setOperation(null)
+        setEtat('erreur')
+        setMessage('Ajoutez un fichier pour prévisualiser ou publier.')
+        return
+      }
+      if (demande.action === 'apercu') setApercu(await source.previsualiser(document))
+      if (['publier', 'programmer'].includes(demande.action)) {
+        demande = { ...demande, publication: demande.publication ?? source.creerOperation(document) }
+        actualiser(await source.publier({ action: 'publier', documentId: document.id, version: document.version,
+          startAt: demande.startAt, endAt: demande.endAt }, demande.publication))
+      }
       setOperation(null)
       setEtat('pret')
-      setMessage('Brouillon enregistré.')
-    } catch (erreur) {
-      if (erreur?.code === 'CONFLIT_VERSION') {
-        setEtat('conflit')
-        setMessage('Ce document a changé. Ta saisie a été conservée.')
+      setMessage(({ brouillon: 'Brouillon enregistré.', apercu: 'Aperçu privé prêt.', publier: 'Publication enregistrée.',
+        programmer: 'Publication programmée.' })[demande.action])
+    } catch (echec) {
+      if (echec.statut >= 400 && echec.statut < 500) {
+        setOperation(null)
+        setEtat(echec.statut === 409 ? 'conflit' : 'erreur')
+        setMessage(echec.statut === 409 ? 'Ce document a changé. Votre saisie a été conservée.' :
+          'Le fichier ou les paramètres ont été refusés. Vérifiez le format, la taille et les dates.')
       } else {
+        setOperation(demande)
         setEtat('incertain')
-        setMessage('Enregistrement non confirmé. Vérifie la même demande avant de modifier la saisie.')
+        setMessage('Le résultat reste à vérifier. Réutilisez la même demande pour éviter un doublon.')
       }
-    }
-  }
-
-  async function previsualiser() {
-    setEtat('previsualisation')
-    setApercu(null)
-    setMessage('')
-    try {
-      setApercu(await source.previsualiser(brouillon))
-      setEtat('pret')
-    } catch {
-      setEtat('erreur')
-      setMessage('Prévisualisation indisponible.')
     }
   }
 
   function actualiser(document) {
     setBrouillon(document)
-    setDocuments(anciens => anciens.map(ancien => ancien.id === document.id ? document :
-      ancien.category === document.category ? { ...ancien, categoryRevision: document.categoryRevision } : ancien))
+    setDocuments(anciens => [...anciens.filter(ancien => ancien.id !== document.id).map(ancien =>
+      ancien.category === document.category ? { ...ancien, categoryRevision: document.categoryRevision } : ancien), document])
   }
 
   function choisirFichier(evenement) {
@@ -136,31 +184,11 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     if (fichier.size < 1 || fichier.size > OCTETS_MAX || (fichier.type && !TYPES_FICHIER.includes(fichier.type))) {
       evenement.target.value = ''
       setEtat('erreur')
-      setMessage('Choisis un PDF, JPEG, PNG ou WebP non vide de 4 Mo maximum.')
+      setMessage('Choisissez un PDF, JPEG, PNG ou WebP non vide de 4 Mo maximum.')
       return
     }
     setEtat('pret')
     setDepot({ fichier })
-  }
-
-  async function envoyerFichier(evenement) {
-    evenement.preventDefault()
-    if (!depot?.fichier) return
-    const formulaire = evenement.currentTarget
-    const demande = depot.operation ?? source.creerOperation(brouillon)
-    setEtat('enregistrement')
-    setMessage('')
-    try {
-      actualiser(await source.deposer(brouillon, depot.fichier, demande, Boolean(depot.operation)))
-      formulaire.reset()
-      setEtat('pret')
-      setMessage('Fichier rattaché.')
-    } catch (echec) {
-      const definitif = echec.statut >= 400 && echec.statut < 500
-      setDepot(definitif ? null : { ...depot, operation: demande })
-      setEtat(echec.code === 'CONFLIT_VERSION' ? 'conflit' : 'erreur')
-      setMessage(definitif ? 'Le fichier a été refusé.' : 'Le dépôt reste à vérifier par lecture.')
-    }
   }
 
   async function agir(action, options = {}) {
@@ -183,7 +211,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   }
 
   const occupe = ['chargement', 'enregistrement', 'previsualisation'].includes(etat)
-  const incertain = etat === 'incertain' || Boolean(depot?.operation) || Boolean(actionEnAttente)
+  const incertain = Boolean(operation) || Boolean(actionEnAttente)
   const erreur = ['erreur', 'erreur_liste', 'conflit', 'incertain'].includes(etat)
   const visibles = documents.filter(document => {
     return correspondAuStatut(document, filtreEtat) && Object.hasOwn(categories, document.category) &&
@@ -206,12 +234,14 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
             <label htmlFor="recherche-documents" className="form-label">Rechercher un document</label>
             <input id="recherche-documents" className="form-control mb-2" type="search" value={recherche}
               onChange={event => setRecherche(event.target.value)} />
+            {Object.keys(categories).length > 1 && <>
             <label htmlFor="filtrer-categorie" className="form-label">Catégorie</label>
             <select id="filtrer-categorie" className="form-select mb-2" value={filtreCategorie}
               onChange={event => setFiltreCategorie(event.target.value)}>
               <option value="">Toutes les catégories autorisées</option>
               {Object.entries(categories).map(([id, libelle]) => <option key={id} value={id}>{libelle}</option>)}
             </select>
+            </>}
             <label htmlFor="filtrer-etat" className="form-label">Afficher</label>
             <select id="filtrer-etat" className="form-select" value={filtreEtat}
               onChange={event => setFiltreEtat(event.target.value)}>
@@ -255,31 +285,25 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                   {Object.entries(EMPLACEMENTS).map(([id, nom]) => <option value={id} key={id}>{nom}</option>)}
                 </select>
               </>}
+              <label htmlFor="document-fichier" className="form-label">Fichier à ajouter ou à remplacer</label>
+              <input key={depot?.fichier ? 'selection' : 'vide'} id="document-fichier" className="form-control mb-2"
+                type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={choisirFichier} />
+              {depot?.fichier && <p>{depot.fichier.name} ? {(depot.fichier.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Mo
+                {' '}<button type="button" onClick={() => setDepot(null)}>Retirer le fichier choisi</button></p>}
+              <label className="form-label" htmlFor="publication-debut">Début de la programmation (Paris)</label>
+              <input className="form-control mb-2" id="publication-debut" type="datetime-local" value={debut} onChange={event => setDebut(event.target.value)} />
+              <label className="form-label" htmlFor="publication-fin">Fin facultative (Paris)</label>
+              <input className="form-control mb-2" id="publication-fin" type="datetime-local" value={fin} onChange={event => setFin(event.target.value)} />
               <div className="d-flex flex-wrap gap-2">
-                <ActionPrincipale type="submit" disabled={etat === 'conflit'}>Enregistrer</ActionPrincipale>
-                <button className="btn btn-outline-dark" type="button" disabled={etat === 'conflit' || !brouillon.id || !brouillon.avecBrouillon}
-                  onClick={previsualiser}>Prévisualiser</button>
-                {etat === 'conflit' && <button className="btn btn-outline-dark" type="button"
-                  onClick={() => recharger(true)}>Recharger la version</button>}
+                <ActionPrincipale type="submit" value="brouillon" disabled={etat === 'conflit'}>Enregistrer en brouillon</ActionPrincipale>
+                <button type="submit" value="apercu" disabled={etat === 'conflit' || !(depot?.fichier || brouillon.avecFichier)}>Prévisualiser</button>
+                <button type="submit" value="publier" disabled={etat === 'conflit' || !(depot?.fichier || brouillon.avecFichier)}>Publier maintenant</button>
+                <button type="submit" value="programmer" disabled={etat === 'conflit' || !debut || !(depot?.fichier || brouillon.avecFichier)}>Programmer la publication</button>
               </div>
             </fieldset>
-            {etat === 'incertain' && <button className="btn btn-outline-dark mt-2" type="submit">Vérifier l’enregistrement</button>}
+            {etat === 'conflit' && <button type="button" onClick={() => recharger(true)}>Recharger la version</button>}
+            {operation && <button type="submit" disabled={occupe}>Vérifier la même demande</button>}
           </form>
-          {brouillon.id && !brouillon.trashedAt && source.deposer && <form className="mt-4" onSubmit={envoyerFichier}
-            onReset={() => { setDepot(null); setMessage('') }}>
-            <label htmlFor="document-fichier" className="form-label">Fichier à déposer ou à remplacer</label>
-            <input id="document-fichier" className="form-control mb-2" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"
-              disabled={occupe || incertain || etat === 'conflit'}
-              onChange={choisirFichier} />
-            {depot?.fichier && <p role="status">{depot.fichier.name} · {new Intl.NumberFormat('fr-FR').format(depot.fichier.size)} octets</p>}
-            {etat === 'enregistrement' && depot?.fichier && <progress aria-label="Traitement du fichier" />}
-            <button type="submit" className="btn btn-outline-dark" disabled={occupe || !depot?.fichier || Boolean(actionEnAttente)}>
-              {depot?.operation ? 'Vérifier le dépôt' : 'Déposer le fichier'}
-            </button>
-            {depot?.fichier && !depot.operation && <button type="reset" className="btn btn-link" disabled={occupe}>
-              Annuler la sélection
-            </button>}
-          </form>}
           {brouillon.id && source.publier && <div className="d-flex flex-wrap gap-2 mt-4">
             {actionEnAttente ? <button type="button" className="btn btn-outline-dark" disabled={occupe} onClick={() => agir()}>
               Vérifier l’action
@@ -291,14 +315,6 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
               action === 'annuler_programmation' && brouillon.programme).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
               disabled={occupe || incertain || etat === 'conflit'} onClick={() => agir(action)}>{libelle}</button>)}
           </div>}
-          {brouillon.id && !brouillon.trashedAt && brouillon.avecFichier && typeof source.publier === 'function' &&
-            <PublicationDocument key={brouillon.id} document={brouillon} source={source} desactive={occupe || incertain || etat === 'conflit'}
-              confirmer={document => {
-                setDocuments(anciens => anciens.map(ancien => ancien.id === document.id ? document :
-      ancien.category === document.category ? { ...ancien, categoryRevision: document.categoryRevision } : ancien))
-                setBrouillon(ancien => ancien.id === document.id ? document : ancien)
-                setMessage('Publication enregistrée.')
-              }} />}
           {brouillon.id && !brouillon.trashedAt && <div className="mt-3 d-flex flex-wrap gap-2">
             {brouillon.verificationARevoir && <button type="button" disabled={occupe || incertain || etat === 'conflit'}
               onClick={() => agir('confirmer_validite')}>Confirmer la validité</button>}
@@ -316,13 +332,12 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                 }
               }}>Récupérer en brouillon</button></li>)}</ul> : <p>Aucune ancienne version récupérable.</p>}
           </section>}
-          {apercu && <section className="atelier-documents-apercu mt-4" aria-label="Aperçu du brouillon">
-            <h3 className="h5">{apercu.title}</h3>
-            <p>{apercu.category}</p>
-            {apercu.altText && <p>{apercu.altText}</p>}
-            {apercu.href && (apercu.mediaType === 'application/pdf'
-              ? <a href={apercu.href} download>Télécharger le PDF du brouillon</a>
-              : <img src={apercu.href} alt={apercu.altText} className="img-fluid" />)}
+          {apercu?.href && <section className="atelier-documents-apercu mt-4" aria-label="Aperçu privé">
+            <h3>Aperçu de la publication</h3>
+            <CartesPubliques publications={[{ ...apercu, id: apercu.documentId }]} />
+            {pdfLocal?.href === apercu.href && <object className="w-100" height="500" type="application/pdf" data={pdfLocal.url} aria-label="Aperçu du PDF">
+              <a href={apercu.href}>Télécharger le PDF privé</a>
+            </object>}
           </section>}
       </section>}
     </section>
