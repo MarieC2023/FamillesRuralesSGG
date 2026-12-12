@@ -48,4 +48,14 @@ Dans le worktree d’intégration, lancer `npm.cmd run dev -- --host 127.0.0.1 -
 
 ## Reprise avec un catalogue V3
 
-Avant la première écriture V3, conserver la possibilité de reprendre en lecture seule sur le schéma effectivement présent. Après persistance V3, le point de retour doit être un lecteur V3 compatible. Le lecteur précédent V2 refuse le schéma V3. Garder les écritures suspendues et vérifier publications, alias, retraits, versions encore récupérables et marqueurs avant toute réouverture. Une recopie depuis une ancienne sauvegarde exige un contrôle des retraits et des révocations postérieurs. Les recettes réellement connectées sont consignées séparément.
+Avant la première écriture V3, conserver la possibilité de reprendre en lecture seule sur le schéma effectivement présent. Après persistance V3, le point de retour doit être un lecteur V3 compatible. Le lecteur précédent V2 refuse le schéma V3. Les premières constructions locales V3 antérieures à la prise en charge des rubriques refusent le contrat V3 enrichi. Toujours vérifier la compatibilité avec un instantané représentatif de la cible. Garder les écritures suspendues et vérifier publications, alias, retraits, versions encore récupérables et marqueurs avant toute réouverture. Une recopie depuis une ancienne sauvegarde exige un contrôle des retraits et des révocations postérieurs. Les recettes réellement connectées sont consignées séparément.
+
+## Lancement de l’administration connectée au double local
+
+Depuis le worktree d’intégration, exécuter `npm.cmd run build`. Ensuite, lancer l’hôte synthétique et conserver son terminal ouvert.
+
+```powershell
+node --input-type=module -e "import {lancerRecetteLocale} from './tests/integration/lancer-recette-locale.mjs'; const {origine} = await lancerRecetteLocale({port: 5188, modeCatalogue:'v3'}); console.log(origine)"
+```
+
+Ouvrir `http://127.0.0.1:5188/`, puis « Connexion » après « Contact ». L’identifiant de la fixture est `test_compte` et son mot de passe fictif est `Mot de passe fictif du lot 04`. Les documents, comptes et changements du double sont en mémoire. Pour essayer les restrictions restauration, démarrer une autre instance sur un autre port en ajoutant `role:'MANAGER'` dans les options. L’atelier isolé sur le port 5187 conserve ses identifiants de démonstration distincts. Pour les preuves multi-navigateurs et zoom, suivre [la procédure de recette des écrans](RECETTE-LOT-02.md#firefox-et-zoom-réel).

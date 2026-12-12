@@ -1,13 +1,13 @@
 # Recette connectée du dépôt Blob volumineux
 
-Dossier de préparation. Le parcours local utilise le SDK 2.4.0 et un double de stockage ou de transport. Les requêtes réelles, un déploiement de recette et l’ouverture des écritures V2 feront chacun l’objet d’une autorisation explicite.
+Dossier de préparation. Le parcours local utilise le SDK 2.4.0 et un double de stockage ou de transport. Les requêtes réelles, un déploiement de recette et l’ouverture des écritures sur la version concernée feront chacun l’objet d’une autorisation explicite.
 
 ## Ressources et prérequis
 
 - Preview protégée dédiée à la recette, store Blob privé dans l’UE, catalogue de recette isolé et fixtures synthétiques. Vérifier l’Unique Store ID dans Storage indépendamment de la configuration de la Preview, et consigner la concordance avec le registre du code. Garder le registre vide tant que cette validation manque.
 - Utiliser un identifiant unique de passage, un document synthétique, un PDF de plus de 4 Mo, ses WebP et, sur une variante séparée, une annexe conforme. Préparer aussi une fixture tronquée et une fixture de contenu refusé. Relever taille et SHA-256 hors ligne, et compteurs Blob avant la fenêtre. Fixer un nombre maximal d’essais et un budget en octets, opérations et temps avant de commencer.
 - La qualification locale exerce QPDF, sharp et le profil DOCX simple via Python. Elle refuse notamment les PDF actifs ou externes, les images incohérentes, ainsi que les archives anormales et relations DOCX externes. Le parcours image compare des empreintes de pixels calculées côté serveur. Un navigateur séparé a converti le PDF synthétique de 15,2 Mo. La preuve de correspondance d’une page PDF nécessite encore un moteur de rendu de confiance et le profil DOCX testé exclut les médias incorporés. Ces contrôles réduisent le risque sans prouver l’innocuité d’un fichier. Les budgets et la disponibilité des moteurs dans le runtime Vercel restent à qualifier.
-- Déployer d’abord un lecteur compatible V1/V2 avec écritures V1. Pour le passage, capturer une sauvegarde et l’ETag du catalogue de recette, vérifier le retour en lecture seule et arrêter les traitements de purge avant tout changement de mode. Un catalogue V2 requiert au moins un lecteur compatible V2.
+- Vérifier le schéma persisté avant tout passage. Capturer une sauvegarde et l’ETag, vérifier le lecteur de secours compatible avec tous les champs présents et arrêter les purges avant tout changement de mode. Le passage V1/V2 historique garde sa portée. Une recette V3 exige une autorisation distincte et un lecteur compatible avec le contrat V3 courant.
 
 ## Notifications sur la Preview protégée
 
@@ -17,7 +17,14 @@ Vercel documente un secret d’automatisation à portée du projet, et des excep
 
 ## Exécution après autorisation
 
-Proposition de budget pour un passage. Un dossier V2 de recette, quatre objets valides au maximum (un PDF, deux WebP et une annexe), quatre tentatives négatives maximum, 24 Mo cumulés d’objets et quatre suppressions conditionnelles au maximum. Chaque essai a son chemin réservé et aucune tentative supplémentaire n’est automatique. Pour le cas 15,2 Mo, utiliser la fixture synthétique et uniquement les pages sélectionnées. Reporter le passage si les marges Free/Hobby, le temps ou la mémoire ne permettent pas ce budget. Les opérations de lecture, la notification éventuelle et le nettoyage sont relevés séparément.
+Chiffrage pour le PDF synthétique de 15 200 000 octets, les dérivés à échelle 2 mesurés (pages 1–4 de 211 776, 231 364, 166 040 et 223 858 octets) et une annexe PDF vierge synthétique issue de `pdfVierge(2)` (358 octets). Confirmer l’empreinte et la taille des objets effectivement préparés avant de demander l’autorisation. Le rendu navigateur mesure les octets et le temps. La fidélité du rendu reste à prouver par le validateur serveur.
+
+| Campagne séparée | Objets admis et volume nominal | Tentatives négatives et nettoyage |
+| --- | --- | --- |
+| Minimale | 4 objets, PDF + pages 4 et 1 + annexe. Total 15 635 992 octets pour ces fixtures. Plafond proposé de 24 Mo pour les objets valides. | Au plus 4 tentatives isolées (chemin, taille, expiration, écrasement). Au plus 4 suppressions d’objets valides. Arrêt et autorisation séparée si une tentative négative crée un objet. |
+| Multipage | 6 objets, PDF + pages 4, 1, 3 et 2 + annexe. Total 16 033 396 octets pour ces fixtures. Ce volume sert à fixer le plafond au moment de la demande d’autorisation. | 0 nouvelle tentative négative par défaut. Au plus 6 suppressions conditionnelles d’objets valides. |
+
+Pour chaque campagne, relever séparément les lectures à l’origine et les HEAD, la vérification des plages et téléchargements, les PUT fichiers réussis ou refusés, les écritures conditionnelles du catalogue, les suppressions et leurs vérifications. Le compteur fournisseur inclut des appels de catalogue et de réconciliation en plus des objets. Fixer l’enveloppe d’opérations à partir du montage qui sera réellement testé, puis contrôler la réserve voulue de 30 % avant autorisation. Garder la Preview protégée et commencer sans callback. Chaque essai a son propre chemin et le rejeu automatique reste désactivé.
 
 | Étape | Action et effet attendu | Preuve et condition d’arrêt |
 | --- | --- | --- |
@@ -39,4 +46,8 @@ Les 27 cas passent. Le PDF de 15,2 Mo a été inspecté en 958 ms. La qualificat
 
 La lecture d’un original privé accepte un HEAD authentifié, puis un seul intervalle explicite par GET avec le même `If-Match`. Le serveur refuse le multi-range, borne la plage à 4 000 000 octets, vérifie `Content-Range`, le nombre réel d’octets, le type et l’ETag à l’origine et revérifie les droits avant envoi. Un fournisseur qui retourne le fichier entier à la place de la plage fait échouer la lecture. Le test utilise le SDK 2.4.0 et un transport local intercepté. La preuve réelle est à collecter en recette.
 
-**Arrêt immédiat** si la cible diverge, un objet en quarantaine devient public, une signature ou un ETag est incohérent, une limite est dépassée ou le nettoyage devient indémontrable. Geler les mutations, conserver la liste expurgée des seules fixtures et privilégier le lecteur V2 en lecture seule.
+**Arrêt immédiat** si la cible diverge, un objet en quarantaine devient public, une signature ou un ETag est incohérent, une limite est dépassée ou le nettoyage devient indémontrable. Geler les mutations, conserver la liste expurgée des seules fixtures et utiliser le lecteur en lecture seule compatible avec la version et les champs réellement persistés. Après V3, rester sur le contrat V3 courant. Attendre l’expiration de tous les jetons directs émis avant le gel et réconcilier la quarantaine à l’origine avant toute réouverture.
+
+### Rejeu local de qualification
+
+Le jeu de 27 cas a été réexécuté avec les outils existants. Le parcours local de correspondance image et de dépôt est passé. Le flux PDF décompressé observé est de 15 199 174 octets. Le pic mesuré pour Node pendant ce rejeu est de 176 500 Kio. Les mesures précédentes et ce nouveau pic ont des processus et fenêtres différents. Pour la qualification Vercel, mesurer la mémoire Node et QPDF sur la même fenêtre ainsi qu’avec sharp, enregistrer le temps, le volume cumulé décodé, les processus arrêtés et les répertoires temporaires vidés sur succès, interruption et dépassement. Mesurer l’artefact serveur avec son exécutable de validation. Le contrôle QPDF, le profil DOCX simple et le rendu navigateur restent des preuves distinctes.

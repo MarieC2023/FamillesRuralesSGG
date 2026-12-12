@@ -31,3 +31,7 @@ La direction crée un compte de restauration avec le nom d’affichage et un ide
 ## Reprendre la version précédente
 
 Dans la future administration, une version remplacée reste disponible pendant sept jours à compter du remplacement effectif. La récupérer crée un brouillon avec ses pièces et leur ordre. La publication courante continue d’être diffusée pendant la préparation de ce brouillon. Une publication explicite rend la version retravaillée visible. Pour un PDF, le tri des pages modifie l’aperçu. Le téléchargement de l’original, lorsqu’il est autorisé, restitue le fichier déposé. Les procédures illustrées seront validées avec les écrans définitifs.
+
+## Connexion et navigation
+
+Depuis une page du site, choisir « Connexion » après « Contact » et saisir son identifiant. En cas d’oubli, « Accès perdu ? » indique à qui s’adresser. Une fois connecté, le menu présente les espaces correspondant au rôle. Sur écran étroit, utiliser « Menu ». « Retour au site » conserve la session. « Déconnexion » termine la session et ramène au site public. Les captures définitives du guide seront prises après la recette des parcours raccordés.

@@ -338,4 +338,21 @@ Contrat local proposé : version 3 explicite avec liste privée des versions r
 
 ### Rubriques et emplacements à raccorder
 
-Conserver le `slot` historique pour les neuf liens PDF et réserver les nouveaux emplacements à un registre de blocs publics. Une rubrique a une clé stable, un rang, une fenêtre et un état de visibilité. Elle relie des identifiants documentaires, sans copier leurs fichiers. Chaque projection de bloc devra combiner la visibilité de la rubrique et celle de la publication. Le rang des documents du bloc et l’ordre des pages restent des données distinctes. Vérifier le retrait du dernier lien, la coexistence de deux blocs, les routes binaires directes, les conflits ETag et l’expiration simultanée. Le code local ne persiste pas encore ces relations.
+Conserver le `slot` historique pour les neuf liens PDF et réserver les nouveaux emplacements à un registre de blocs publics. Une rubrique a une clé stable, un rang, une fenêtre et un état de visibilité. Elle relie des identifiants documentaires, sans copier leurs fichiers. Chaque projection de bloc devra combiner la visibilité de la rubrique et celle de la publication. Le rang des documents du bloc et l’ordre des pages restent des données distinctes. Vérifier le retrait du dernier lien, la coexistence de deux blocs, les routes binaires directes, les conflits ETag et l’expiration simultanée. Ces relations sont maintenant persistées et testées dans le contrat V3 local, avec révision attendue, ETag et reçu d’opération. Le raccordement des projections aux pages publiques reste distinct du montage local de l’API.
+
+## Matrice locale de compatibilité du catalogue
+
+| Lecteur et mode | Versions lisibles | Mutations admises | Cas refusé |
+| --- | --- | --- | --- |
+| Ancien lecteur V1 | V1 | V1 | V2, V3 |
+| Ancien lecteur V2 | V1, V2 | V1, V2 selon le mode | V3 |
+| Lecteur courant en mode V1 | V1, V2, V3 courant | V1 | Mutation V2/V3 |
+| Lecteur courant en mode V2 | V1, V2, V3 courant | V1, V2 | Mutation V3 |
+| Lecteur courant en mode V3 local | V1, V2, V3 courant | Versions 1 à 3, avec promotion atomique quand l’action l’exige | Version inconnue, rétroconversion, CAS périmé |
+| Lecteur courant et montage en lecture seule | V1, V2, V3 courant | Aucune mutation administrative, aucun callback ni Cron de purge | PUT, PATCH, POST et purges. Lecture publique sous les règles habituelles |
+
+Le passage V1→V3 ou V2→V3 s’effectue lors d’une action nécessitant le contrat V3, sous le même ETag que son reçu. Une interruption avant persistance conserve l’ancien instantané. Une réponse perdue après persistance se réconcilie en relisant le reçu à l’origine et le rejeu de la même commande retourne ce reçu. L’ancien lecteur demeure utilisable jusqu’au premier écrit V3 durable, indépendamment de la réception de la réponse HTTP. Une écriture V3 avec rubriques ou associations exige un lecteur qui connaît ces champs. Les versions V3 précédentes de l’atelier ne constituent donc pas un candidat pour ce contrat enrichi.
+
+Le candidat local de secours est le code courant avec `monterDocuments({…options, lectureSeule: true})` et le port `modeCatalogue: 'lecture-seule'`. Le test de secours lit l’alias historique, maintient les refus des fichiers retirés et bloque mutations, callbacks et Cron. En exploitation, après gel, suspendre les nouveaux jetons et les purges, attendre l’expiration de la dernière autorisation déjà délivrée, rapprocher les objets privés et l’état durable à l’origine et vérifier les publications, les retraits et les accès directs avant réouverture. Le gel applicatif ne peut révoquer instantanément un jeton déjà délivré au fournisseur. Les preuves existantes sont locales.
+
+Les emplacements fixes sont `loisirs` et `documents-administratifs` pour un document administratif. Une rubrique dynamique ajoute une association par identifiant stable. Le document peut apparaître dans plusieurs emplacements sans copie du binaire. Les liens explicites remplacent la projection de catégorie historique pour ce document. Après retrait du dernier lien, les routes binaires restent fermées pour un document sans alias historique. Un alias conserve la publication courante soumise aux dates, au retrait et à la corbeille. Une rubrique référencée ne peut être supprimée. Le rang de rubrique, le rang manuel par catégorie et la composition des pièces restent distincts.

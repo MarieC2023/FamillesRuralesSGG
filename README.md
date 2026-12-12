@@ -53,3 +53,5 @@ Exécuter le build avant les scénarios HTTP qui chargent `dist`. Le site public
 - [Recette Neon](RECETTE-NEON-SOCLES.md) et [recette Blob](RECETTE-BLOB-VOLUMINEUX.md).
 
 Le guide de maintenance couvre l’exploitation, la reprise et la transmission à un autre intervenant. Les preuves de qualité et d’accessibilité sont rattachées aux campagnes, à leur périmètre et au commit éprouvé.
+
+L’administration candidate se teste sur le vrai site à l’aide de l’[hôte synthétique local](GUIDE-MAINTENANCE.md#lancement-de-ladministration-connectée-au-double-local). Les parcours fournisseur et les montages distants exigent leurs autorisations de recette.
