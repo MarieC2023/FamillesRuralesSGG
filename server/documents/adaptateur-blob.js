@@ -6,7 +6,7 @@ import { generateClientTokenFromReadWriteToken, handleUpload } from '@vercel/blo
 import { ErreurDocumentaire, validerCatalogue } from './catalogue.js'
 import { protegerOuvertureBlob } from './cible-blob.js'
 import { STORES_BLOB_APPROUVES } from './stores-blob-approuves.js'
-import { DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPES_FICHIER } from './referentiel.js'
+import { DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPES_FICHIER, uuidValide } from './referentiel.js'
 
 const CATALOGUE = 'catalogue/v1.json'
 const PREFIXE_FICHIERS = 'fichiers/'
@@ -53,10 +53,10 @@ function construireStockage({ token, access, storeId }) {
   const options = () => ({ token, abortSignal: AbortSignal.timeout(4000) })
   const origine = 'https://' + storeId.toLowerCase() + '.private.blob.vercel-storage.com'
 
-  async function lire(pathname) {
+  async function lire(pathname, headers) {
     let reponse
     try {
-      reponse = await get(pathname, { ...options(), access, useCache: false })
+      reponse = await get(pathname, { ...options(), access, useCache: false, ...(headers ? { headers } : {}) })
     } catch {
       throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
     }
@@ -100,7 +100,7 @@ function construireStockage({ token, access, storeId }) {
   }
 
   return {
-    async emettreAutorisationDepotDirect({ pathname, access, allowedContentTypes, maximumSizeInBytes, validUntil,
+    async emettreAutorisationDepotDirect({ pathname, operationId, access, allowedContentTypes, maximumSizeInBytes, validUntil,
       addRandomSuffix, allowOverwrite }, callbackUrl) {
       verifierFichier(pathname)
       const duree = validUntil - Date.now()
@@ -112,9 +112,9 @@ function construireStockage({ token, access, storeId }) {
       let onUploadCompleted
       if (callbackUrl !== undefined) {
         const retour = URL.parse(callbackUrl)
-        exiger(retour?.protocol === 'https:' && !retour.username && !retour.password && !retour.search && !retour.hash &&
+        exiger(uuidValide(operationId) && retour?.protocol === 'https:' && !retour.username && !retour.password && !retour.search && !retour.hash &&
           retour.pathname === '/api/documents/retour-depot-direct', 'RETOUR_DEPOT_REFUSE')
-        onUploadCompleted = { callbackUrl: retour.href }
+        onUploadCompleted = { callbackUrl: retour.href, tokenPayload: operationId }
       }
       return generateClientTokenFromReadWriteToken({
         token, pathname, allowedContentTypes, maximumSizeInBytes, validUntil, addRandomSuffix, allowOverwrite,
@@ -124,21 +124,21 @@ function construireStockage({ token, access, storeId }) {
     async authentifierRetourDepotDirect({ request, body } = {}) {
       if (body?.type !== 'blob.upload-completed' || request?.method !== 'POST' ||
           !/^[a-f0-9]{64}$/i.test(request.headers.get('x-vercel-signature') ?? '')) return null
-      let pathname
+      let notification
       try {
         await handleUpload({
           token, request, body,
           onBeforeGenerateToken: () => { throw new ErreurDocumentaire('RETOUR_DEPOT_REFUSE') },
-          onUploadCompleted({ blob }) {
+          onUploadCompleted({ blob, tokenPayload }) {
             verifierFichier(blob?.pathname)
-            exiger(blob.url === origine + '/' + blob.pathname, 'RETOUR_DEPOT_REFUSE')
-            pathname = blob.pathname
+            exiger(blob.url === origine + '/' + blob.pathname && uuidValide(tokenPayload), 'RETOUR_DEPOT_REFUSE')
+            notification = { pathname: blob.pathname, operationId: tokenPayload }
           }
         })
       } catch {
         return null
       }
-      return pathname ?? null
+      return notification ?? null
     },
     async lireDepotDirect(pathname, { limite }) {
       verifierFichier(pathname)
@@ -205,6 +205,24 @@ function construireStockage({ token, access, storeId }) {
         throw new ErreurDocumentaire('OBJET_MODIFIE')
       }
       return stream
+    },
+    async lirePlageFichier(pathname, attendu, { debut, fin }) {
+      verifierFichier(pathname)
+      verifierETag(attendu?.etag)
+      const longueur = fin - debut + 1
+      exiger(Number.isSafeInteger(debut) && Number.isSafeInteger(fin) && debut >= 0 &&
+        longueur > 0 && longueur <= OCTETS_MAX && fin < attendu.sizeBytes, 'PLAGE_INVALIDE')
+      const resultat = await lire(pathname, { Range: 'bytes=' + debut + '-' + fin, 'If-Match': attendu.etag })
+      if (!resultat) return null
+      const { blob, headers, stream } = resultat
+      if (blob.etag !== attendu.etag || blob.size !== longueur || blob.contentType !== attendu.mediaType ||
+          headers.get('content-range') !== 'bytes ' + debut + '-' + fin + '/' + attendu.sizeBytes) {
+        await stream.cancel().catch(() => {})
+        throw new ErreurDocumentaire('OBJET_MODIFIE')
+      }
+      const octets = await lireOctets(stream, longueur)
+      exiger(octets.byteLength === longueur, 'OBJET_MODIFIE')
+      return octets
     },
     async listerFichiers({ prefixe, curseur, limite } = {}) {
       exiger(prefixe === PREFIXE_FICHIERS && Number.isSafeInteger(limite) && limite > 0 && limite <= 1000 &&

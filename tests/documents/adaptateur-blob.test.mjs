@@ -49,17 +49,47 @@ test('le SDK 2.4.0 signe la réservation et authentifie seulement le retour du s
   await assert.rejects(port.emettreAutorisationDepotDirect({ ...attendues, access: 'private', allowOverwrite: true }),
     { code: 'RESERVATION_INVALIDE' })
 
-  const retour = { type: 'blob.upload-completed', payload: { blob: { pathname: chemin, url: origine + '/' + chemin } } }
+  const operationId = id(4)
+  const callbackUrl = 'https://recette.example.invalid/api/documents/retour-depot-direct'
+  const avecRetour = await port.emettreAutorisationDepotDirect({ ...attendues, operationId, access: 'private' }, callbackUrl)
+  assert.deepEqual(getPayloadFromClientToken(avecRetour).onUploadCompleted, { callbackUrl, tokenPayload: operationId })
+  const retour = { type: 'blob.upload-completed', payload: {
+    blob: { pathname: chemin, url: origine + '/' + chemin }, tokenPayload: operationId
+  } }
   const signer = body => createHmac('sha256', jeton).update(JSON.stringify(body)).digest('hex')
   const requete = signature => new Request('https://recette.example.invalid/depot', {
     method: 'POST', headers: { 'x-vercel-signature': signature }
   })
-  assert.equal(await port.authentifierRetourDepotDirect({ request: requete(signer(retour)), body: retour }), chemin)
+  assert.deepEqual(await port.authentifierRetourDepotDirect({ request: requete(signer(retour)), body: retour }), { pathname: chemin, operationId })
   assert.equal(await port.authentifierRetourDepotDirect({ request: requete('0'.repeat(64)), body: retour }), null)
   const etranger = structuredClone(retour)
   etranger.payload.blob.url = 'https://etranger.invalid/' + chemin
   assert.equal(await port.authentifierRetourDepotDirect({ request: requete(signer(etranger)), body: etranger }), null)
   assert.equal(appels, 0)
+})
+
+test('le SDK transmet une plage à l’origine et le port refuse une réponse complète ou divergente', async () => {
+  const etag = '"fixture-plage"'
+  const attendu = { etag, sizeBytes: 6, mediaType: 'application/pdf' }
+  let mode = 'partiel'
+  globalThis.fetch = async (entree, options) => {
+    const requete = new Request(entree, options)
+    assert.equal(new URL(requete.url).origin, origine)
+    assert.equal(new URL(requete.url).searchParams.get('cache'), '0')
+    assert.equal(requete.headers.get('range'), 'bytes=1-2')
+    assert.equal(requete.headers.get('if-match'), etag)
+    const headers = { etag, 'content-type': attendu.mediaType, 'last-modified': new Date(maintenant).toUTCString() }
+    if (mode === 'complet') return new Response('abcdef', { headers: { ...headers, 'content-length': '6' } })
+    return new Response('bc', { status: 206, headers: { ...headers, 'content-length': '2',
+      'content-range': mode === 'partiel' ? 'bytes 1-2/6' : 'bytes 2-3/6' } })
+  }
+  const port = ouvrir(config)
+  const intervalle = { debut: 1, fin: 2 }
+  assert.equal((await port.lirePlageFichier(chemin, attendu, intervalle)).toString(), 'bc')
+  mode = 'complet'
+  await assert.rejects(port.lirePlageFichier(chemin, attendu, intervalle), { code: 'OBJET_MODIFIE' })
+  mode = 'inexact'
+  await assert.rejects(port.lirePlageFichier(chemin, attendu, intervalle), { code: 'OBJET_MODIFIE' })
 })
 
 test('le SDK lit à l’origine et envoie les ETag de mutation et de suppression', async t => {

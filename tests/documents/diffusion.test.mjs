@@ -34,6 +34,7 @@ test('la réponse HTTP publique applique le contrôle de visibilité aux téléc
   const get = await traiter(new Request(origine + alias))
   assert.equal(get.status, 200)
   assert.equal(get.headers.get('Content-Disposition'), 'attachment')
+  assert.equal(get.headers.get('Cache-Control'), 'no-store')
   assert.match(await get.text(), /^%PDF-/)
   assert.equal(lectures, 2)
   const doc = Object.values(catalogue.documents).find(document => document.slot === 'dossier-inscription')
@@ -41,6 +42,9 @@ test('la réponse HTTP publique applique le contrôle de visibilité aux téléc
   const absent = await traiter(new Request(origine + alias, { method: 'HEAD' }))
   assert.equal(absent.status, 404)
   assert.equal(absent.headers.get('Cache-Control'), 'no-store')
+  const conditionnel = await traiter(new Request(origine + alias, { headers: { 'If-None-Match': '"fixture"' } }))
+  assert.equal(conditionnel.status, 404)
+  assert.equal(conditionnel.headers.get('Cache-Control'), 'no-store')
   assert.equal(lectures, 2)
 })
 

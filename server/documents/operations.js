@@ -342,7 +342,7 @@ export async function reserverDepot(stockage, options) {
   })
 }
 
-async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, fichierId, autoriser }) {
+export async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, fichierId, autoriser }) {
   exiger(uuidValide(documentId) && uuidValide(acteur) && ['draft', 'current', 'next'].includes(vue) &&
     typeof autoriser === 'function', 'PREVISUALISATION_INVALIDE')
   const { catalogue } = await lireCatalogueOrigine(stockage)

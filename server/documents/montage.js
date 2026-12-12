@@ -6,6 +6,7 @@ import { creerCronDocumentaire } from './cron.js'
 import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
 import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
+import { lireOriginalParPlage } from './lecture-originale.js'
 import { listerPublications, publicationVisible } from './regles.js'
 import { executerIntention, lireFluxPrevisualisation, previsualiserDocument, reordonnerCategorie } from './operations.js'
 import { instantValide } from './dates.js'
@@ -118,7 +119,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
   }
 
   async function traiterRetourDepot(request, url) {
-    if (!depotsDirects || request.method !== 'POST' || url.search) return erreur(404, 'INTROUVABLE')
+    if (depotsDirects?.notifications !== true || request.method !== 'POST' || url.search) return erreur(404, 'INTROUVABLE')
     const body = await lireObjet(request, ['type', 'payload'])
     if (body?.type !== 'blob.upload-completed') return erreur(403, 'RETOUR_DEPOT_REFUSE')
     await releverRetourDepotDirect(await ouvrirStockage(), { request, body }, undefined, horloge())
@@ -148,15 +149,17 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     const expiresAt = new Date(Date.parse(horloge()) + DUREE_DEPOT_DIRECT_MS).toISOString()
     return json(200, await reserverDepotDirect(stockage, {
       ...champs, ...contexte, horloge, documentId, operationId, expiresAt, plafonds: depotsDirects.plafonds
-    }, contraintes => stockage.emettreAutorisationDepotDirect(contraintes, origine + retourDepotDirect)))
+    }, contraintes => stockage.emettreAutorisationDepotDirect(contraintes,
+      depotsDirects.notifications === true ? origine + retourDepotDirect : undefined)))
   }
 
   async function administrer(request, url, document, ordre) {
-    const lecture = request.method === 'GET'
+    const [chemin, id, action] = document ?? []
+    const teteOriginal = request.method === 'HEAD' && action === 'previsualisation' && url.searchParams.has('original')
+    const lecture = request.method === 'GET' || teteOriginal
     if (request.headers.get('sec-fetch-site') === 'cross-site' || !lecture && request.headers.get('origin') !== origine) {
       return erreur(403, 'ORIGINE_REFUSEE')
     }
-    const [chemin, id, action] = document ?? []
     if (url.search && action !== 'previsualisation') return erreur(404, 'INTROUVABLE')
     const methodeAttendue = ordre ? 'PUT' : action === 'fichier' ? 'POST' : action ? 'GET' : chemin ? 'PATCH' : 'POST'
     if (!lecture && request.method !== methodeAttendue || lecture && (ordre || action === 'fichier')) {
@@ -176,6 +179,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const vue = url.searchParams.get('vue')
         if (!versionValide(version)) return erreur(400, 'INTENTION_INVALIDE')
         const options = { documentId: id, version, vue, ...contexte }
+        if (original !== null && (teteOriginal || request.headers.has('range'))) {
+          return lireOriginalParPlage(stockage, { ...options, fichierId: original }, request)
+        }
         if (!binaire && original === null) return json(200, await previsualiserDocument(stockage, options))
         const resultat = await lireFluxPrevisualisation(stockage, { ...options, fichierId: original ?? undefined })
         const headers = { ...prive, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }

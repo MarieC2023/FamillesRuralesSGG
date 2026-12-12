@@ -25,29 +25,28 @@ export async function reserverDepotDirect(stockage, { horloge, plafonds, ...dema
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const depot = catalogue.pendingUploads[demande.fileId]
   const document = catalogue.documents[demande.documentId]
-  exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
   exiger(depot?.operationId === demande.operationId && depot.direct && document && !document.trash &&
     document.version === depot.expectedVersion && exigerInstant(horloge()) < exigerInstant(expiresAt) &&
     await demande.autoriser({ action: 'rattacher', acteur: depot.actor, documentId: depot.documentId, categorie: document.category }) === true,
   'RESERVATION_INVALIDE')
-  return {
-    pathname, expiresAt,
-    autorisation: await emettreAutorisation({
-      pathname, access: 'private', addRandomSuffix: false, allowOverwrite: false,
-      allowedContentTypes: [depot.direct.mediaType], maximumSizeInBytes: depot.direct.sizeBytes,
-      validUntil: exigerInstant(expiresAt)
-    })
-  }
+  exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
+  const autorisation = await emettreAutorisation({
+    pathname, operationId: depot.operationId, access: 'private', addRandomSuffix: false, allowOverwrite: false,
+    allowedContentTypes: [depot.direct.mediaType], maximumSizeInBytes: depot.direct.sizeBytes,
+    validUntil: exigerInstant(expiresAt)
+  })
+  exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
+  return { pathname, expiresAt, autorisation }
 }
 
 // Une notification authentifiée peut annoncer un objet. Seule la relecture à l’origine fait foi.
 export async function releverRetourDepotDirect(stockage, evenement, authentifierRetour, maintenant) {
-  const pathname = await (authentifierRetour ?? stockage.authentifierRetourDepotDirect)(evenement)
-  const cible = identifiantsChemin(pathname)
-  exiger(cible, 'RETOUR_DEPOT_REFUSE')
+  const retour = await (authentifierRetour ?? stockage.authentifierRetourDepotDirect)(evenement)
+  const cible = identifiantsChemin(retour?.pathname)
+  exiger(cible && uuidValide(retour.operationId), 'RETOUR_DEPOT_REFUSE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const depot = catalogue.pendingUploads[cible.fichierId]
-  return { enAttente: depot?.pathname === pathname && !!depot.direct &&
+  return { enAttente: depot?.pathname === retour.pathname && depot.operationId === retour.operationId && !!depot.direct &&
     exigerInstant(maintenant) < exigerInstant(depot.expiresAt) }
 }
 

@@ -135,6 +135,14 @@ test('HTTP privé : un original exige une session active, le bon rôle et une r�
   const headers = { cookie: COOKIE_SESSION + '=gestion-synthetique' }
   let role = 'ADMIN'
   let active = true
+  let revoquerPendantLecture = false
+  let plages = 0
+  stockage.lirePlageFichier = async (_chemin, _meta, intervalle) => {
+    plages++
+    assert.deepEqual(intervalle, { debut: 0, fin: 0 })
+    if (revoquerPendantLecture) active = false
+    return new TextEncoder().encode(texteFixture)
+  }
   const traiter = monterDocuments({
     origine, cleSession: new Uint8Array(32).fill(7), ouvrirStockage: () => stockage,
     chargerAuth: () => ({
@@ -158,6 +166,28 @@ test('HTTP privé : un original exige une session active, le bon rôle et une r�
   await valide.body.cancel()
   assert.equal((await traiter(new Request(chemin + id(102), { headers }))).status, 404)
   assert.equal((await traiter(new Request(chemin + original + '&fichier=1', { headers }))).status, 400)
+  const tete = await traiter(new Request(chemin + original, { method: 'HEAD', headers }))
+  assert.equal(tete.status, 200)
+  assert.equal(tete.headers.get('accept-ranges'), 'bytes')
+  assert.equal(tete.body, null)
+  const etag = tete.headers.get('etag')
+  const plage = (range, condition = etag) => traiter(new Request(chemin + original, {
+    headers: { ...headers, range, 'if-match': condition }
+  }))
+  assert.equal((await plage('bytes=0-0', '"périmé"')).status, 412)
+  assert.equal((await plage('bytes=1-9')).status, 416)
+  assert.equal((await plage('bytes=0-0,1-2')).status, 416)
+  assert.equal(plages, 0)
+  const partielle = await plage('bytes=0-4')
+  assert.equal(partielle.status, 206)
+  assert.equal(partielle.headers.get('cache-control'), 'private, no-store')
+  assert.equal(partielle.headers.get('content-range'), 'bytes 0-0/1')
+  assert.equal(await partielle.text(), texteFixture)
+  revoquerPendantLecture = true
+  assert.equal((await plage('bytes=0-0')).status, 404)
+  assert.equal((await plage('bytes=0-0')).status, 403)
+  assert.equal(plages, 2)
+  active = true
   role = 'MANAGER'
   assert.equal((await traiter(new Request(chemin + original, { headers }))).status, 404)
   active = false

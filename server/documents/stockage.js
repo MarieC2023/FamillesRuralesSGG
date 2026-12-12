@@ -22,12 +22,12 @@ export async function modifierCatalogue(stockage, { maintenant, preparer, reconc
     const copie = structuredClone(catalogue)
     const { resultat, changement } = await preparer(copie)
     if (!changement) return resultat
-    exigerEcritureCatalogue(stockage, Math.max(catalogue.schemaVersion, copie.schemaVersion))
     if (copie.schemaVersion < catalogue.schemaVersion) throw new ErreurDocumentaire('REGRESSION_VERSION_CATALOGUE')
     copie.revision++
     if (exigerInstant(maintenant) > exigerInstant(copie.updatedAt)) copie.updatedAt = maintenant
     validerCatalogue(copie)
     await avantEcriture?.()
+    exigerEcritureCatalogue(stockage, copie.schemaVersion)
     try {
       await stockage.ecrireCatalogue(copie, { ifMatch: etag })
       return resultat

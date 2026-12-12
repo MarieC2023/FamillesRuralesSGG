@@ -95,8 +95,8 @@ function environnement() {
   const verifierCorrespondance = async ({ numero, original, derive }) => numero === 1 && original === 'pdf' && derive === 'webp'
   const finaliser = (modifications = {}, ports = {}) => finaliserDossierDirect(stockage, { ...demande, ...modifications },
     { ...contexte, operationId: id(710), validerContenu, verifierCorrespondance, ...ports })
-  const notifier = (pathname, signature) => releverRetourDepotDirect(stockage, { pathname, signature },
-    async evenement => evenement.signature === 'fixture' ? evenement.pathname : null, horloge())
+  const notifier = (pathname, signature, operationId = original) => releverRetourDepotDirect(stockage,
+    { pathname, signature, operationId }, async evenement => evenement.signature === 'fixture' ? evenement : null, horloge())
   const diffuser = fichierId => preparerDiffusionPublique(stockage, { documentId, fichierId, maintenant: horloge() })
   const agir = (action, version, autres = {}) => executerIntention(stockage, { ...contexte, maintenant: horloge(), operationId: id(720 + version),
     commande: { action, documentId, version, ...autres } })
@@ -122,6 +122,7 @@ test('le dépôt direct est privé jusqu’à la publication et réconcilie le C
   assert.throws(() => e.televerser(autorisation, e.chemin(original), e.fichiers.get(original)))
   assert.deepEqual(await e.notifier(e.chemin(original), 'fixture'), { enAttente: true })
   assert.deepEqual(await e.notifier(e.chemin(original), 'fixture'), { enAttente: true })
+  assert.deepEqual(await e.notifier(e.chemin(original), 'fixture', id(2000)), { enAttente: false })
   await assert.rejects(e.notifier(e.chemin(original), 'etranger'), { code: 'RETOUR_DEPOT_REFUSE' })
   assert.equal((await e.diffuser(apercu)).statut, 404)
   assert.equal(e.traces.filter(trace => trace === 'diffusion').length, 0)
@@ -219,7 +220,7 @@ test('le montage HTTP optionnel sépare autorisation de session et notification 
     return contraintes
   }
   e.stockage.authentifierRetourDepotDirect = async ({ request, body }) =>
-    request.headers.get('x-vercel-signature') === 'fixture' ? body.payload.pathname : null
+    request.headers.get('x-vercel-signature') === 'fixture' ? body.payload : null
   const runtime = {
     auth: { api: { async getSession({ headers }) {
       if (headers.get('cookie') !== cookie) return null
@@ -231,10 +232,10 @@ test('le montage HTTP optionnel sépare autorisation de session et notification 
   }
   const options = { origine, ouvrirStockage: () => e.stockage, chargerAuth: () => runtime,
     cleSession: new Uint8Array(32).fill(7), horloge: e.contexte.horloge }
-  const traiter = monterDocuments({
-    ...options, depotsDirects: { plafonds: e.contexte.plafonds, usages: e.contexte.usages,
-      validerContenu: e.validerContenu, verifierCorrespondance: e.verifierCorrespondance }
-  })
+  const depotsDirects = { plafonds: e.contexte.plafonds, usages: e.contexte.usages,
+    validerContenu: e.validerContenu, verifierCorrespondance: e.verifierCorrespondance }
+  const traiter = monterDocuments({ ...options, depotsDirects: { ...depotsDirects, notifications: true } })
+  const traiterSansNotification = monterDocuments({ ...options, depotsDirects })
   const corps = fileId => ({ fileId, version: 1, direct: e.options(fileId).direct })
   const autorise = fileId => ({ origin: origine, cookie, 'idempotency-key': fileId })
   assert.equal((await monterDocuments(options)(appel(reservation, corps(original), autorise(original)))).status, 404)
@@ -248,8 +249,9 @@ test('le montage HTTP optionnel sépare autorisation de session et notification 
     e.televerser(autorisation, e.chemin(fileId), e.fichiers.get(fileId))
   }
   assert.equal(autorisations, 2)
-  const evenement = { type: 'blob.upload-completed', payload: { pathname: e.chemin(original) } }
+  const evenement = { type: 'blob.upload-completed', payload: { pathname: e.chemin(original), operationId: original } }
   assert.equal((await traiter(appel(notification, evenement))).status, 403)
+  assert.equal((await traiterSansNotification(appel(notification, evenement, { 'x-vercel-signature': 'fixture' }))).status, 404)
   for (let repetition = 0; repetition < 2; repetition++) {
     const recu = await traiter(appel(notification, evenement, { 'x-vercel-signature': 'fixture' }))
     assert.equal(recu.status, 200)
@@ -261,10 +263,67 @@ test('le montage HTTP optionnel sépare autorisation de session et notification 
   actif = false
   assert.equal((await traiter(appel(validation, finalisation, autorise(id(711))))).status, 403)
   actif = true
-  const valide = await traiter(appel(validation, finalisation, autorise(id(711))))
+  const valide = await traiterSansNotification(appel(validation, finalisation, autorise(id(711))))
   assert.equal(valide.status, 200)
   assert.deepEqual(await valide.json(), { documentId, version: 2 })
   assert.equal((await e.diffuser(apercu)).statut, 404)
+})
+
+test('une réservation refusée ou interrompue avant écriture laisse le catalogue V1', async () => {
+  const e = environnement()
+  e.stockage.modeCatalogue = 'v1'
+  await assert.rejects(e.reserver(original), { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.equal(e.stockage.lireEtat().schemaVersion, 1)
+  e.stockage.modeCatalogue = 'v2'
+  await assert.rejects(e.reserver(original, { autoriser: async () => false }), { code: 'DOCUMENT_INDISPONIBLE' })
+  assert.equal(e.stockage.lireEtat().schemaVersion, 1)
+  e.stockage.injecter('avant')
+  await assert.rejects(e.reserver(original), { code: 'ECRITURE_A_RECONCILIER' })
+  assert.equal(e.stockage.lireEtat().schemaVersion, 1)
+  assert.deepEqual(e.stockage.lireEtat().pendingUploads, {})
+  assert.equal(e.traces.length, 0)
+})
+
+test('le gel bloque une réservation autorisée en cours et distingue une écriture déjà durable', async () => {
+  const e = environnement()
+  e.stockage.modeCatalogue = 'v1'
+  await assert.rejects(e.reserver(original), { code: 'CATALOGUE_LECTURE_SEULE' })
+  e.stockage.modeCatalogue = 'v2'
+  const attente = Promise.withResolvers()
+  const reprendre = Promise.withResolvers()
+  let controles = 0
+  const reservation = e.reserver(original, { autoriser: async () => {
+    if (++controles === 2) {
+      attente.resolve()
+      await reprendre.promise
+    }
+    return true
+  } })
+  await attente.promise
+  e.stockage.modeCatalogue = 'lecture-seule'
+  reprendre.resolve()
+  await assert.rejects(reservation, { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.equal(e.stockage.lireEtat().schemaVersion, 1)
+  assert.deepEqual(e.stockage.lireEtat().pendingUploads, {})
+
+  e.stockage.modeCatalogue = 'v2'
+  const ecrire = e.stockage.ecrireCatalogue
+  e.stockage.ecrireCatalogue = async (...args) => {
+    await ecrire(...args)
+    e.stockage.modeCatalogue = 'lecture-seule'
+  }
+  await assert.rejects(e.reserver(original), { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.equal(e.stockage.lireEtat().schemaVersion, 2)
+  assert(e.stockage.lireEtat().pendingUploads[original])
+  assert.equal(e.traces.length, 0)
+
+  const signatureEnCours = environnement()
+  await assert.rejects(reserverDepotDirect(signatureEnCours.stockage,
+    signatureEnCours.options(original), async () => {
+      signatureEnCours.stockage.modeCatalogue = 'lecture-seule'
+      return 'signature-fixture'
+    }), { code: 'CATALOGUE_LECTURE_SEULE' })
+  assert.equal(signatureEnCours.stockage.lireEtat().schemaVersion, 2)
 })
 
 test('la taille cumulée et la déclaration liée à une réservation bornent toute réémission', async () => {
