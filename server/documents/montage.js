@@ -1,0 +1,216 @@
+import { Buffer } from 'node:buffer'
+import { lireContexteDocumentaire } from '../auth/documentaire.js'
+import { creerPointEntreeActionsDocuments } from './actions-http.js'
+import { creerPointEntreeDocuments } from './diffusion.js'
+import { creerCronDocumentaire } from './cron.js'
+import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
+import { purgerJournalSecurite } from '../auth/maintenance.js'
+import { lireCatalogueOrigine } from './stockage.js'
+import { listerPublications, publicationVisible } from './regles.js'
+import { executerIntention, lireFluxPrevisualisation, previsualiserDocument, reordonnerCategorie } from './operations.js'
+import { instantValide } from './dates.js'
+import { deposerDocumentValide } from './depot.js'
+import { CATEGORIES, categorieConnue, EMPLACEMENTS, OCTETS_MAX, uuidValide } from './referentiel.js'
+
+const api = '/api/admin/documents'
+const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive', 'acces_recupere'])
+const prive = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+const json = (statut, data) => Response.json(data, { status: statut, headers: prive })
+const erreur = (statut, code) => json(statut, { erreur: code })
+const trouver = (url, expression) => expression.exec(url.pathname)
+const versionValide = version => Number.isSafeInteger(version) && version > 0
+const erreursMetier = new Map([
+  ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
+  ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
+  ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
+  ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
+  ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
+  ['RESERVATION_INVALIDE', 409], ['PLAFOND_DEPOTS_ATTEINT', 429]
+])
+
+async function lireOctets(request, maximum) {
+  const lecteur = request.body?.getReader()
+  if (!lecteur) return null
+  let taille = 0
+  const blocs = []
+  try {
+    for (;;) {
+      const { done, value } = await lecteur.read()
+      if (done) return taille ? Buffer.concat(blocs, taille) : null
+      taille += value.byteLength
+      if (taille > maximum) {
+        await lecteur.cancel().catch(() => {})
+        throw Object.assign(new Error('CORPS_TROP_VOLUMINEUX'), { code: 'CORPS_TROP_VOLUMINEUX' })
+      }
+      blocs.push(value)
+    }
+  } finally { lecteur.releaseLock() }
+}
+
+async function lireObjet(request, champs) {
+  if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return null
+  const octets = await lireOctets(request, 16384)
+  if (!octets) return null
+  try {
+    const objet = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(octets))
+    return objet && !Array.isArray(objet) && typeof objet === 'object' &&
+      Object.keys(objet).every(champ => champs.includes(champ)) ? objet : null
+  } catch { return null }
+}
+
+function projection(id, doc, revisions, maintenant) {
+  const contenu = doc.draft ?? doc.current ?? doc.next
+  return { id, version: doc.version, category: doc.category, slot: doc.slot, title: contenu?.title ?? '',
+    altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
+    publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
+    programme: Boolean(doc.next && Date.parse(doc.next.startAt) > Date.parse(maintenant) && !doc.withdrawnAt),
+    publie: Boolean(publicationVisible(doc, maintenant)), trashedAt: doc.trash?.trashedAt ?? null,
+    manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0 }
+}
+
+export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
+  lireEvenementsComptes, lectureSeule = false, horloge = () => new Date().toISOString() }) {
+  const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
+  const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge })
+  const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
+  const cron = creerCronDocumentaire({
+    origine, secret: secretCron, horloge,
+    chargerPorts() {
+      if (lectureSeule) throw new Error('ECRITURES_SUSPENDUES')
+      return {
+        blob: async () => entretenirDocumentsBlob(await ouvrirStockage(), { limite: 10, horloge }),
+        postgres: async ({ maintenant }) => purgerJournalSecurite(await ouvrirPurge(), { maintenant })
+      }
+    }
+  })
+
+  async function journal(request, url) {
+    if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
+    const contexte = await lireContexte(request.headers)
+    if (!await contexte?.autoriserJournal()) return erreur(403, 'ACCES_REFUSE')
+    const maintenant = horloge()
+    const limite = 100
+    const [documents, comptes] = await Promise.allSettled([
+      (async () => {
+        const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        return catalogue.documentEvents.map(({ id, at, action, actor, documentId, category }) =>
+          ({ id, at, action, acteur: actor, cible: documentId, categorie: category, source: 'documents' }))
+      })(),
+      (async () => {
+        const lignes = await lireEvenementsComptes({ maintenant, limite })
+        return lignes.filter(({ action }) => actionsComptes.has(action))
+          .map(({ id, at, action, acteur, cible }) => ({ id, at, action, acteur: uuidValide(acteur) ? acteur : null,
+            cible: uuidValide(cible) ? cible : null, source: 'comptes' }))
+      })()
+    ])
+    if (!await contexte.autoriserJournal()) return erreur(403, 'ACCES_REFUSE')
+    if (documents.status === 'rejected' && comptes.status === 'rejected') return erreur(503, 'SERVICE_INDISPONIBLE')
+    const journal = [...(documents.value ?? []), ...(comptes.value ?? [])]
+      .filter(event => uuidValide(event.id) && instantValide(event.at) &&
+        Date.parse(event.at) <= Date.parse(maintenant) && Date.parse(echeanceJournal(event.at)) > Date.parse(maintenant))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id) || a.source.localeCompare(b.source))
+      .slice(0, limite)
+    return json(200, { journal, documents: documents.status === 'fulfilled', comptes: comptes.status === 'fulfilled' })
+  }
+
+  async function administrer(request, url, document, ordre) {
+    const lecture = request.method === 'GET'
+    if (request.headers.get('sec-fetch-site') === 'cross-site' || !lecture && request.headers.get('origin') !== origine) {
+      return erreur(403, 'ORIGINE_REFUSEE')
+    }
+    const [chemin, id, action] = document ?? []
+    if (url.search && action !== 'previsualisation') return erreur(404, 'INTROUVABLE')
+    const methodeAttendue = ordre ? 'PUT' : action === 'fichier' ? 'POST' : action ? 'GET' : chemin ? 'PATCH' : 'POST'
+    if (!lecture && request.method !== methodeAttendue || lecture && (ordre || action === 'fichier')) {
+      return erreur(405, 'METHODE_REFUSEE')
+    }
+    const contexte = await lireContexte(request.headers)
+    if (!contexte) return erreur(403, 'ACCES_REFUSE')
+    const stockage = await ouvrirStockage()
+    if (lecture) {
+      if (action === 'previsualisation') {
+        const binaire = url.searchParams.get('fichier') === '1'
+        if (url.searchParams.size !== (binaire ? 3 : 2) ||
+            !url.searchParams.has('version') || !url.searchParams.has('vue')) return erreur(400, 'INTENTION_INVALIDE')
+        const version = Number(url.searchParams.get('version'))
+        const vue = url.searchParams.get('vue')
+        if (!versionValide(version)) return erreur(400, 'INTENTION_INVALIDE')
+        const options = { documentId: id, version, vue, ...contexte }
+        if (!binaire) return json(200, await previsualiserDocument(stockage, options))
+        const resultat = await lireFluxPrevisualisation(stockage, options)
+        const headers = { ...prive, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }
+        if (resultat.mediaType === 'application/pdf') headers['Content-Disposition'] = 'attachment'
+        return new Response(resultat.stream, { headers })
+      }
+      const { catalogue } = await lireCatalogueOrigine(stockage)
+      const docs = []
+      const instant = horloge()
+      const droits = new Map()
+      for (const [cle, doc] of Object.entries(catalogue.documents)) {
+        if (id && id !== cle) continue
+        if (!droits.has(doc.category)) droits.set(doc.category, await contexte.autoriser({ categorie: doc.category }))
+        if (droits.get(doc.category)) docs.push(projection(cle, doc, catalogue.categoryRevisions, instant))
+      }
+      return id ? docs[0] ? json(200, docs[0]) : erreur(404, 'INTROUVABLE') : json(200, docs)
+    }
+
+    const operationId = request.headers.get('idempotency-key')
+    if (!uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
+    const maintenant = horloge()
+    if (action === 'fichier') {
+      const fileId = request.headers.get('x-document-file-id')
+      const version = Number(request.headers.get('x-document-version'))
+      const reprise = request.headers.get('x-document-reprise')
+      if (!uuidValide(fileId) || !versionValide(version) || ![null, 'lecture'].includes(reprise)) return erreur(400, 'INTENTION_INVALIDE')
+      const octets = await lireOctets(request, OCTETS_MAX)
+      if (!octets) return erreur(400, 'TAILLE_FICHIER_INVALIDE')
+      return json(200, await deposerDocumentValide(stockage, {
+        documentId: id, fileId, version, operationId, octets, valider: validerFichier, horloge,
+        expiresAt: new Date(Date.parse(maintenant) + 10 * 60000).toISOString(),
+        reconcilierSeulement: reprise === 'lecture', ...contexte
+      }))
+    }
+    if (ordre) {
+      const champs = await lireObjet(request, ['documentIds', 'categoryRevision'])
+      if (!champs) return erreur(400, 'INTENTION_INVALIDE')
+      return json(200, await reordonnerCategorie(stockage, { ...champs, ...contexte, categorie: ordre[1], operationId, maintenant }))
+    }
+    const champs = await lireObjet(request, id ? ['title', 'altText', 'version'] : ['documentId', 'title', 'altText', 'category', 'slot'])
+    if (!champs) return erreur(400, 'INTENTION_INVALIDE')
+    const commande = { ...champs, action: id ? 'modifier' : 'creer', documentId: id ?? champs.documentId }
+    return json(id ? 200 : 201, await executerIntention(stockage, { ...contexte, commande, operationId, maintenant }))
+  }
+
+  return async request => {
+    const url = new URL(request.url)
+    if (url.origin !== origine) return erreur(404, 'INTROUVABLE')
+    try {
+      if (lectureSeule && url.pathname.startsWith('/api/admin/') && !['GET', 'HEAD'].includes(request.method)) {
+        return erreur(503, 'ECRITURES_SUSPENDUES')
+      }
+      if (url.pathname === '/api/admin/journal') return await journal(request, url)
+      if (url.pathname === api + '/actions') return await actions(request)
+      if (url.pathname === '/api/maintenance/quotidienne') return await cron(request)
+      if (url.pathname === '/api/documents') {
+        const categorie = url.searchParams.get('categorie')
+        if (request.method !== 'GET' || url.searchParams.size !== 1 || !categorieConnue(categorie)) return erreur(404, 'INTROUVABLE')
+        const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        const options = listerPublications(catalogue, categorie, horloge()).map(doc => ({
+          ...doc, href: '/api/documents/' + doc.id,
+          alias: EMPLACEMENTS[catalogue.documents[doc.id].slot] ? '/docs/' + EMPLACEMENTS[catalogue.documents[doc.id].slot] : null
+        }))
+        return json(200, options)
+      }
+      if (url.pathname.startsWith('/docs/') || url.pathname.startsWith('/api/documents/')) return await fichiers(request)
+      const document = trouver(url, /^\/api\/admin\/documents\/([a-f0-9-]+)(?:\/(fichier|previsualisation))?$/)
+      const ordre = trouver(url, /^\/api\/admin\/categories\/([a-z.]+)\/ordre$/)
+      if (document && !uuidValide(document[1]) || ordre && !Object.hasOwn(CATEGORIES, ordre[1])) return erreur(404, 'INTROUVABLE')
+      if (url.pathname === api || document || ordre) return await administrer(request, url, document, ordre)
+      return erreur(404, 'INTROUVABLE')
+    } catch (echec) {
+      if (echec?.code === 'CORPS_TROP_VOLUMINEUX') return erreur(413, echec.code)
+      const statut = erreursMetier.get(echec?.code)
+      return statut ? erreur(statut, echec.code) : erreur(503, 'SERVICE_INDISPONIBLE')
+    }
+  }
+}

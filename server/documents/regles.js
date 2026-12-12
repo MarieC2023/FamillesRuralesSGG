@@ -1,0 +1,53 @@
+import { ErreurDocumentaire } from './catalogue.js'
+import { exigerInstant, lireInstant } from './dates.js'
+import { categorieConnue, JOUR_MS } from './referentiel.js'
+
+function selectionPublication(document, maintenant) {
+  if (document.next && lireInstant(document.next.startAt) <= maintenant) return document.next
+  return document.current
+}
+
+export function publicationVisible(document, maintenant) {
+  const instant = exigerInstant(maintenant)
+  if (document.withdrawnAt !== null || document.trash !== null) return null
+  const publication = selectionPublication(document, instant)
+  return publication && lireInstant(publication.startAt) <= instant &&
+    (publication.endAt === null || instant < lireInstant(publication.endAt)) ? publication : null
+}
+
+export function normaliserPublication(document, maintenant) {
+  const instant = exigerInstant(maintenant)
+  if (!document.next || lireInstant(document.next.startAt) > instant) return document
+  return { ...document, current: document.next, next: null }
+}
+
+export function corbeilleRestaurable(document, maintenant) {
+  const instant = exigerInstant(maintenant)
+  if (!document.trash) return false
+  const supprime = lireInstant(document.trash.trashedAt)
+  return instant >= supprime && instant < supprime + 7 * JOUR_MS
+}
+
+function comparerDocuments(a, b) {
+  const rangA = a.document.manualRank ?? Infinity
+  const rangB = b.document.manualRank ?? Infinity
+  if (rangA !== rangB) return rangA - rangB
+  const dateA = a.publication ? lireInstant(a.publication.startAt) : -Infinity
+  const dateB = b.publication ? lireInstant(b.publication.startAt) : -Infinity
+  if (dateA !== dateB) return dateB - dateA
+  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1
+}
+
+export function listerPublications(catalogue, categorie, maintenant) {
+  if (!categorieConnue(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  exigerInstant(maintenant)
+  return Object.entries(catalogue.documents)
+    .filter(([, document]) => document.category === categorie)
+    .map(([id, document]) => ({ id, document, publication: publicationVisible(document, maintenant) }))
+    .filter(element => element.publication !== null)
+    .sort(comparerDocuments)
+    .map(({ id, document, publication }) => ({
+      id, title: publication.title, altText: publication.altText, category: document.category,
+      mediaType: catalogue.files[publication.fileId].mediaType, startAt: publication.startAt, endAt: publication.endAt
+    }))
+}

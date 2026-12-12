@@ -1,0 +1,206 @@
+import {
+  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, TYPES_FICHIER, uuidValide
+} from './referentiel.js'
+import { instantValide, lireInstant } from './dates.js'
+
+export const CHEMIN_CATALOGUE = 'catalogue/v1.json'
+
+export class ErreurDocumentaire extends Error {
+  constructor(code) {
+    super(code)
+    this.code = code
+  }
+}
+
+function exiger(condition, code) {
+  if (!condition) throw new ErreurDocumentaire(code)
+}
+
+export function objet(valeur) {
+  if (valeur === null || typeof valeur !== 'object') return false
+  const prototype = Object.getPrototypeOf(valeur)
+  return prototype === Object.prototype || prototype === null
+}
+
+function forme(valeur, champs) {
+  return objet(valeur) && Object.keys(valeur).length === champs.length &&
+    champs.every(champ => Object.hasOwn(valeur, champ))
+}
+
+const entier = (valeur, min = 0) => Number.isSafeInteger(valeur) && valeur >= min
+const texte = valeur => typeof valeur === 'string' && valeur.trim().length > 0
+const texteOptionnel = valeur => valeur === null || texte(valeur)
+const dateOptionnelle = valeur => valeur === null || instantValide(valeur)
+const empreinte = valeur => typeof valeur === 'string' && /^[a-f0-9]{64}$/.test(valeur)
+const CHAMPS_CONTENU = ['title', 'altText', 'fileId']
+const CHAMPS_DOCUMENT = ['category', 'slot', 'version', 'manualRank', 'draft', 'current', 'next',
+  'withdrawnAt', 'trash', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt']
+const CHAMPS_CATALOGUE = ['schemaVersion', 'revision', 'updatedAt', 'documents', 'files', 'categoryRevisions',
+  'documentEvents', 'recentOperations', 'pendingUploads', 'garbage', 'maintenance']
+
+export function catalogueVide(maintenant) {
+  exiger(instantValide(maintenant), 'INSTANT_UTC_INVALIDE')
+  return {
+    schemaVersion: 1, revision: 0, updatedAt: maintenant,
+    documents: {}, files: {}, categoryRevisions: {}, documentEvents: [], recentOperations: [],
+    pendingUploads: {}, garbage: [],
+    maintenance: { lock: null, scanCursor: null, lastSuccessfulAt: null, lastAttemptAt: null }
+  }
+}
+
+function validerContenu(contenu, files, id, publication) {
+  if (contenu === null) return
+  const champs = publication ? [...CHAMPS_CONTENU, 'startAt', 'endAt'] : CHAMPS_CONTENU
+  exiger(forme(contenu, champs) && texte(contenu.title) && texteOptionnel(contenu.altText), 'CONTENU_INVALIDE')
+  if (contenu.fileId !== null || publication) {
+    exiger(uuidValide(contenu.fileId) && Object.hasOwn(files, contenu.fileId) &&
+      files[contenu.fileId].documentId === id, 'REFERENCE_FICHIER_INVALIDE')
+  }
+  if (publication) {
+    const fichier = files[contenu.fileId]
+    exiger(fichier.mediaType === 'application/pdf' || texte(contenu.altText), 'ALTERNATIVE_IMAGE_REQUISE')
+    exiger(instantValide(contenu.startAt) && dateOptionnelle(contenu.endAt) &&
+      (contenu.endAt === null || lireInstant(contenu.endAt) > lireInstant(contenu.startAt)), 'DATES_PUBLICATION_INVALIDES')
+  }
+}
+
+function validerDocuments(documents, files) {
+  const emplacements = new Set()
+  for (const [id, document] of Object.entries(documents)) {
+    exiger(uuidValide(id) && forme(document, CHAMPS_DOCUMENT), 'DOCUMENT_INVALIDE')
+    exiger(categorieConnue(document.category) && emplacementValide(document.category, document.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
+    if (document.slot !== null) {
+      exiger(!emplacements.has(document.slot), 'EMPLACEMENT_DEJA_OCCUPE')
+      emplacements.add(document.slot)
+    }
+    exiger(entier(document.version, 1) && (document.manualRank === null || entier(document.manualRank)) &&
+      uuidValide(document.createdBy) && uuidValide(document.updatedBy) &&
+      instantValide(document.createdAt) && instantValide(document.updatedAt) &&
+      lireInstant(document.updatedAt) >= lireInstant(document.createdAt) &&
+      dateOptionnelle(document.withdrawnAt), 'METADONNEES_DOCUMENT_INVALIDES')
+    exiger(document.trash === null || (forme(document.trash, ['trashedAt']) &&
+      instantValide(document.trash.trashedAt)), 'CORBEILLE_INVALIDE')
+    validerContenu(document.draft, files, id, false)
+    validerContenu(document.current, files, id, true)
+    validerContenu(document.next, files, id, true)
+    if (document.current && document.next) {
+      exiger(lireInstant(document.next.startAt) > lireInstant(document.current.startAt), 'ORDRE_PUBLICATIONS_INVALIDE')
+    }
+  }
+}
+
+function validerFichiers(files, documents) {
+  for (const [id, fichier] of Object.entries(files)) {
+    exiger(uuidValide(id) && forme(fichier, ['documentId', 'pathname', 'mediaType', 'sizeBytes',
+      'sha256', 'etag', 'createdAt']), 'FICHIER_INVALIDE')
+    exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
+      fichier.pathname === cheminFichier(fichier.documentId, id) && TYPES_FICHIER.includes(fichier.mediaType) &&
+      entier(fichier.sizeBytes, 1) && fichier.sizeBytes <= OCTETS_MAX &&
+      empreinte(fichier.sha256) && texte(fichier.etag) && instantValide(fichier.createdAt), 'METADONNEES_FICHIER_INVALIDES')
+  }
+}
+
+function validerOperations(catalogue) {
+  for (const [categorie, revision] of Object.entries(catalogue.categoryRevisions)) {
+    exiger(categorieConnue(categorie) && entier(revision), 'REVISION_CATEGORIE_INVALIDE')
+  }
+  const evenements = new Set()
+  for (const evenement of catalogue.documentEvents) {
+    exiger(forme(evenement, ['id', 'actor', 'action', 'documentId', 'category', 'at']) &&
+      uuidValide(evenement.id) && !evenements.has(evenement.id) && uuidValide(evenement.actor) &&
+      (evenement.action === 'reordonner' ? evenement.documentId === null : uuidValide(evenement.documentId)) &&
+      texte(evenement.action) &&
+      categorieConnue(evenement.category) && instantValide(evenement.at), 'EVENEMENT_INVALIDE')
+    evenements.add(evenement.id)
+  }
+  const operations = new Set()
+  for (const operation of catalogue.recentOperations) {
+    exiger(forme(operation, ['id', 'actor', 'action', 'digest', 'result', 'expiresAt']) &&
+      uuidValide(operation.id) && !operations.has(operation.id) &&
+      uuidValide(operation.actor) && texte(operation.action) && empreinte(operation.digest) &&
+      instantValide(operation.expiresAt), 'OPERATION_INVALIDE')
+    operations.add(operation.id)
+    const resultat = operation.result
+    if (operation.action === 'reordonner') {
+      exiger(forme(resultat, ['category', 'categoryRevision']) && categorieConnue(resultat.category) &&
+        entier(resultat.categoryRevision, 1), 'OPERATION_INVALIDE')
+    } else {
+      exiger(forme(resultat, ['documentId', 'version']) && uuidValide(resultat.documentId) &&
+        entier(resultat.version, 1), 'OPERATION_INVALIDE')
+    }
+  }
+}
+
+export function referencesFichiers(catalogue) {
+  const ids = new Set()
+  for (const document of Object.values(catalogue.documents)) {
+    for (const contenu of [document.draft, document.current, document.next]) {
+      if (contenu?.fileId) ids.add(contenu.fileId)
+    }
+  }
+  return ids
+}
+
+function validerMaintenance(catalogue) {
+  const { maintenance, pendingUploads, garbage, files } = catalogue
+  const champsMaintenance = ['lock', 'scanCursor', 'lastSuccessfulAt', 'lastAttemptAt']
+  if (Object.hasOwn(maintenance ?? {}, 'purge')) {
+    champsMaintenance.push('purge')
+    const { purge } = maintenance
+    exiger(forme(purge, ['lease', 'cutoff', 'cursor', 'hadFailures', 'lastRun', 'lastSuccess']) &&
+      typeof purge.hadFailures === 'boolean' &&
+      dateOptionnelle(purge.cutoff) && dateOptionnelle(purge.lastSuccess) &&
+      (purge.cursor === null || (forme(purge.cursor, ['eligibleAt', 'pathname']) &&
+        instantValide(purge.cursor.eligibleAt) && identifiantsChemin(purge.cursor.pathname))) &&
+      (purge.lease === null || (forme(purge.lease, ['id', 'expiresAt']) &&
+        uuidValide(purge.lease.id) && instantValide(purge.lease.expiresAt))) &&
+      (purge.lastRun === null || (forme(purge.lastRun, ['id', 'at', 'status', 'resolved', 'failed']) &&
+        uuidValide(purge.lastRun.id) && instantValide(purge.lastRun.at) &&
+        ['termine', 'partiel', 'echec'].includes(purge.lastRun.status) &&
+        entier(purge.lastRun.resolved) && entier(purge.lastRun.failed))), 'PURGE_INVALIDE')
+  }
+  exiger(forme(maintenance, champsMaintenance) &&
+    texteOptionnel(maintenance.scanCursor) && dateOptionnelle(maintenance.lastSuccessfulAt) &&
+    dateOptionnelle(maintenance.lastAttemptAt) && (maintenance.lock === null ||
+      (forme(maintenance.lock, ['owner', 'expiresAt']) && uuidValide(maintenance.lock.owner) &&
+        instantValide(maintenance.lock.expiresAt))), 'MAINTENANCE_INVALIDE')
+
+  const operationsEnCours = new Set()
+  for (const [id, depot] of Object.entries(pendingUploads)) {
+    exiger(uuidValide(id) && forme(depot, ['documentId', 'pathname', 'operationId', 'actor', 'scopeKey', 'expectedVersion', 'createdAt', 'expiresAt']) &&
+      uuidValide(depot.documentId) && depot.pathname === cheminFichier(depot.documentId, id) &&
+      Object.hasOwn(catalogue.documents, depot.documentId) && !Object.hasOwn(files, id) &&
+      uuidValide(depot.operationId) && !operationsEnCours.has(depot.operationId) && uuidValide(depot.actor) && empreinte(depot.scopeKey) &&
+      entier(depot.expectedVersion, 1) && instantValide(depot.createdAt) && instantValide(depot.expiresAt) &&
+      lireInstant(depot.expiresAt) > lireInstant(depot.createdAt), 'DEPOT_INVALIDE')
+    operationsEnCours.add(depot.operationId)
+  }
+
+  const references = referencesFichiers(catalogue)
+  const chemins = new Set()
+  for (const objetMarque of garbage) {
+    exiger(forme(objetMarque, ['pathname', 'etag', 'eligibleAt', 'markedAt', 'reason']), 'MARQUAGE_INVALIDE')
+    const chemin = identifiantsChemin(objetMarque.pathname)
+    exiger(chemin && !chemins.has(objetMarque.pathname) && !references.has(chemin.fichierId) &&
+      !Object.hasOwn(pendingUploads, chemin.fichierId) && texte(objetMarque.etag) &&
+      ['orphelin', 'depot_abandonne', 'version_sans_reference'].includes(objetMarque.reason) &&
+      instantValide(objetMarque.eligibleAt) && instantValide(objetMarque.markedAt) &&
+      lireInstant(objetMarque.markedAt) >= lireInstant(objetMarque.eligibleAt), 'MARQUAGE_INVALIDE')
+    const fichier = files[chemin.fichierId]
+    exiger(!fichier || (fichier.pathname === objetMarque.pathname && fichier.etag === objetMarque.etag), 'MARQUAGE_INCOHERENT')
+    chemins.add(objetMarque.pathname)
+  }
+}
+
+export function validerCatalogue(catalogue) {
+  exiger(objet(catalogue) && catalogue.schemaVersion === 1, 'VERSION_CATALOGUE_INCONNUE')
+  exiger(forme(catalogue, CHAMPS_CATALOGUE) && entier(catalogue.revision) && instantValide(catalogue.updatedAt) &&
+    [catalogue.documents, catalogue.files, catalogue.categoryRevisions, catalogue.pendingUploads].every(objet) &&
+    Array.isArray(catalogue.recentOperations) && Array.isArray(catalogue.documentEvents) &&
+    Array.isArray(catalogue.garbage), 'CATALOGUE_INVALIDE')
+  validerFichiers(catalogue.files, catalogue.documents)
+  validerDocuments(catalogue.documents, catalogue.files)
+  validerOperations(catalogue)
+  validerMaintenance(catalogue)
+  return catalogue
+}

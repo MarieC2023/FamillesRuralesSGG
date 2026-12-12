@@ -1,0 +1,302 @@
+import { createHash } from 'node:crypto'
+import { ErreurDocumentaire, objet } from './catalogue.js'
+import { exigerInstant, instantValide, lireInstant } from './dates.js'
+import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
+import { lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
+import { corbeilleRestaurable, normaliserPublication } from './regles.js'
+
+function exiger(condition, code) {
+  if (!condition) throw new ErreurDocumentaire(code)
+}
+
+function empreinteSessionValide(valeur) {
+  return typeof valeur === 'string' && /^[a-f0-9]{64}$/.test(valeur)
+}
+
+function intentionNormalisee(commande, scopeKey) {
+  exiger(objet(commande) && uuidValide(commande.documentId), 'INTENTION_INVALIDE')
+  const { action, documentId } = commande
+  if (action === 'creer' || action === 'modifier') {
+    const { title, altText } = commande
+    exiger(typeof title === 'string' && title.trim() && (altText === null ||
+      (typeof altText === 'string' && altText.trim())), 'CONTENU_INVALIDE')
+    const contenu = { title: title.trim(), altText: altText?.trim() ?? null }
+    if (action === 'creer') {
+      exiger(categorieConnue(commande.category) && emplacementValide(commande.category, commande.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
+      return { action, documentId, category: commande.category, slot: commande.slot, ...contenu }
+    }
+    exiger(Number.isSafeInteger(commande.version) && commande.version > 0, 'VERSION_INVALIDE')
+    return { action, documentId, version: commande.version, ...contenu }
+  }
+  if (action === 'rattacher') {
+    exiger(Number.isSafeInteger(commande.version) && commande.version > 0 && uuidValide(commande.fileId) &&
+      objet(commande.meta) && empreinteSessionValide(scopeKey), 'INTENTION_INVALIDE')
+    const { mediaType, sizeBytes, sha256, etag, createdAt } = commande.meta
+    return { action, documentId, version: commande.version, fileId: commande.fileId, scopeKey,
+      meta: { mediaType, sizeBytes, sha256, etag, createdAt } }
+  }
+  exiger(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer'].includes(action) && Number.isSafeInteger(commande.version) &&
+    commande.version > 0, 'INTENTION_INVALIDE')
+  if (action === 'publier' && (commande.startAt != null || commande.endAt != null)) {
+    const { startAt, endAt } = commande
+    exiger((startAt == null || instantValide(startAt)) && (endAt == null || instantValide(endAt)),
+      'DATES_PUBLICATION_INVALIDES')
+    return { action, documentId, version: commande.version,
+      ...(startAt == null ? {} : { startAt }), ...(endAt == null ? {} : { endAt }) }
+  }
+  return { action, documentId, version: commande.version }
+}
+
+function appliquer(catalogue, intention, document, acteur, operationId, maintenant) {
+  const { action, documentId, title, altText } = intention
+  if (action === 'creer') {
+    exiger(!document, 'CONFLIT_VERSION')
+    catalogue.documents[documentId] = {
+      category: intention.category, slot: intention.slot, version: 1, manualRank: null,
+      draft: { title, altText, fileId: null }, current: null, next: null, withdrawnAt: null, trash: null,
+      createdBy: acteur, updatedBy: acteur, createdAt: maintenant, updatedAt: maintenant
+    }
+    catalogue.categoryRevisions[intention.category] = (catalogue.categoryRevisions[intention.category] ?? 0) + 1
+    return catalogue.documents[documentId]
+  }
+  exiger(document && (action === 'restaurer' ? document.trash : !document.trash), 'DOCUMENT_INDISPONIBLE')
+  exiger(document.version === intention.version, 'CONFLIT_VERSION')
+  Object.assign(document, normaliserPublication(document, maintenant))
+  if (action === 'rattacher') {
+    const { fileId, meta } = intention
+    const reservation = catalogue.pendingUploads[fileId]
+    const pathname = cheminFichier(documentId, fileId)
+    exiger(reservation?.documentId === documentId && reservation.pathname === pathname &&
+      reservation.actor === acteur && reservation.operationId === operationId && reservation.scopeKey === intention.scopeKey &&
+      reservation.expectedVersion === intention.version &&
+      exigerInstant(meta.createdAt) >= exigerInstant(reservation.createdAt) && exigerInstant(meta.createdAt) <= exigerInstant(maintenant) &&
+      exigerInstant(maintenant) < exigerInstant(reservation.expiresAt) &&
+      !catalogue.files[fileId] && !catalogue.garbage.some(marqueur => marqueur.pathname === pathname),
+    'RESERVATION_INVALIDE')
+    exiger(document.draft, 'AUCUN_BROUILLON')
+    catalogue.files[fileId] = { ...meta, documentId, pathname }
+    document.draft.fileId = fileId
+    delete catalogue.pendingUploads[fileId]
+  } else if (action === 'modifier') {
+    document.draft = { title, altText, fileId: document.draft?.fileId ?? document.current?.fileId ?? null }
+  } else if (action === 'publier') {
+    const fichier = catalogue.files[document.draft?.fileId]
+    exiger(fichier, 'AUCUN_FICHIER_VALIDE')
+    exiger(fichier.mediaType === 'application/pdf' || document.draft.altText, 'ALTERNATIVE_IMAGE_REQUISE')
+    exiger(!document.next, 'PROGRAMMATION_A_CONFIRMER')
+    const startAt = intention.startAt ?? maintenant
+    const endAt = intention.endAt ?? null
+    exiger(lireInstant(startAt) >= lireInstant(maintenant) &&
+      (endAt === null || lireInstant(endAt) > lireInstant(startAt)), 'DATES_PUBLICATION_INVALIDES')
+    const publication = { ...document.draft, startAt, endAt }
+    if (lireInstant(startAt) > lireInstant(maintenant)) {
+      if (document.withdrawnAt !== null) document.current = null
+      document.next = publication
+    } else {
+      document.current = publication
+    }
+    document.withdrawnAt = null
+  } else if (action === 'annuler_programmation') {
+    exiger(document.next, 'PROGRAMMATION_ABSENTE')
+    document.next = null
+  } else if (action === 'mettre_corbeille') {
+    document.trash = { trashedAt: maintenant }
+  } else if (action === 'restaurer') {
+    exiger(corbeilleRestaurable(document, maintenant), 'CORBEILLE_EXPIREE')
+    document.trash = null
+  } else {
+    document.withdrawnAt = maintenant
+  }
+  if (action === 'mettre_corbeille' || action === 'restaurer') {
+    catalogue.categoryRevisions[document.category] = (catalogue.categoryRevisions[document.category] ?? 0) + 1
+  }
+  document.updatedAt = maintenant
+  document.updatedBy = acteur
+  document.version++
+  return document
+}
+
+export async function executerIntention(stockage, { commande, acteur, operationId, maintenant, autoriser, scopeKey }) {
+  const instant = exigerInstant(maintenant)
+  exiger(uuidValide(acteur) && uuidValide(operationId) && typeof autoriser === 'function', 'AUTORISATION_REQUISE')
+  const intention = intentionNormalisee(commande, scopeKey)
+  const { action, documentId } = intention
+  const suivi = suiviOperation({ intention, acteur, operationId, instant })
+
+  async function verifierAcces(catalogue) {
+    const document = catalogue.documents[documentId]
+    const categorie = document?.category ?? intention.category
+    exiger(categorie && await autoriser({ action, acteur, documentId, categorie }) === true, 'DOCUMENT_INDISPONIBLE')
+    return document
+  }
+
+  let cible
+  return modifierCatalogue(stockage, {
+    maintenant,
+    async preparer(catalogue) {
+      const document = await verifierAcces(catalogue)
+      const precedent = suivi.relire(catalogue)
+      if (precedent) return { changement: false, resultat: precedent }
+
+      cible = document?.category ?? intention.category
+      const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant)
+      const resultat = { documentId, version: modifie.version }
+      suivi.consigner(catalogue, { resultat, documentId, categorie: cible, maintenant })
+      return { changement: true, resultat }
+    },
+    async avantEcriture() {
+      exiger(await autoriser({ action, acteur, documentId, categorie: cible }) === true, 'DOCUMENT_INDISPONIBLE')
+    },
+    async reconcilier(catalogue) {
+      await verifierAcces(catalogue)
+      return suivi.relire(catalogue)
+    }
+  })
+}
+
+function suiviOperation({ intention, acteur, operationId, instant }) {
+  const digest = createHash('sha256').update(JSON.stringify(intention)).digest('hex')
+  const { action } = intention
+  return {
+    relire(catalogue) {
+      const precedent = catalogue.recentOperations.find(operation => operation.id === operationId)
+      if (!precedent) return null
+      exiger(precedent.actor === acteur && precedent.digest === digest &&
+        precedent.action === action, 'CLE_OPERATION_DEJA_UTILISEE')
+      exiger(instant < lireInstant(precedent.expiresAt), 'INTENTION_EXPIREE')
+      return precedent.result
+    },
+    consigner(catalogue, { resultat, documentId, categorie, maintenant }) {
+      exiger(!catalogue.documentEvents.some(evenement => evenement.id === operationId), 'INTENTION_EXPIREE')
+      catalogue.recentOperations.push({
+        id: operationId, actor: acteur, action, digest, result: resultat,
+        expiresAt: new Date(instant + JOUR_MS).toISOString()
+      })
+      catalogue.documentEvents.push({ id: operationId, actor: acteur, action, documentId, category: categorie, at: maintenant })
+    }
+  }
+}
+
+export async function reordonnerCategorie(stockage, options) {
+  const { categorie, categoryRevision, documentIds, acteur, operationId, maintenant, autoriser } = options
+  const instant = exigerInstant(maintenant)
+  exiger(categorieConnue(categorie) && Number.isSafeInteger(categoryRevision) && categoryRevision >= 0 &&
+    Array.isArray(documentIds) && documentIds.every(uuidValide) && new Set(documentIds).size === documentIds.length &&
+    uuidValide(acteur) && uuidValide(operationId) && typeof autoriser === 'function', 'ORDRE_INVALIDE')
+
+  const action = 'reordonner'
+  const intention = { action, categorie, categoryRevision, documentIds: [...documentIds] }
+  const suivi = suiviOperation({ intention, acteur, operationId, instant })
+  const rangs = new Map(intention.documentIds.map((id, rang) => [id, rang]))
+  async function autoriserOrdre() {
+    exiger(await autoriser({ action, acteur, categorie }) === true, 'DOCUMENT_INDISPONIBLE')
+  }
+  return modifierCatalogue(stockage, {
+    maintenant,
+    async preparer(catalogue) {
+      await autoriserOrdre()
+      const precedent = suivi.relire(catalogue)
+      if (precedent) return { changement: false, resultat: precedent }
+      exiger((catalogue.categoryRevisions[categorie] ?? 0) === categoryRevision, 'CONFLIT_ORDRE')
+      for (const id of rangs.keys()) {
+        const document = catalogue.documents[id]
+        exiger(document?.category === categorie && !document.trash, 'DOCUMENT_INDISPONIBLE')
+      }
+      for (const [id, document] of Object.entries(catalogue.documents)) {
+        if (document.category === categorie && !document.trash) document.manualRank = rangs.get(id) ?? null
+      }
+      catalogue.categoryRevisions[categorie] = categoryRevision + 1
+      const resultat = { category: categorie, categoryRevision: categoryRevision + 1 }
+      suivi.consigner(catalogue, { resultat, documentId: null, categorie, maintenant })
+      return { changement: true, resultat }
+    },
+    avantEcriture: autoriserOrdre,
+    async reconcilier(catalogue) {
+      await autoriserOrdre()
+      return suivi.relire(catalogue)
+    }
+  })
+}
+
+export async function reserverDepot(stockage, options) {
+  const { documentId, fileId, acteur, operationId, scopeKey, version, maintenant, expiresAt, autoriser } = options
+  const instant = exigerInstant(maintenant)
+  const expiration = exigerInstant(expiresAt)
+  exiger([documentId, fileId, acteur, operationId].every(uuidValide) &&
+    empreinteSessionValide(scopeKey) &&
+    Number.isSafeInteger(version) && version > 0 && expiration > instant && expiration <= instant + JOUR_MS &&
+    typeof autoriser === 'function', 'RESERVATION_INVALIDE')
+  const pathname = cheminFichier(documentId, fileId)
+  let categorie
+
+  async function verifierAcces() {
+    exiger(categorie && await autoriser({ action: 'rattacher', acteur, documentId, categorie }) === true,
+      'DOCUMENT_INDISPONIBLE')
+  }
+
+  function correspond(depot) {
+    return depot?.pathname === pathname && depot.operationId === operationId && depot.actor === acteur &&
+      depot.scopeKey === scopeKey && depot.expectedVersion === version && instant < lireInstant(depot.expiresAt)
+  }
+
+  return modifierCatalogue(stockage, {
+    maintenant,
+    async preparer(catalogue) {
+      const document = catalogue.documents[documentId]
+      categorie = document?.category
+      await verifierAcces()
+      exiger(document.draft && !document.trash && document.version === version, 'CONFLIT_VERSION')
+      const precedent = catalogue.pendingUploads[fileId]
+      if (correspond(precedent)) return { changement: false, resultat: { pathname, expiresAt: precedent.expiresAt } }
+      const depots = Object.values(catalogue.pendingUploads)
+      exiger(!precedent && !catalogue.recentOperations.some(operation => operation.id === operationId) && !catalogue.files[fileId] &&
+        !depots.some(depot => depot.operationId === operationId) &&
+        !catalogue.garbage.some(marqueur => marqueur.pathname === pathname), 'RESERVATION_INVALIDE')
+      const actifs = depots.filter(depot => depot.scopeKey === scopeKey && instant < lireInstant(depot.expiresAt))
+      exiger(actifs.length < 2, 'PLAFOND_DEPOTS_ATTEINT')
+      catalogue.pendingUploads[fileId] = {
+        documentId, pathname, operationId, actor: acteur, scopeKey, expectedVersion: version,
+        createdAt: maintenant, expiresAt
+      }
+      return { changement: true, resultat: { pathname, expiresAt } }
+    },
+    avantEcriture: verifierAcces,
+    async reconcilier(catalogue) {
+      categorie = catalogue.documents[documentId]?.category
+      await verifierAcces()
+      const depot = catalogue.pendingUploads[fileId]
+      return correspond(depot) ? { pathname, expiresAt: depot.expiresAt } : null
+    }
+  })
+}
+
+async function chargerPrevisualisation(stockage, { documentId, acteur, version, vue, autoriser }) {
+  exiger(uuidValide(documentId) && uuidValide(acteur) && ['draft', 'current', 'next'].includes(vue) &&
+    typeof autoriser === 'function', 'PREVISUALISATION_INVALIDE')
+  const { catalogue } = await lireCatalogueOrigine(stockage)
+  const document = catalogue.documents[documentId]
+  exiger(document && !document.trash &&
+    await autoriser({ action: 'previsualiser', acteur, documentId, categorie: document.category }) === true,
+  'DOCUMENT_INDISPONIBLE')
+  exiger(document.version === version, 'CONFLIT_VERSION')
+  const contenu = document[vue]
+  exiger(contenu, 'VERSION_INDISPONIBLE')
+  return { document, contenu, fichier: catalogue.files[contenu.fileId] }
+}
+
+export async function previsualiserDocument(stockage, options) {
+  const { document, contenu, fichier } = await chargerPrevisualisation(stockage, options)
+  const { documentId, version, vue } = options
+  return {
+    documentId, version, vue, category: document.category, title: contenu.title, altText: contenu.altText,
+    mediaType: fichier?.mediaType ?? null, startAt: contenu.startAt ?? null, endAt: contenu.endAt ?? null
+  }
+}
+
+export async function lireFluxPrevisualisation(stockage, options) {
+  const { fichier } = await chargerPrevisualisation(stockage, options)
+  exiger(fichier, 'VERSION_INDISPONIBLE')
+  const stream = await stockage.lireFichier(fichier.pathname, fichier)
+  if (!stream) throw new ErreurDocumentaire('FICHIER_INDISPONIBLE')
+  return { stream, mediaType: fichier.mediaType, taille: fichier.sizeBytes }
+}

@@ -1,0 +1,192 @@
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { env } from 'node:process'
+import { BlobPreconditionFailedError, del, get, head, list, put } from '@vercel/blob'
+import { ErreurDocumentaire, validerCatalogue } from './catalogue.js'
+import { protegerOuvertureBlob } from './cible-blob.js'
+import { STORES_BLOB_APPROUVES } from './stores-blob-approuves.js'
+import { identifiantsChemin, OCTETS_MAX, TYPES_FICHIER } from './referentiel.js'
+
+const CATALOGUE = 'catalogue/v1.json'
+const PREFIXE_FICHIERS = 'fichiers/'
+const MAX_CATALOGUE = 4_000_000
+
+function exiger(condition, code) {
+  if (!condition) throw new ErreurDocumentaire(code)
+}
+
+function verifierFichier(pathname) {
+  exiger(identifiantsChemin(pathname), 'CHEMIN_FICHIER_INVALIDE')
+}
+
+function verifierETag(etag) {
+  exiger(typeof etag === 'string' && /^"[!#-~]+"$/.test(etag), 'ETAG_BLOB_INVALIDE')
+}
+
+function verifierMutationSansRejeu() {
+  // SDK 2.4.0 relance sinon les mutations au niveau transport, avant leur réconciliation métier.
+  exiger(env.VERCEL_BLOB_RETRIES === '0', 'POLITIQUE_REJEU_BLOB_INVALIDE')
+}
+
+async function lireOctets(stream, limite) {
+  const lecteur = stream.getReader()
+  const morceaux = []
+  let taille = 0
+  try {
+    for (;;) {
+      const { value, done } = await lecteur.read()
+      if (done) return Buffer.concat(morceaux, taille)
+      taille += value.byteLength
+      exiger(taille <= limite, 'OBJET_BLOB_TROP_VOLUMINEUX')
+      morceaux.push(value)
+    }
+  } catch (erreur) {
+    await lecteur.cancel().catch(() => {})
+    throw erreur
+  } finally {
+    lecteur.releaseLock()
+  }
+}
+
+function construireStockage({ token, access, storeId }) {
+  const options = () => ({ token, abortSignal: AbortSignal.timeout(4000) })
+  const origine = 'https://' + storeId.toLowerCase() + '.private.blob.vercel-storage.com'
+
+  async function lire(pathname) {
+    let reponse
+    try {
+      reponse = await get(pathname, { ...options(), access, useCache: false })
+    } catch {
+      throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
+    }
+    if (!reponse) return null
+    if (reponse.statusCode !== 200 || reponse.blob.pathname !== pathname ||
+        reponse.blob.url !== origine + '/' + pathname) {
+      await reponse.stream?.cancel().catch(() => {})
+      throw new ErreurDocumentaire('REPONSE_BLOB_INVALIDE')
+    }
+    return reponse
+  }
+
+  async function ecrire(pathname, octets, contentType, conditions) {
+    verifierMutationSansRejeu()
+    try {
+      const resultat = await put(pathname, octets, {
+        ...options(), access, contentType, addRandomSuffix: false, ...conditions
+      })
+      exiger(resultat.pathname === pathname && resultat.url === origine + '/' + pathname, 'REPONSE_BLOB_INVALIDE')
+      verifierETag(resultat.etag)
+      return resultat.etag
+    } catch (erreur) {
+      if (erreur instanceof BlobPreconditionFailedError && conditions.ifMatch) {
+        throw new ErreurDocumentaire('ETAG_CONFLIT')
+      }
+      // Même une réponse perdue après écriture doit être relue avant nouvelle tentative.
+      throw new ErreurDocumentaire('ECRITURE_INCERTAINE')
+    }
+  }
+
+  return {
+    async lireCatalogue() {
+      const resultat = await lire(CATALOGUE)
+      if (!resultat) return null
+      const { blob, stream } = resultat
+      try {
+        verifierETag(blob.etag)
+        const octets = await lireOctets(stream, MAX_CATALOGUE)
+        return { etag: blob.etag, catalogue: validerCatalogue(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(octets))) }
+      } catch {
+        if (!stream.locked) await stream.cancel().catch(() => {})
+        throw new ErreurDocumentaire('CATALOGUE_INVALIDE')
+      }
+    },
+    async ecrireCatalogue(catalogue, { ifMatch } = {}) {
+      verifierETag(ifMatch)
+      const octets = Buffer.from(JSON.stringify(validerCatalogue(catalogue)))
+      exiger(octets.length <= MAX_CATALOGUE, 'CATALOGUE_TROP_VOLUMINEUX')
+      return ecrire(CATALOGUE, octets, 'application/json', { allowOverwrite: true, ifMatch })
+    },
+    // Les octets de ce port ont déjà été validés par le futur appelant autorisé.
+    async deposerFichier(pathname, octetsValides, mediaType) {
+      verifierFichier(pathname)
+      exiger(octetsValides instanceof Uint8Array && octetsValides.length > 0 &&
+        octetsValides.length <= OCTETS_MAX && TYPES_FICHIER.includes(mediaType), 'METADONNEES_FICHIER_INVALIDES')
+      const octets = Buffer.from(octetsValides)
+      const etag = await ecrire(pathname, octets, mediaType, { allowOverwrite: false })
+      return { etag, mediaType, sizeBytes: octets.length, sha256: createHash('sha256').update(octets).digest('hex') }
+    },
+    async verifierDepot(pathname, attendu) {
+      verifierFichier(pathname)
+      exiger(Number.isSafeInteger(attendu?.sizeBytes) && attendu.sizeBytes > 0 && attendu.sizeBytes <= OCTETS_MAX &&
+        TYPES_FICHIER.includes(attendu.mediaType) && typeof attendu.sha256 === 'string' &&
+        /^[a-f0-9]{64}$/.test(attendu.sha256), 'METADONNEES_FICHIER_INVALIDES')
+      const resultat = await lire(pathname)
+      if (!resultat) return null
+      const { blob, stream } = resultat
+      const octets = await lireOctets(stream, attendu.sizeBytes)
+      verifierETag(blob.etag)
+      const sha256 = createHash('sha256').update(octets).digest('hex')
+      exiger(octets.length === attendu.sizeBytes && blob.contentType === attendu.mediaType &&
+        sha256 === attendu.sha256, 'OBJET_MODIFIE')
+      let meta
+      try {
+        meta = await head(pathname, options())
+      } catch {
+        throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
+      }
+      exiger(meta.etag === blob.etag && meta.pathname === pathname && meta.url === origine + '/' + pathname &&
+        Number.isFinite(meta.uploadedAt.getTime()), 'OBJET_MODIFIE')
+      return { etag: blob.etag, mediaType: attendu.mediaType, sizeBytes: octets.length, sha256,
+        createdAt: meta.uploadedAt.toISOString() }
+    },
+    async lireFichier(pathname, attendu) {
+      verifierFichier(pathname)
+      verifierETag(attendu?.etag)
+      const resultat = await lire(pathname)
+      if (!resultat) return null
+      const { blob, stream } = resultat
+      if (blob.etag !== attendu.etag || blob.size !== attendu.sizeBytes || blob.contentType !== attendu.mediaType) {
+        await stream.cancel().catch(() => {})
+        throw new ErreurDocumentaire('OBJET_MODIFIE')
+      }
+      return stream
+    },
+    async listerFichiers({ prefixe, curseur, limite } = {}) {
+      exiger(prefixe === PREFIXE_FICHIERS && Number.isSafeInteger(limite) && limite > 0 && limite <= 1000 &&
+        (curseur === null || typeof curseur === 'string' && curseur.length > 0), 'PAGE_STOCKAGE_INVALIDE')
+      try {
+        const resultat = await list({ ...options(), prefix: prefixe, limit: limite, cursor: curseur ?? undefined })
+        return {
+          objets: resultat.blobs.map(({ pathname, etag, uploadedAt }) => ({ pathname, etag, createdAt: uploadedAt.toISOString() })),
+          suivant: resultat.hasMore ? resultat.cursor : null
+        }
+      } catch {
+        throw new ErreurDocumentaire('LISTE_BLOB_INDISPONIBLE')
+      }
+    },
+    async supprimerFichier(pathname, { ifMatch } = {}) {
+      verifierFichier(pathname)
+      verifierETag(ifMatch)
+      verifierMutationSansRejeu()
+      try {
+        await del(origine + '/' + pathname, { ...options(), ifMatch })
+      } catch (erreur) {
+        if (erreur instanceof BlobPreconditionFailedError) throw new ErreurDocumentaire('OBJET_MODIFIE')
+        // L’accusé peut avoir été perdu. Seule la relecture ci-dessous tranche l’absence.
+      }
+      let residu
+      try {
+        residu = await lire(pathname)
+      } catch {
+        throw new ErreurDocumentaire('SUPPRESSION_A_RECONCILIER')
+      }
+      if (residu) {
+        await residu.stream.cancel().catch(() => {})
+        throw new ErreurDocumentaire('SUPPRESSION_A_RECONCILIER')
+      }
+      return { etat: 'supprime' }
+    }
+  }
+}
+
+export const ouvrirStockageBlob = protegerOuvertureBlob(STORES_BLOB_APPROUVES, construireStockage)
