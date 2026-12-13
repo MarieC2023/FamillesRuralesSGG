@@ -77,9 +77,25 @@ export const sourceDocuments = {
       objet: { version: document.version, categorie: document.category, sources, pages, annexes, originauxPublics }
     }).then(relire)
   },
-  preparerPiece(document, { id, fichier, usage }) {
+  reprendreComposition(document, signal) {
+    return appeler('/' + document.id + '/composer-local?version=' + document.version, { signal })
+      .catch(echec => {
+        if (echec.statut === 405) return null
+        throw echec
+      })
+  },
+  ordonnerComposition(document, objet) {
+    return appeler('/' + document.id + '/composer-local', { method:'PUT', objet,
+      headers:{ 'x-document-version':document.version } })
+  },
+  recommencerComposition(document) {
+    return appeler('/' + document.id + '/composer-local', { method:'DELETE',
+      headers:{ 'x-document-version':document.version } })
+  },
+  preparerPiece(document, { id, fichier, usage, remplacer }) {
     return appeler('/'+document.id+'/composer-local',{ method:'POST', corps:fichier,
-      headers:{ 'x-document-version':document.version,'x-document-file-id':id,'x-usage-fichier':usage } })
+      headers:{ 'x-document-version':document.version,'x-document-file-id':id,'x-usage-fichier':usage,
+        'x-nom-fichier':encodeURIComponent(fichier.name), ...(remplacer ? { 'x-remplacer-fichier':remplacer } : {}) } })
   },
   enregistrerComposition(document, commande, operation) {
     return appeler('/'+document.id+'/composer-local',{ method:'POST', objet:commande, operation,

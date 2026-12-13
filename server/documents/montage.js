@@ -40,6 +40,7 @@ const erreursMetier = new Map([
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
   ['RETOUR_DEPOT_REFUSE', 403], ['DEPOT_INCOMPLET', 409], ['OBJET_MODIFIE', 409], ['APERCU_NON_VERIFIE', 422],
   ['TAILLE_DOSSIER_INVALIDE', 413], ['USAGE_FICHIER_REFUSE', 403], ['ORIGINAL_PUBLIC_INVALIDE', 400],
+  ['PREPARATION_EXPIREE', 410], ['PREPARATION_EN_FINALISATION', 409],
   ['COMPOSITION_DOSSIER_INVALIDE', 409], ['RESERVATION_INVALIDE', 409], ['PLAFOND_DEPOTS_ATTEINT', 429]
 ])
 
@@ -310,6 +311,17 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
           const image = await compositionLocale.lire(stockage,options,composition[2],Number(composition[3]))
           return new Response(image,{ headers:{ ...prive,'Content-Type':'image/webp' } })
         }
+        if (!composition[2] && request.method === 'GET' && url.searchParams.size === 1 && compositionLocale.reprendre) {
+          return json(200, await compositionLocale.reprendre(stockage, options))
+        }
+        if (!composition[2] && request.method === 'DELETE' && !url.search && compositionLocale.recommencer) {
+          return json(200, await compositionLocale.recommencer(stockage, options))
+        }
+        if (!composition[2] && request.method === 'PUT' && !url.search && compositionLocale.ordonner) {
+          const etat = await lireObjet(request, ['revision', 'fichiers', 'pages', 'annexes'])
+          if (!Number.isSafeInteger(etat?.revision)) return erreur(400, 'INTENTION_INVALIDE')
+          return json(200, await compositionLocale.ordonner(stockage, options, etat))
+        }
         if (request.method !== 'POST' || composition[2] || url.search) return erreur(405,'METHODE_REFUSEE')
         const usage = request.headers.get('x-usage-fichier')
         const id = request.headers.get('x-document-file-id')
@@ -317,10 +329,15 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
           if (!['visuel','annexe'].includes(usage) || !uuidValide(id)) return erreur(400,'INTENTION_INVALIDE')
           const octets = await lireOctets(request,OCTETS_MAX)
           if (!octets) return erreur(400,'TAILLE_FICHIER_INVALIDE')
-          return json(200, await compositionLocale.preparer(stockage,options,{ id,octets,usage }))
+          const nomEncode = request.headers.get('x-nom-fichier') ?? ''
+          const remplacer = request.headers.get('x-remplacer-fichier')
+          if (nomEncode.length > 1024 || remplacer !== null && !uuidValide(remplacer)) return erreur(400, 'INTENTION_INVALIDE')
+          let nom
+          try { nom = decodeURIComponent(nomEncode) } catch { return erreur(400, 'INTENTION_INVALIDE') }
+          return json(200, await compositionLocale.preparer(stockage,options,{ id,octets,usage,nom,remplacer }))
         }
         const operationId = request.headers.get('idempotency-key')
-        const corps = await lireObjet(request,['fichiers','pages','annexes'])
+        const corps = await lireObjet(request, compositionLocale.reprendre ? ['revision'] : ['fichiers','pages','annexes'])
         if (!uuidValide(operationId) || !corps) return erreur(400,'INTENTION_INVALIDE')
         return json(200, await compositionLocale.terminer(stockage,{ ...options,operationId },corps))
       }

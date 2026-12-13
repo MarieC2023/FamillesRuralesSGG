@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const webp = '.pdf,.jpg,.jpeg,.png,.webp'
 const base = '/api/admin/documents/'
+const messageExpiration = 'La préparation a expiré. Recommencez pour sélectionner de nouveau vos fichiers.'
 
 function miniature(document, id, numero) {
   return base + document.id + '/composer-local/' + id + '/' + numero + '?version=' + document.version
@@ -14,13 +15,79 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
   const [enCours, setEnCours] = useState(false)
   const [operation, setOperation] = useState(null)
   const [message, setMessage] = useState('')
+  const [charge, setCharge] = useState(false)
+  const [expiree, setExpiree] = useState(false)
+  const [revision, setRevision] = useState(null)
+
+  function appliquerEtat(etat, pieceTerminee) {
+    setRevision(etat.revision)
+    setFichiers(anciens => [...etat.fichiers.map(fichier => ({ ...fichier, pret:true })),
+      ...(pieceTerminee ? anciens.filter(fichier => !fichier.pret && fichier.id !== pieceTerminee) : [])])
+    setPages(etat.pages)
+    setAnnexes(etat.annexes)
+    if (etat.finalisation) setOperation({ operation:{ id:etat.finalisation.operationId }, commande:{ revision:etat.revision } })
+  }
+
+  function afficherEchec(echec, messageParDefaut) {
+    if (echec.code === 'PREPARATION_EXPIREE') {
+      setExpiree(true)
+      setMessage(messageExpiration)
+    } else setMessage(messageParDefaut)
+  }
+
+  const { id, version } = document
+  useEffect(() => {
+    const controle = new AbortController()
+    source.reprendreComposition({ id, version }, controle.signal).then(etat => {
+      if (etat && !controle.signal.aborted) appliquerEtat(etat)
+    }).catch(echec => {
+      if (!controle.signal.aborted) afficherEchec(echec, 'La préparation ne peut pas être chargée.')
+    }).finally(() => { if (!controle.signal.aborted) setCharge(true) })
+    return () => controle.abort()
+  }, [source, id, version])
+
+  async function actualiser(fichiersChoisis, pagesChoisies, annexesChoisies) {
+    if (revision === null) {
+      setFichiers(fichiersChoisis)
+      setPages(pagesChoisies)
+      setAnnexes(annexesChoisies)
+      return
+    }
+    setEnCours(true)
+    setMessage('')
+    try {
+      appliquerEtat(await source.ordonnerComposition(document, {
+        revision, fichiers:fichiersChoisis.filter(fichier => fichier.pret).map(fichier => fichier.id),
+        pages:pagesChoisies, annexes:annexesChoisies
+      }))
+    } catch (echec) {
+      afficherEchec(echec, 'La préparation a changé. Fermez puis rouvrez le dossier pour reprendre.')
+    } finally { setEnCours(false) }
+  }
+
+  async function recommencer() {
+    setEnCours(true)
+    try {
+      appliquerEtat(await source.recommencerComposition(document))
+      setExpiree(false)
+      setOperation(null)
+      setMessage('')
+    } catch (echec) {
+      afficherEchec(echec, 'Fermez puis rouvrez le dossier avant de recommencer.')
+    } finally { setEnCours(false) }
+  }
 
   async function preparer(elements, remplacer = null) {
     setEnCours(true)
     setMessage('')
     try {
       for (const element of elements) {
-        const numeros = await source.preparerPiece(document, element)
+        const resultat = await source.preparerPiece(document, element)
+        if (!Array.isArray(resultat)) {
+          appliquerEtat(resultat, element.id)
+          continue
+        }
+        const numeros = resultat
         setFichiers(anciens => anciens.map(fichier=>fichier.id === element.id ? { ...fichier, pret:true } : fichier)
           .filter(fichier=>fichier.id !== remplacer))
         setPages(anciennes => [...anciennes.filter(page=>page.fichier !== remplacer),
@@ -28,6 +95,10 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
         if (element.usage === 'annexe') setAnnexes(anciennes => [...anciennes.filter(id=>id !== remplacer),element.id])
       }
     } catch (echec) {
+      if (echec.code === 'PREPARATION_EXPIREE') {
+        afficherEchec(echec)
+        return
+      }
       setMessage(({ PLAFOND_DEPOTS_ATTEINT:'Le traitement est occupé. Réessayez le fichier.',
         STRUCTURE_FICHIER_INVALIDE:'Ce fichier ne respecte pas les contrôles de contenu.',
         TAILLE_DOSSIER_INVALIDE:'La composition dépasse le volume autorisé.',
@@ -46,18 +117,19 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
 
   function deplacer(position, delta) {
     const voisin = position+delta
-    setPages(anciennes => {
-      const copie = [...anciennes]
-      const [page] = copie.splice(position,1)
-      copie.splice(voisin,0,page)
-      return copie
-    })
+    const copie = [...pages]
+    const [page] = copie.splice(position,1)
+    copie.splice(voisin,0,page)
+    return actualiser(fichiers, copie, annexes)
   }
 
   function retirerFichier(id) {
-    setFichiers(anciens=>anciens.filter(fichier=>fichier.id!==id))
-    setPages(anciennes=>anciennes.filter(page=>page.fichier!==id))
-    setAnnexes(anciennes=>anciennes.filter(annexe=>annexe!==id))
+    if (!fichiers.find(fichier => fichier.id === id)?.pret) {
+      setFichiers(anciens => anciens.filter(fichier => fichier.id !== id))
+      return
+    }
+    return actualiser(fichiers.filter(fichier=>fichier.id!==id), pages.filter(page=>page.fichier!==id),
+      annexes.filter(annexe=>annexe!==id))
   }
 
   async function enregistrer() {
@@ -65,14 +137,19 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
     setMessage('')
     const choix = pages.filter(page=>!page.retiree).map(({ fichier,numero })=>({ fichier,numero }))
     const utilises = new Set([...choix.map(page=>page.fichier),...annexes])
-    const demande = operation ?? { operation:source.creerOperation(document), commande:{
+    const commande = revision === null ? {
       fichiers:fichiers.filter(fichier=>utilises.has(fichier.id)).map(({ id,fichier })=>({ id,nom:fichier.name })),
       pages:choix, annexes
-    } }
+    } : { revision }
+    const demande = operation ?? { operation:source.creerOperation(document), commande }
     setOperation(demande)
     try { confirmer(await source.enregistrerComposition(document, demande.commande, demande.operation)) }
     catch (echec) {
       if (echec.statut >= 400 && echec.statut < 500) setOperation(null)
+      if (echec.code === 'PREPARATION_EXPIREE') {
+        afficherEchec(echec)
+        return
+      }
       setMessage(echec.code === 'CONFLIT_VERSION' ? 'Le document a changé. Rouvrez-le avant de poursuivre.' :
         echec.statut >= 400 && echec.statut < 500 ? ({
           TAILLE_DOSSIER_INVALIDE:'La composition dépasse le volume autorisé.',
@@ -85,12 +162,16 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
     } finally { setEnCours(false) }
   }
 
-  const verrou = enCours || Boolean(operation)
-  const nom = id => fichiers.find(fichier=>fichier.id===id)?.fichier.name
+  const verrou = !charge || expiree || enCours || Boolean(operation)
+  const nom = id => {
+    const element = fichiers.find(fichier=>fichier.id===id)
+    return element?.nom ?? element?.fichier?.name
+  }
   return <section className="gestion-carte mt-3" aria-label="Pages et annexes">
     <h3>Pages et annexes</h3>
     {message && <p role="alert">{message}</p>}
     {enCours && <p role="status">Préparation en cours…</p>}
+    {expiree && <button type="button" disabled={enCours} onClick={recommencer}>Recommencer la préparation</button>}
     <fieldset disabled={verrou}>
       <div className="d-flex flex-wrap gap-3">
         <label>Ajouter des PDF ou des images<input className="form-control" type="file" multiple accept={webp}
@@ -99,11 +180,11 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
           onChange={event=>ajouter(event.target,'annexe')} /></label>
       </div>
       {fichiers.length > 0 && <ul className="gestion-liste mt-3">{fichiers.map(element=><li key={element.id}>
-        <strong>{element.fichier.name}</strong>
+        <strong>{nom(element.id)}</strong>
         <div className="d-flex flex-wrap gap-2">
           {!element.pret && <button type="button" onClick={()=>preparer([element],element.remplacer)}>Réessayer</button>}
           <button type="button" onClick={()=>retirerFichier(element.id)}>Enlever le fichier</button>
-          {element.pret && <label>Remplacer <span className="visually-hidden">{element.fichier.name}</span>
+          {element.pret && <label>Remplacer <span className="visually-hidden">{nom(element.id)}</span>
             <input type="file" accept={element.usage==='annexe'?'.pdf,.docx':webp}
               onChange={event=>ajouter(event.target,element.usage,element.id)} />
           </label>}
@@ -121,7 +202,7 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
                 <button type="button" aria-label={'Descendre '+libelle} disabled={position===pages.length-1}
                   onClick={()=>deplacer(position,1)}>Descendre</button></>}
               <button type="button" aria-label={(page.retiree?'Restaurer ':'Retirer ')+libelle}
-                onClick={()=>setPages(anciennes=>anciennes.map(element=>element===page ? { ...page,retiree:!page.retiree } : element))}>
+                onClick={()=>actualiser(fichiers, pages.map(element=>element===page ? { ...page,retiree:!page.retiree } : element), annexes)}>
                 {page.retiree?'Restaurer':'Retirer'}</button>
             </div>
           </div>
@@ -129,7 +210,7 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
       })}</ol>}
     </fieldset>
     <div className="d-flex flex-wrap gap-2">
-      <button type="button" disabled={enCours || !pages.some(page=>!page.retiree) || fichiers.some(fichier=>!fichier.pret)}
+      <button type="button" disabled={!charge || expiree || enCours || !pages.some(page=>!page.retiree) || fichiers.some(fichier=>!fichier.pret)}
         onClick={enregistrer}>{operation?'Vérifier la même demande':'Enregistrer et prévisualiser'}</button>
       <button type="button" disabled={enCours || Boolean(operation)} onClick={fermer}>Fermer</button>
     </div>

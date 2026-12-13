@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { creerCompositionLocale } from './composition-locale.mjs'
+import { creerCompositionPersistanteLocale } from './composition-persistante-locale.mjs'
+import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
 import { TYPE_DOCX } from '../../server/documents/referentiel.js'
@@ -14,8 +16,12 @@ const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env
 test('Chrome compose des PDF réels, une image et des annexes puis publie le carrousel dans l’ordre choisi', { timeout:120_000 }, async t => {
   const { FR_PDF_REEL: menu, FR_PDF_SUPPLEMENT: allergenes, FR_ANNEXE_DOCX: docx } = process.env
   assert(menu && allergenes && docx)
+  const qualification = await ouvrirQualificationPdf()
+  const pool = process.env.FR_PREPARATIONS_PG_PORT ? ouvrirPoolPostgresLocal() : null
+  if (pool) t.after(() => pool.end())
+  const compositionLocale = pool ? creerCompositionPersistanteLocale(qualification,pool) : creerCompositionLocale(qualification)
   const { hote, origine, releverCatalogue }=await lancerRecetteLocale({ modeCatalogue:'v3', pdfHistoriques:true,
-    cataloguePublic:true, exigerVisuel:true, compositionLocale:creerCompositionLocale(await ouvrirQualificationPdf()) })
+    cataloguePublic:true, exigerVisuel:true, compositionLocale })
   t.after(()=>hote.close())
   const { envoyer, evaluer, capture } = await ouvrirChromeRecette(t)
   await envoyer('Page.enable')
@@ -36,7 +42,11 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent==="Préparer plusieurs pages et annexes").click()')
   const selecteur = '[aria-label="Pages et annexes"]'
   await attendre(()=>evaluer('Boolean(document.querySelector('+JSON.stringify(selecteur)+'))'),'Sélecteur multifichier')
+  async function attendreComposition() {
+    await attendre(()=>evaluer('Boolean(document.querySelector('+JSON.stringify(selecteur+' fieldset:not(:disabled)')+'))'), 'Prête à modifier')
+  }
   async function choisir(index,fichiers) {
+    await attendreComposition()
     const { root } = await envoyer('DOM.getDocument')
     const { nodeIds } = await envoyer('DOM.querySelectorAll',{ nodeId:root.nodeId,selector:selecteur+' input[multiple]' })
     await envoyer('DOM.setFileInputFiles',{ nodeId:nodeIds[index],files:fichiers })
@@ -57,8 +67,16 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   await attendre(()=>evaluer('Boolean(document.querySelector("[aria-label=\\"Pages et annexes\\"] fieldset:not(:disabled)"))'),'Annexes prêtes',25_000)
   assert.equal(await evaluer('document.querySelectorAll("[aria-label=\\"Pages et annexes\\"] ul li strong").length'),5)
   await evaluer('document.querySelector("[aria-label^=\\\"Monter \\\"]:not(:disabled)").click()')
+  await attendreComposition()
   await evaluer('document.querySelector("[aria-label^=\\\"Retirer \\\"]").click()')
   await voir(3)
+  if (pool) {
+    await evaluer('[...document.querySelectorAll("[aria-label=\\"Pages et annexes\\"] button")].find(b=>b.textContent==="Fermer").click()')
+    await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent.startsWith("Préparer plusieurs pages")).click()')
+    await attendreComposition()
+    await voir(3)
+    assert.equal(await evaluer('document.querySelectorAll("[aria-label^=\\"Restaurer \\"]").length'),1)
+  }
   await evaluer('document.querySelector("[aria-label^=\\\"Restaurer \\\"]").click()')
   await voir(4)
   await capture('composition-pdf-images')

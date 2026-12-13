@@ -212,6 +212,14 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
       setEtat('erreur')
       return
     }
+    const sauvegarde = documents.find(document => document.id === brouillon.id) ?? documentInitial
+    if (sauvegarde && sauvegarde.id === brouillon.id && sauvegarde.version === brouillon.version &&
+        sauvegarde.avecBrouillon && sauvegarde.title === brouillon.title.trim()) {
+      setApercu(null)
+      setMessage('')
+      setComposition(true)
+      return
+    }
     setEtat('enregistrement')
     setMessage('')
     try {

@@ -11,7 +11,7 @@ const extensions = new Map([
 const pdf = 'application/pdf'
 const docx = TYPE_DOCX
 const entierPositif = valeur => Number.isSafeInteger(valeur) && valeur > 0
-const nomValide = nom => typeof nom === 'string' && nom.length > 0 && nom.length <= 255 &&
+export const nomValide = nom => typeof nom === 'string' && nom.length > 0 && nom.length <= 255 &&
   ![...nom].some(caractere => caractere.charCodeAt(0) < 32 || ['\x7f', '/', '\\'].includes(caractere))
 
 function exiger(condition, code) {
