@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { creerCompositionLocale } from './composition-locale.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
+import { TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { password } from '../auth/fixture-integration.mjs'
 
 const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
@@ -80,13 +82,18 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   })()`),'Page publique complète et brouillon privé')
   await capture('composition-page-privee')
   const etat = releverCatalogue()
-  const doc = Object.values(etat.documents).find(document=>document.draft?.title==='Composition locale')
+  const [documentId, doc] = Object.entries(etat.documents).find(([,document])=>document.draft?.title==='Composition locale')
   assert.equal(doc.draft.dossier.pages.length,4)
   assert(doc.draft.dossier.pages.some(page=>page.numero===2))
   assert.equal(doc.draft.dossier.originaux.length,4)
   assert.equal(doc.draft.dossier.annexes.length,2)
   const [premiere] = doc.draft.dossier.pages
   assert.notEqual(premiere.fichier,doc.draft.dossier.annexes[0])
+  const baseAnnexe = '/api/documents/' + documentId + '/fichiers/'
+  const fichierDocx = doc.draft.dossier.annexes.find(id=>etat.files[id].mediaType === TYPE_DOCX)
+  assert(fichierDocx)
+  const cheminAnnexe = baseAnnexe + fichierDocx
+  assert.equal((await fetch(origine+cheminAnnexe)).status,404)
   await evaluer('document.querySelector("button[value=publier]").click()')
   await attendre(()=>evaluer('document.querySelector(".atelier-documents [role=status]")?.textContent === "Publication enregistrée."'),'Publication atomique')
   await envoyer('Page.navigate',{ url:origine+'/RestaurantScolaire' })
@@ -96,4 +103,12 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   const annexe = await evaluer('document.querySelector(".plannings a[download$=docx]").getAttribute("href")')
   assert.deepEqual(Buffer.from(await (await fetch(origine+annexe)).arrayBuffer()),await readFile(docx))
   await capture('composition-carrousel-public')
+  assert.equal(annexe,cheminAnnexe)
+  const version = releverCatalogue().documents[documentId].version
+  const retrait = await evaluer(`fetch('/api/admin/documents/actions', {
+    method:'POST', headers:{ 'Content-Type':'application/json', 'Idempotency-Key':${JSON.stringify(randomUUID())} },
+    body:${JSON.stringify(JSON.stringify({ action:'retirer',documentId,version }))}
+  }).then(r=>r.status)`)
+  assert.equal(retrait,200)
+  assert.equal((await fetch(origine+annexe)).status,404)
 })
