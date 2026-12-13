@@ -15,6 +15,30 @@ React/Vite sert les pages statiques. Les clients `src/admin` consomment les cont
 
 `main` est la branche de production, `develop` la branche d’intégration de recette, les branches de travail et démonstrations restent isolées. Les consoles GitHub, Vercel et Neon sont accessibles à la personne habilitée. Le bilan d’exploitation doit citer le SHA déployé. Les quotas, le candidat de notification et les conditions d’usage datées sont conservés dans la [conception technique](CONCEPTION-TECHNIQUE.md#services-et-coûts-vérifiés-sur-la-documentation-officielle). Aucune entrée dans un plan ou un service payant sans autorisation.
 
+## Recette locale consolidée Windows
+
+Depuis `D:/Marie/FamillesRurales-composition-locale`, construire le site avec `npm.cmd run build`. En cas de redémarrage, utiliser un terminal séparé pour chaque profil.
+
+| Profil | Commande de relance | Port |
+| --- | --- | --- |
+| Direction | `node scripts/recette/lancer-fichiers-personnels.mjs ADMIN --rendu` | 5197 |
+| Responsable restauration | `node scripts/recette/lancer-fichiers-personnels.mjs MANAGER --rendu` | 5198 |
+| Admin+ | `node scripts/recette/lancer-fichiers-personnels.mjs SUPER_ADMIN --rendu` | 5199 |
+
+Les trois hôtes écoutent uniquement sur `127.0.0.1`. Utiliser le compte fictif déjà fourni pour la recette. Le profil Admin+ demande l’enrôlement TOTP de démonstration au premier passage. Autoriser les cookies par profil de navigateur et conserver les codes de secours fictifs uniquement le temps de la recette. Un redémarrage réinitialise comptes, brouillons, publications et lectures d’alertes. Les anciens candidats restent sur les ports 5193 à 5196.
+
+### Vérification globale
+
+1. Vérifier Accueil, Restauration et Loisirs, les carrousels et un PDF historique partagé.
+2. En Direction, préparer deux PDF, ajouter une image et une annexe, déplacer une page, la retirer puis la restaurer. Ouvrir la page d’aperçu à une date choisie. Vérifier l’aperçu privé, puis publier et comparer l’ordre du carrousel et le téléchargement de l’annexe.
+3. Programmer une publication avec une échéance, puis contrôler la visibilité aux deux bornes. Ouvrir la cloche après génération des notifications et marquer une notification comme lue.
+4. Mettre un document ordinaire en corbeille, le restaurer, puis le supprimer définitivement depuis une session Direction valide. En Admin+, vérifier le compteur de nettoyage physique.
+5. Contrôler que Responsable restauration n’accède ni aux comptes, ni aux loisirs, ni aux indicateurs techniques Admin+. Tester une invitation fictive et la désactivation d’un compte en Direction.
+
+Le PDF de quatre pages fourni dépasse les budgets et le DOCX réel de coupon reste refusé avec `DOCX_PROFIL_REFUSE`. Ces deux éléments et la qualification Linux sont suivis dans la feuille de route. Les codes courts de 48 heures et la revalidation dans le formulaire des opérations sensibles restent à qualifier. Les essais de stockage volumineux nécessitent leur propre autorisation.
+
+Pour établir de nouvelles mesures sans modifier les règles du candidat, utiliser `node scripts/documents/mesurer-variantes-webp.mjs <PDF> <dossier neuf>`. Pour vérifier l’environnement d’exécution, contrôler dans Maintenance la date du dernier passage, la dernière réussite et les objets restant à nettoyer. Si le nettoyage échoue, examiner les journaux de la tâche et la disponibilité du stockage avant d’envisager une reprise. La consommation réelle et la surveillance des mises à jour restent à raccorder.
+
 ## Maintenance courante
 
 1. Contrôler les alertes ouvertes et leur date de dernière observation. Comparer les dépendances signalées avec le verrou de la version déployée. Une alerte acquittée reste ouverte jusqu’à confirmation de résolution. Consigner le contrôle de délivrabilité et la fraîcheur du bilan mensuel.
