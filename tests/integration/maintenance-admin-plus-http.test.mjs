@@ -1,19 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHmac } from 'node:crypto'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
-import { password } from '../auth/fixture-integration.mjs'
-
-function codeFictif(uri) {
-  const secret = new URL(uri).searchParams.get('secret').replace(/=+$/,'')
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  const bits = [...secret].map(lettre=>alphabet.indexOf(lettre).toString(2).padStart(5,'0')).join('')
-  const octets = Buffer.from((bits.match(/.{8}/g) ?? []).map(octet=>parseInt(octet,2)))
-  const temps = Buffer.alloc(8)
-  temps.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30_000)))
-  const somme = createHmac('sha1',octets).update(temps).digest()
-  return String((somme.readUInt32BE(somme.at(-1)&15)&0x7fffffff)%1_000_000).padStart(6,'0')
-}
+import { codeFictif, password } from '../auth/fixture-integration.mjs'
 
 test('la recette Admin+ locale exige son propre enrôlement TOTP avant les indicateurs techniques', async t=>{
   const { hote, origine }=await lancerRecetteLocale({ role:'SUPER_ADMIN',modeCatalogue:'v3' })

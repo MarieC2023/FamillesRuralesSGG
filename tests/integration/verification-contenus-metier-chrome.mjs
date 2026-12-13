@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
-import { password } from '../auth/fixture-integration.mjs'
+import { codeFictif, password } from '../auth/fixture-integration.mjs'
 
 const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
 
@@ -46,4 +46,33 @@ test('les anciens visuels sont consultables dans les espaces administratifs des 
       assert.equal(await evaluer('fetch("/api/admin/comptes").then(rep => rep.status)'),403)
     }
   }
+})
+
+test('Chrome Admin+ exige le TOTP puis rend la maintenance', async t => {
+  const { hote, origine } = await lancerRecetteLocale({ role:'SUPER_ADMIN', modeCatalogue:'v3' })
+  t.after(() => hote.close())
+  const { envoyer, evaluer, capture } = await ouvrirChromeRecette(t)
+  async function appeler(url, corps) {
+    const options = corps ? {
+      method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(corps)
+    } : {}
+    return evaluer(`fetch(${JSON.stringify(url)},${JSON.stringify(options)})
+      .then(async r=>({ status:r.status, donnees:await r.json().catch(()=>null) }))`)
+  }
+  await envoyer('Page.enable')
+  await envoyer('Page.navigate', { url:origine + '/' })
+  await attendre(() => evaluer('Boolean(document.querySelector("main"))'), 'Accueil')
+  const connexion = await appeler('/api/auth/sign-in/username', { username:'test_compte', password })
+  assert.equal(connexion.donnees.etape, 'enrollement')
+  assert.equal((await appeler('/api/admin/documents/stockage')).status, 403)
+
+  const { totpURI } = (await appeler('/api/auth/two-factor/enable', { password })).donnees
+  assert.equal((await appeler('/api/auth/two-factor/verify-totp', { code:codeFictif(totpURI) })).status, 200)
+  await envoyer('Page.navigate', { url:origine + '/administration' })
+  const entree = '[...document.querySelectorAll("#gestion-lateral nav button")].find(b=>b.textContent.trim()==="Maintenance")'
+  await attendre(() => evaluer('Boolean(' + entree + ')'), 'Maintenance')
+  await evaluer(entree + '.click()')
+  await attendre(() => evaluer('[...document.querySelectorAll("h2")].some(h=>h.textContent==="Maintenance documentaire")'), 'Maintenance documentaire')
+  assert.equal((await appeler('/api/admin/documents/stockage')).status, 200)
+  await capture('admin-plus-maintenance')
 })

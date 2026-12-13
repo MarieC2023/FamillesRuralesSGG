@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
@@ -258,4 +259,15 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
   }
 
   return { data, cookies, appel, profil, preuves, defis, traces, journal, jetons, handler, runtime: { auth: facadeTest, pool, config } }
+}
+
+export function codeFictif(uri) {
+  const secret = new URL(uri).searchParams.get('secret').replace(/=+$/,'')
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  const bits = [...secret].map(lettre=>alphabet.indexOf(lettre).toString(2).padStart(5,'0')).join('')
+  const octets = Buffer.from((bits.match(/.{8}/g) ?? []).map(octet=>parseInt(octet,2)))
+  const temps = Buffer.alloc(8)
+  temps.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30_000)))
+  const somme = createHmac('sha1',octets).update(temps).digest()
+  return String((somme.readUInt32BE(somme.at(-1)&15)&0x7fffffff)%1_000_000).padStart(6,'0')
 }
