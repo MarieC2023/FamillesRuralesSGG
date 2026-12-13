@@ -2,6 +2,12 @@
 
 Exécution soumise à une autorisation distincte par palier. Le projet de production est hors périmètre. La migration 001 est déjà appliquée sur la recette existante.
 
+## Autorisation du palier A
+
+La fenêtre doit commencer par une vérification ensemble des deux hôtes dans le tableau de bord du projet `familles-rurales-recette`. Vérifier le direct contre l’empreinte déjà embarquée, son pooler contre le dérivé attendu, puis le rôle service, la branche et la base. Demander uniquement les deux accès temporaires du rôle service, avec TLS `verify-full` et liaison de canal exigée. Le candidat demeure Postgres.js 4.3.0 avec kysely-postgres-js 5.1.0, sous réserve des résultats sur les deux transports.
+
+Autoriser explicitement les lectures du contexte et des permissions, un seul INSERT synthétique annulé par transport dans `app_auth.verification`, deux connexions pour vérifier l’isolation, puis la fermeture et la relecture depuis une connexion fraîche. Si le rollback est incertain, interrompre le passage. Le seul nettoyage proposé vise l’UUID et l’identifiant synthétiques exacts. Retirer les accès temporaires une fois le passage terminé. Consigner, par transport, les preuves d’identité, de TLS et de SCRAM-PLUS, les préparations du pooler, le rollback et l’absence de résidu. Toute divergence arrête le passage. La migration 001 est déjà en place, et les migrations 004 à 007 sont exclues de ce palier.
+
 ## Palier A sur 001
 
 La recette métier du candidat Direction et Responsable restauration continue séparément. Préparer les deux hôtes et l’enveloppe déjà définie, puis vérifier le certificat de boucle locale et les versions verrouillées au jour du passage. Les échanges d’URI et l’ouverture des connexions restent soumis à l’autorisation propre au palier A. La validation du palier A ne vaut pas autorisation du palier B.
@@ -36,6 +42,8 @@ Autorisation supplémentaire requise pour le provisionnement, l’application de
 2. Connecter le runtime de recette au rôle service. Vérifier les droits effectifs sur tables, colonnes et fonctions, y compris les refus. Exécuter connexion par identifiant, invitation, changement de mot de passe, désactivation, révocation, TOTP et secours Admin+ uniquement si son DDL est approuvé. Vérifier aussi les courses avec Better Auth et la fermeture du pool après rollback incertain.
 3. Attribuer des UUID synthétiques au passage et isoler tous les comptes dans la cible jetable. Les parcours peuvent effectuer leurs propres COMMIT sur plusieurs connexions. Avant démontage, inventorier comptes et lignes associées, fermer le runtime et les pools, retirer les accès, détruire la cible sur l’autorisation correspondante puis vérifier sa disparition et celle de ses endpoints. Un démontage incomplet suspend la qualification.
 4. Conserver le SHA du code, les empreintes des migrations, les résultats des parcours, les refus, les écarts et la preuve de nettoyage. Arrêter au premier écart de périmètre, de droit, de révocation ou de persistance inattendue.
+
+Les migrations de qualification 004 à 007 restent locales. Si elles entrent ultérieurement dans le palier B, installer et contrôler 001 à 003 avant de créer les schémas privés de préparation et d’alertes. Le prévol de 001 refuse les droits CREATE du rôle de migration hors de `app_auth`. Ajouter les rôles dédiés sans appartenance au rôle service. Tester le nouveau lecteur de preuve avec 006 et les refus croisés avant de démarrer le runtime concerné. Le périmètre de toute autorisation future doit nommer ces migrations et leurs empreintes.
 
 La recette détaillée précédente et la matrice Admin+ sont les référentiels de contrôle complémentaires. Aucun palier connecté n’est exécuté pendant la préparation de ce dossier.
 
