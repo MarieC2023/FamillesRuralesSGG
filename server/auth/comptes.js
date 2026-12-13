@@ -63,9 +63,13 @@ async function adminDisponible(client, id = null) {
   return resultat.disponible
 }
 
-async function auteurActuel(client, session, secondes) {
+export class PreuveCompteAncienne extends Error {}
+
+async function auteurActuel(client, session, secondes, peutRecevoirDiagnostic) {
   const preuve = await lirePreuveSession(client, session, { verrouiller: true })
-  return sessionFraiche(preuve, secondes) ? preuve : null
+  if (sessionFraiche(preuve, secondes)) return preuve
+  if (accesMetier(preuve) && peutRecevoirDiagnostic(preuve)) throw new PreuveCompteAncienne()
+  return null
 }
 
 export async function listerComptes(pool, session) {
@@ -87,8 +91,9 @@ export async function listerComptes(pool, session) {
 export async function creerCompte(pool, session, secondes, compte) {
   return dansTransaction(pool, async client => {
     await verrouillerProfils(client, [session.userId])
-    const acteur = await auteurActuel(client, session, secondes)
     const id = randomUUID()
+    const acteur = await auteurActuel(client, session, secondes,
+      preuve => peutGererCompte(preuve, { user_id:id, role:compte.role }))
     if (!peutGererCompte(acteur, { user_id: id, role: compte.role })) return null
     if (compte.role === ROLES.ADMIN && !await adminDisponible(client)) return null
 
@@ -108,8 +113,9 @@ export async function creerCompte(pool, session, secondes, compte) {
 export async function agirSurCompte(pool, session, secondes, action, id, role) {
   return dansTransaction(pool, async client => {
     const profils = await verrouillerProfils(client, [session.userId, id])
-    const acteur = await auteurActuel(client, session, secondes)
     const cible = profils.find(profil => profil.user_id === id)
+    const acteur = await auteurActuel(client, session, secondes, preuve =>
+      (action !== 'role' || preuve.role === ROLES.SUPER_ADMIN) && peutGererCompte(preuve, cible))
     if (!peutGererCompte(acteur, cible)) return null
 
     if (action === 'emettre') {

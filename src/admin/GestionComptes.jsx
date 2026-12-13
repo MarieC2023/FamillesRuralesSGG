@@ -60,9 +60,19 @@ export default function GestionComptes({ role }) {
       {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
       {jeton && (
         <div className="fr-admin-revelation">
-          <p>Remettez ce code directement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>
+          <p>Ce code est confidentiel. Transmettez-le uniquement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>
           <p><code>{jeton}</code></p>
-          <button type="button" className="btn btn-outline-dark" onClick={() => setJeton(null)}>Masquer le code</button>
+          <div className="d-flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline-dark" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(jeton)
+                setMessage('Code copié. Transmettez-le uniquement au titulaire.')
+              } catch {
+                setMessage('La copie automatique est indisponible sur ce navigateur.')
+              }
+            }}>Copier le code</button>
+            <button type="button" className="btn btn-outline-dark" onClick={() => setJeton(null)}>Masquer le code</button>
+          </div>
         </div>
       )}
       {invitation && <form className="gestion-carte mt-3" onSubmit={creer}>

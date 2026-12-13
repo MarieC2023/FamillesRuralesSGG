@@ -35,6 +35,8 @@ export function messageAuth(erreur) {
   if (erreur?.statut === 401) return 'Les informations saisies sont incorrectes ou ont expiré.'
   if (erreur?.statut === 413 || erreur?.statut === 415) return 'Les données envoyées dépassent le format ou la taille autorisée.'
   if (erreur?.statut === 400) return 'Vérifiez les informations saisies.'
+  if (erreur?.code === 'PREUVE_COMPTE_ANCIENNE') return 'Votre session est active. Une confirmation récente de votre identité est nécessaire pour cette action.'
+  if (erreur?.code === 'SESSION_INDISPONIBLE') return 'Votre session a expiré ou a été révoquée. Reconnectez-vous.'
   if (erreur?.statut === 403) return 'Cette action a été refusée. Le serveur n’a pas précisé le motif.'
   if (erreur?.code === 'ENROLLEMENT_EN_COURS') return 'Une vérification est déjà en cours. Réessayez dans un instant.'
   if (erreur?.statut === 409) return 'Ce compte existe déjà ou a été modifié. Rechargez la liste.'

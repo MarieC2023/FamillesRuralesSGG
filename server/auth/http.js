@@ -11,7 +11,7 @@ import {
 } from './sessions.js'
 import {
   agirSurCompte, changerMotDePasse, consommerRecuperation, creerCompte, estJetonRecuperation,
-  estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes
+  estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes, PreuveCompteAncienne
 } from './comptes.js'
 
 function json(etat, statut = 200, cookies = [], autresEntetes = {}) {
@@ -248,7 +248,7 @@ async function deconnexion(runtime, request) {
 
 async function comptes(runtime, request, action, id) {
   const session = await lireSessionBetterAuth(runtime.auth, headersPourBetterAuth(request.headers))
-  if (!session) return refus()
+  if (!session) return json({ erreur:'SESSION_INDISPONIBLE' }, 403)
 
   if (action === 'liste') {
     const resultat = await listerComptes(runtime.pool, session)
@@ -332,6 +332,7 @@ export function creerPointEntreeAuth(env, chargerRuntime) {
       return await executer(chargerRuntime(), request)
     } catch (erreur) {
       if (erreur instanceof CorpsRefuse) return json({ erreur: erreur.message }, erreur.statut)
+      if (erreur instanceof PreuveCompteAncienne) return json({ erreur:'PREUVE_COMPTE_ANCIENNE' }, 403)
       if (url.pathname === ROUTE_COMPTES && methode === 'POST' && erreur?.code === '23505') {
         return json({ erreur: 'CONFLIT' }, 409)
       }

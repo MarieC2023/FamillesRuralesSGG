@@ -36,8 +36,10 @@ test('hôte local : Better Auth, comptes, journal, expiration et déconnexion', 
   assert.equal((await appeler('/api/admin/documents')).status, 200)
   assert.equal((await appeler('/api/admin/comptes')).status, 200)
 
+  const espaceInterne = await appeler('/api/admin/comptes', 'POST', { nom:'test', identifiant:'test blabla', role:'MANAGER' })
+  assert.equal(espaceInterne.status, 400)
   const invitation = await appeler('/api/admin/comptes', 'POST', {
-    nom: 'Responsable synthétique', identifiant: 'responsable_demo', role: 'MANAGER'
+    nom: 'Responsable synthétique', identifiant: 'testblabla', role: 'MANAGER'
   })
   assert.equal(invitation.status, 201)
   const compte = await invitation.json()
@@ -45,11 +47,18 @@ test('hôte local : Better Auth, comptes, journal, expiration et déconnexion', 
   const dates = fixture.data.session.map(session => session.createdAt)
   for (const session of fixture.data.session) session.createdAt = new Date(Date.now() - 61_000)
   assert.equal((await appeler('/api/admin/comptes')).status, 200)
-  assert.equal((await appeler('/api/admin/comptes', 'POST', {
-    nom: 'Autre profil fictif', identifiant: 'responsable_fictif', role: 'MANAGER'
-  })).status, 403)
-  assert.equal((await appeler('/api/admin/comptes/' + compte.id + '/recuperation', 'POST', {})).status, 403)
-  assert.equal((await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat: 'desactive' })).status, 403)
+  const refus = [
+    await appeler('/api/admin/comptes', 'POST', { nom:'Autre profil fictif', identifiant:'autre_test', role:'MANAGER' }),
+    await appeler('/api/admin/comptes/' + compte.id + '/recuperation', 'POST', {}),
+    await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat:'desactive' })
+  ]
+  for (const reponse of refus) {
+    assert.equal(reponse.status, 403)
+    assert.deepEqual(await reponse.json(), { erreur:'PREUVE_COMPTE_ANCIENNE' })
+  }
+  const refusRole = await appeler('/api/admin/comptes', 'POST', { nom:'Autre rôle', identifiant:'autre_role', role:'ADMIN' })
+  assert.equal(refusRole.status, 403)
+  assert.deepEqual(await refusRole.json(), { erreur:'ACCES_REFUSE' })
   fixture.data.session.forEach((session, index) => { session.createdAt = dates[index] })
   assert.equal((await appeler('/api/admin/comptes/' + compte.id + '/recuperation', 'POST', {})).status, 200)
   assert.equal((await appeler('/api/admin/comptes/' + compte.id, 'PATCH', { etat: 'desactive' })).status, 200)
@@ -58,6 +67,9 @@ test('hôte local : Better Auth, comptes, journal, expiration et déconnexion', 
   assert(journal.journal.some(entree => entree.action === 'compte_desactive'))
 
   for (const session of fixture.data.session) session.expiresAt = new Date(0)
+  const expiree = await appeler('/api/admin/comptes')
+  assert.equal(expiree.status, 403)
+  assert.deepEqual(await expiree.json(), { erreur:'SESSION_INDISPONIBLE' })
   assert.equal((await (await appeler('/api/auth/get-session')).json()).session, null)
   assert.equal((await appeler('/api/admin/documents')).status, 403)
   assert.equal((await appeler('/api/auth/sign-in/username', 'POST', { username: 'test_compte', password })).status, 200)
