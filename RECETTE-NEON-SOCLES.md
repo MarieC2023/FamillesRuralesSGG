@@ -57,6 +57,20 @@ Les cinq tests hors réseau du nouveau script vérifient les erreurs de saisie, 
 
 Le prévol local se lance avec `powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1"`. Saisir les deux URI seules, dans l’ordre directe puis pooler, avec `sslmode=verify-full&channel_binding=require`. Le résultat attendu est `NEON_A LOCAL PREFLIGHT TERMINE_SANS_CONNEXION`. Communiquer seulement les statuts expurgés.
 
+### Diagnostic local du collage de l’URI directe
+
+Le nouveau prévol exécuté par la responsable a signalé `DIRECT PREFLIGHT_URI URI_CARACTERE_BLANC_OU_CONTROLE`. L’exécution a donc bloqué à la validation de la valeur reçue par Node, avant chargement du pilote. Ce premier message ne donne ni le point de code exact ni son origine. La présence d’un BOM, d’un blanc Unicode ou d’un contrôle reste à départager sur la saisie concernée.
+
+Depuis CMD, lancer `powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1" -ComparerCollageDirect`. À l’unique invite masquée, copier puis coller uniquement l’URI directe. Garder cette copie dans le presse-papiers jusqu’à la fin du contrôle. Ce mode est exclusif du mode connecté. Il ne demande pas l’URI pooler et ne peut pas charger le pilote.
+
+- `PRESSE_PAPIERS_CARACTERE` indique le premier point interdit dans le texte brut lu sur demande. `PRESSE_PAPIERS IDENTIQUE` indique que ce texte correspond exactement à la réponse de l’invite. Un presse-papiers différent peut aussi avoir changé après le collage.
+- `SAISIE_MASQUEE` examine la chaîne telle que restituée depuis le SecureString. `RECUPERATION_ANCIENNE` compare cette valeur à la conversion PSCredential utilisée auparavant.
+- `TRANSMISSION IDENTIQUE` signifie que la chaîne reçue par Node correspond à celle transmise par PowerShell. La comparaison éphémère ne journalise ni sa clé ni sa preuve. `CARACTERE_RECU` indique le premier point interdit côté Node. Les positions commencent à 1 et comptent les points de code. Aucun extrait ni longueur d’URI n’est affiché. NUL et les substituts UTF-16 isolés sont bloqués avant le passage par l’environnement Windows.
+
+Les entrées synthétiques ont vérifié BOM, espace insécable, tabulation, CRLF, contrôles et format invisible supplémentaire. La vraie invite masquée CMD d’une console isolée a conservé l’espace insécable synthétique jusqu’à Node. Les comparaisons du presse-papiers ont utilisé un double sans lire le presse-papiers de la responsable. Le validateur refuse les séparateurs et contrôles bruts sans modifier l’URI. Une donnée intentionnellement encodée par pourcentage est conservée et décodée comme auparavant.
+
+Si le caractère est déjà dans la copie, reprendre la copie native de Neon. Si le presse-papiers lu est propre mais la saisie diffère à presse-papiers constant, changer de console, puis réessayer uniquement le mode local. Éviter la suppression globale de caractères et ne pas recopier une ligne de commande ou de configuration complète.
+
 ## Palier B sur une cible jetable
 
 Autorisation supplémentaire requise pour le provisionnement, l’application des migrations et le démontage d’une branche Neon jetable. Une instance PostgreSQL 18 locale convient pour la prévalidation, avec des preuves séparées. La cible A demeure réservée au palier A.
