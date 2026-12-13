@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { promisify } from 'node:util'
 import { randomUUID, createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { ouvrirPoolPostgresLocal as ouvrir } from './ouvrir-pool-preparations-local.mjs'
 import { creerPreparationsPostgres } from '../../server/documents/preparations-postgres.js'
+import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
+import { documentaire, id, portMemoire } from '../documents/fixtures.mjs'
+import { creerCompositionPersistanteLocale } from './composition-persistante-locale.mjs'
 
 function piece(nom, usage = 'visuel') {
   const octets = Buffer.from('original de qualification ' + nom)
@@ -91,4 +96,42 @@ test('reprise, concurrence, ordre, gel et purge avec deux pools PostgreSQL indé
   assert.equal(await b.purger(),1)
   assert.equal((await second.query('SELECT count(*)::integer AS total FROM app_preparation.piece WHERE acteur = $1',
     [contexte.acteur])).rows[0].total,0)
+})
+
+test('le rendu validé est repris sur une autre instance sans recalculer la pièce', async t => {
+  const premier = ouvrir()
+  const second = ouvrir()
+  const contexte = { acteur:randomUUID(), scopeKey:'a'.repeat(64), documentId:id(1), version:1,
+    autoriser:async () => true }
+  t.after(async () => {
+    await second.query('DELETE FROM app_preparation.dossier WHERE acteur = $1',[contexte.acteur])
+    await Promise.all([premier.end(), second.end()])
+  })
+  const catalogue = documentaire()
+  catalogue.documents[id(1)].draft = { title:'Brouillon de qualification', fileId:null, altText:null }
+  const stockage = portMemoire(catalogue)
+  const fichier = process.env.FR_PDF_MESURE_LOCALE
+  const entree = piece(fichier ? basename(fichier) : 'fixture.pdf')
+  if (fichier) entree.octets = await readFile(fichier)
+  const rendu = fichier ? await ouvrirQualificationPdf() : async () => entree
+  const profil = rendu.profilRendu ?? 'a'.repeat(64)
+  let conversions = 0
+  const a = creerCompositionPersistanteLocale(async (octets,usage) => {
+    conversions++
+    return rendu(octets,usage)
+  },premier,profil)
+  const b = creerCompositionPersistanteLocale(async () => assert.fail('Le rendu ne doit pas être relancé'),second,profil)
+  const debut = performance.now()
+  const original = await a.preparer(stockage,contexte,entree)
+  const fin = performance.now()
+  assert.deepEqual(await b.preparer(stockage,contexte,entree),original)
+  const apresRejeu = performance.now()
+  assert.equal(conversions,1)
+  const autreProfil = creerCompositionPersistanteLocale(async () => assert.fail('Profil divergent'),second,'b'.repeat(64))
+  await assert.rejects(autreProfil.preparer(stockage,contexte,entree),{ code:'CONFLIT_VERSION' })
+  await assert.rejects(b.preparer(stockage,contexte,{ ...entree, octets:Buffer.from('autre fichier') }),{ code:'CONFLIT_VERSION' })
+  await assert.rejects(b.preparer(stockage,contexte,{ ...entree, usage:'annexe' }),{ code:'CONFLIT_VERSION' })
+  await assert.rejects(b.preparer(stockage,contexte,{ ...entree, nom:'autre.pdf' }),{ code:'CONFLIT_VERSION' })
+  await assert.rejects(b.preparer(stockage,{ ...contexte, autoriser:async () => false },entree),{ code:'DOCUMENT_INDISPONIBLE' })
+  if (fichier) t.diagnostic(JSON.stringify({ depotMs:Math.round(fin-debut), rejeuMs:Math.round(apresRejeu-fin), conversions }))
 })

@@ -28,7 +28,13 @@ export async function ouvrirQualificationPdf() {
   const valider = creerValidateurDocumentaire(creerPortsValidationLocale({ sharp, qpdf, python:'python', relevés:{} }), limites)
   const empreinte = donnees => createHash('sha256').update(donnees).digest('hex')
 
-  return async (octets, usage = 'pdf') => {
+  const composants = await Promise.all([
+    script, qpdf, join(process.env.SystemRoot, 'System32', 'Windows.Data.Pdf.dll'),
+    fileURLToPath(import.meta.url), fileURLToPath(new URL('./ports-validation-locale.mjs', import.meta.url)),
+    fileURLToPath(new URL('./inspecter-docx-local.py', import.meta.url))
+  ].map(async chemin => empreinte(await readFile(chemin))))
+  const profilRendu = empreinte(JSON.stringify({ composants, limites, versions:sharp.versions, node:process.version }))
+  const qualifier = async (octets, usage = 'pdf') => {
     const debut = performance.now()
     const type = identifierTypeFichier(octets)
     const original = await valider(octets, { mediaType:type })
@@ -79,6 +85,7 @@ export async function ouvrirQualificationPdf() {
           nodePicOctets:process.resourceUsage().maxRSS * 1024 } }
     } finally { await rm(dossier, { recursive:true, force:true }) }
   }
+  return Object.assign(qualifier, { profilRendu })
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

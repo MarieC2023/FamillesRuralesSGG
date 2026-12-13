@@ -14,8 +14,16 @@ function exiger(condition, code = 'COMPOSITION_DOSSIER_INVALIDE') {
 }
 
 function vue(dossier) {
-  return dossier ? { ...dossier.etat, revision: dossier.revision, finalisation: dossier.finalisation }
+  return dossier ? { ...dossier.etat, fichiers:dossier.etat.fichiers.map(({ id, nom, usage })=>({ id, nom, usage })),
+    revision: dossier.revision, finalisation: dossier.finalisation }
     : { ...vide(), revision: 0, finalisation: null }
+}
+
+function verifierRejeu(dossier, existante, piece) {
+  exiger(existante.empreinte === piece.sha256 && existante.usage === piece.usage &&
+    dossier.etat.fichiers.some(fichier => fichier.id === piece.id && fichier.nom === piece.nom &&
+      fichier.profilRendu === piece.profilRendu), 'CONFLIT_VERSION')
+  return vue(dossier)
 }
 
 function construireEtat(dossier, demande) {
@@ -93,6 +101,20 @@ export function creerPreparationsPostgres(pool) {
     async lire(options) {
       return vue(await dossierCourant(pool, cle(options)))
     },
+    async relirePiecePreparee(options, piece) {
+      const { rows:[dossier] } = await pool.query(`
+        SELECT d.revision, d.etat, d.finalisation, d.expiration <= clock_timestamp() AS expire,
+          p.id AS piece_id, p.usage, p.empreinte
+        FROM app_preparation.dossier d
+        LEFT JOIN app_preparation.piece p
+          ON (p.acteur,p.portee,p.document_id,p.version_document,p.id)
+             = (d.acteur,d.portee,d.document_id,d.version_document,$5::uuid)
+        WHERE d.acteur = $1 AND d.portee = $2 AND d.document_id = $3 AND d.version_document = $4
+      `, [...cle(options), piece.id])
+      exiger(!dossier?.expire, 'PREPARATION_EXPIREE')
+      exiger(!dossier?.finalisation, 'PREPARATION_EN_FINALISATION')
+      return dossier?.piece_id ? verifierRejeu(dossier, dossier, piece) : null
+    },
     enregistrerPiece(options, piece) {
       return serialiserMutation(pool, async client => {
         const identite = cle(options)
@@ -101,11 +123,7 @@ export function creerPreparationsPostgres(pool) {
         const { rows: [existante] } = await client.query(`
           SELECT usage, empreinte FROM app_preparation.piece WHERE ${portee} AND id = $5
         `, [...identite, piece.id])
-        if (existante) {
-          exiger(existante.empreinte === piece.sha256 && existante.usage === piece.usage &&
-            dossier.etat.fichiers.some(fichier => fichier.id === piece.id && fichier.nom === piece.nom), 'CONFLIT_VERSION')
-          return vue(dossier)
-        }
+        if (existante) return verifierRejeu(dossier, existante, piece)
 
         const etat = dossier?.etat ?? vide()
         const fichiers = etat.fichiers.filter(fichier => fichier.id !== piece.remplacer)
@@ -134,7 +152,7 @@ export function creerPreparationsPostgres(pool) {
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::bytea[], $12)
         `, [...identite, piece.id, piece.usage, piece.type, piece.sha256, piece.nombrePages, piece.octets,
           piece.derives.map(page => page.octets), poids])
-        fichiers.push({ id: piece.id, nom: piece.nom, usage: piece.usage })
+        fichiers.push({ id:piece.id, nom:piece.nom, usage:piece.usage, profilRendu:piece.profilRendu })
         if (piece.usage === 'annexe') annexes.push(piece.id)
         else pages.push(...piece.derives.map(({ numero }) => ({ fichier: piece.id, numero, retiree: false })))
         return mettreAJour(client, identite, { fichiers, pages, annexes })
@@ -165,13 +183,12 @@ export function creerPreparationsPostgres(pool) {
         const identite = cle(options)
         const dossier = await dossierCourant(client, identite)
         exiger(dossier, 'DOCUMENT_INDISPONIBLE')
-        if (dossier.finalisation) {
-          exiger(dossier.finalisation.operationId === options.operationId &&
-            dossier.revision === revision, 'CONFLIT_VERSION')
-          return dossier.finalisation.commande
-        }
-        exiger(dossier.revision === revision, 'CONFLIT_VERSION')
-        const commande = composerCommande(dossier.etat)
+        exiger(dossier.revision === revision && (!dossier.finalisation ||
+          dossier.finalisation.operationId === options.operationId), 'CONFLIT_VERSION')
+        const commande = dossier.finalisation?.commande ?? composerCommande(dossier.etat)
+        const profils = new Map(dossier.etat.fichiers.map(fichier => [fichier.id,fichier.profilRendu]))
+        exiger(commande.fichiers.every(({ id }) => profils.get(id) === options.profilRendu), 'CONFLIT_VERSION')
+        if (dossier.finalisation) return commande
         const { rowCount } = await client.query(`
           UPDATE app_preparation.dossier SET finalisation = $5::jsonb, expiration = ${prolongation}
           WHERE ${portee} AND expiration > clock_timestamp()

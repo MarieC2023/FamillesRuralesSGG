@@ -7,7 +7,8 @@ async function verifier(stockage, options) {
   if (!await verifierBrouillonLocal(stockage, options)) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
 }
 
-export function creerCompositionPersistanteLocale(qualifier, pool) {
+export function creerCompositionPersistanteLocale(qualifier, pool, profilRendu = qualifier.profilRendu) {
+  if (typeof profilRendu !== 'string' || !/^[0-9a-f]{64}$/.test(profilRendu)) throw Error('PROFIL_RENDU_INDISPONIBLE')
   const preparations = creerPreparationsPostgres(pool)
   let renduEnCours = false
 
@@ -15,16 +16,25 @@ export function creerCompositionPersistanteLocale(qualifier, pool) {
     async preparer(stockage, options, piece) {
       await verifier(stockage, options)
       if (!nomValide(piece.nom)) throw new ErreurDocumentaire('METADONNEES_FICHIER_INVALIDES')
+      const sha256 = empreinteRendu(piece.octets)
+      // Le rejeu d'un remplacement garde le chemin existant et ses contrôles.
+      if (!piece.remplacer) {
+        const precedent = await preparations.relirePiecePreparee(options, { ...piece, sha256, profilRendu })
+        if (precedent) {
+          await verifier(stockage, options)
+          return precedent
+        }
+      }
       if (renduEnCours) throw new ErreurDocumentaire('PLAFOND_DEPOTS_ATTEINT')
       renduEnCours = true
       try {
         const rendu = await qualifier(piece.octets, piece.usage)
-        if (rendu.sha256 !== empreinteRendu(piece.octets) ||
+        if (rendu.sha256 !== sha256 ||
             rendu.derives.some(({ numero }, index) => numero !== index + 1)) {
           throw new ErreurDocumentaire('APERCU_NON_VERIFIE')
         }
         await verifier(stockage, options)
-        return preparations.enregistrerPiece(options, { ...piece, ...rendu })
+        return preparations.enregistrerPiece(options, { ...piece, ...rendu, profilRendu })
       } finally { renduEnCours = false }
     },
     async reprendre(stockage, options) {
@@ -45,7 +55,7 @@ export function creerCompositionPersistanteLocale(qualifier, pool) {
     },
     async terminer(stockage, options, { revision }) {
       await verifier(stockage, options)
-      const commande = await preparations.figer(options, revision)
+      const commande = await preparations.figer({ ...options, profilRendu }, revision)
       const sources = await preparations.sources(options, commande)
       return rattacherRendusLocaux(stockage, options, { sources, selection: commande.pages, annexes: commande.annexes })
     },
