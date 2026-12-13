@@ -37,6 +37,7 @@ test('le build est servi avec le même catalogue V3 en lecture seule et sans fin
     assert.equal((await fetch(origine + path, { method: 'POST' })).status, 503)
   }
   assert.equal((await get('/api/maintenance/quotidienne')).status, 404)
+  assert.equal((await get('/api/admin/notifications')).status,403)
   assert.equal((await fixture.appel('/sign-in/username',{ username:'test_compte',password })).code,200)
   const cookie = [...fixture.cookies].map(([nom,valeur])=>nom+'='+valeur).join('; ')
   const alertes = await fetch(origine+'/api/admin/notifications',{ headers:{ cookie } })
