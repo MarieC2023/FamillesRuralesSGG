@@ -58,11 +58,16 @@ function composerCommande(etat) {
   }
 }
 
+async function verrouillerMutations(client) {
+  await client.query("SET LOCAL lock_timeout = '2s'")
+  await client.query("SET LOCAL statement_timeout = '4s'")
+  // La clé 41 est réservée à l'enrôlement TOTP et aux opérations Admin+.
+  await client.query('SELECT pg_catalog.pg_advisory_xact_lock(46821, 42)')
+}
+
 function serialiserMutation(pool, travail) {
   return dansTransaction(pool, async client => {
-    await client.query("SET LOCAL lock_timeout = '2s'")
-    await client.query("SET LOCAL statement_timeout = '4s'")
-    await client.query('SELECT pg_catalog.pg_advisory_xact_lock(46821, 41)')
+    await verrouillerMutations(client)
     return travail(client)
   })
 }
@@ -97,66 +102,87 @@ export function creerPreparationsPostgres(pool) {
     return vue(dossier)
   }
 
+  async function relirePiecePreparee(client, options, piece) {
+    const { rows:[dossier] } = await client.query(`
+      SELECT d.revision, d.etat, d.finalisation, d.expiration <= clock_timestamp() AS expire,
+        p.id AS piece_id, p.usage, p.empreinte
+      FROM app_preparation.dossier d
+      LEFT JOIN app_preparation.piece p
+        ON (p.acteur,p.portee,p.document_id,p.version_document,p.id)
+           = (d.acteur,d.portee,d.document_id,d.version_document,$5::uuid)
+      WHERE d.acteur = $1 AND d.portee = $2 AND d.document_id = $3 AND d.version_document = $4
+    `, [...cle(options), piece.id])
+    exiger(!dossier?.expire, 'PREPARATION_EXPIREE')
+    exiger(!dossier?.finalisation, 'PREPARATION_EN_FINALISATION')
+    return dossier?.piece_id ? verifierRejeu(dossier, dossier, piece) : null
+  }
+
+  async function enregistrerPiece(client, options, piece) {
+    const identite = cle(options)
+    const dossier = await dossierCourant(client, identite)
+    exiger(!dossier?.finalisation, 'PREPARATION_EN_FINALISATION')
+    const { rows: [existante] } = await client.query(`
+      SELECT usage, empreinte FROM app_preparation.piece WHERE ${portee} AND id = $5
+    `, [...identite, piece.id])
+    if (existante) return verifierRejeu(dossier, existante, piece)
+
+    const etat = dossier?.etat ?? vide()
+    const fichiers = etat.fichiers.filter(fichier => fichier.id !== piece.remplacer)
+    exiger(!piece.remplacer || fichiers.length < etat.fichiers.length, 'CONFLIT_VERSION')
+    const pages = etat.pages.filter(page => page.fichier !== piece.remplacer)
+    const annexes = etat.annexes.filter(id => id !== piece.remplacer)
+    exiger(fichiers.length < 6 && pages.length + piece.derives.length <= 18)
+    await supprimerExpires(client, piecesMax)
+    const { rows: [capacite] } = await client.query(`
+      SELECT count(*)::integer AS fichiers, coalesce(sum(poids), 0)::integer AS poids
+      FROM app_preparation.piece
+    `)
+    const poids = piece.octets.length + piece.derives.reduce((total, page) => total + page.octets.length, 0)
+    exiger(capacite.fichiers < piecesMax && poids <= 24_000_000 && capacite.poids + poids <= poidsTotal, 'PLAFOND_DEPOTS_ATTEINT')
+
+    if (!dossier) {
+      await client.query(`
+        WITH date AS (SELECT clock_timestamp() AS maintenant)
+        INSERT INTO app_preparation.dossier (acteur, portee, document_id, version_document, creation, expiration)
+        SELECT $1, $2, $3, $4, maintenant, maintenant + interval '30 minutes' FROM date
+      `, identite)
+    }
+    await client.query(`
+      INSERT INTO app_preparation.piece (acteur, portee, document_id, version_document, id,
+        usage, type, empreinte, pages_pdf, original, pages, poids)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::bytea[], $12)
+    `, [...identite, piece.id, piece.usage, piece.type, piece.sha256, piece.nombrePages, piece.octets,
+      piece.derives.map(page => page.octets), poids])
+    fichiers.push({ id:piece.id, nom:piece.nom, usage:piece.usage, profilRendu:piece.profilRendu })
+    if (piece.usage === 'annexe') annexes.push(piece.id)
+    else pages.push(...piece.derives.map(({ numero }) => ({ fichier: piece.id, numero, retiree: false })))
+    return mettreAJour(client, identite, { fichiers, pages, annexes })
+  }
+
   return {
     async lire(options) {
       return vue(await dossierCourant(pool, cle(options)))
     },
-    async relirePiecePreparee(options, piece) {
-      const { rows:[dossier] } = await pool.query(`
-        SELECT d.revision, d.etat, d.finalisation, d.expiration <= clock_timestamp() AS expire,
-          p.id AS piece_id, p.usage, p.empreinte
-        FROM app_preparation.dossier d
-        LEFT JOIN app_preparation.piece p
-          ON (p.acteur,p.portee,p.document_id,p.version_document,p.id)
-             = (d.acteur,d.portee,d.document_id,d.version_document,$5::uuid)
-        WHERE d.acteur = $1 AND d.portee = $2 AND d.document_id = $3 AND d.version_document = $4
-      `, [...cle(options), piece.id])
-      exiger(!dossier?.expire, 'PREPARATION_EXPIREE')
-      exiger(!dossier?.finalisation, 'PREPARATION_EN_FINALISATION')
-      return dossier?.piece_id ? verifierRejeu(dossier, dossier, piece) : null
+    preparerPiece(options, piece, produire) {
+      return dansTransaction(pool, async client => {
+        await client.query("SET LOCAL statement_timeout = '4s'")
+        await client.query("SET LOCAL idle_in_transaction_session_timeout = '70s'")
+        const { rows:[verrou] } = await client.query(`
+          SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(
+            pg_catalog.jsonb_build_array($1::uuid, $2::text, $3::uuid, $4::bigint, $5::uuid)::text, 46821)) AS acquis
+        `, [...cle(options), piece.id])
+        exiger(verrou.acquis, 'PLAFOND_DEPOTS_ATTEINT')
+        if (!piece.remplacer) {
+          const precedent = await relirePiecePreparee(client, options, piece)
+          if (precedent) return precedent
+        }
+        const rendu = await produire()
+        await verrouillerMutations(client)
+        return enregistrerPiece(client, options, { ...piece, ...rendu })
+      })
     },
     enregistrerPiece(options, piece) {
-      return serialiserMutation(pool, async client => {
-        const identite = cle(options)
-        const dossier = await dossierCourant(client, identite)
-        exiger(!dossier?.finalisation, 'PREPARATION_EN_FINALISATION')
-        const { rows: [existante] } = await client.query(`
-          SELECT usage, empreinte FROM app_preparation.piece WHERE ${portee} AND id = $5
-        `, [...identite, piece.id])
-        if (existante) return verifierRejeu(dossier, existante, piece)
-
-        const etat = dossier?.etat ?? vide()
-        const fichiers = etat.fichiers.filter(fichier => fichier.id !== piece.remplacer)
-        exiger(!piece.remplacer || fichiers.length < etat.fichiers.length, 'CONFLIT_VERSION')
-        const pages = etat.pages.filter(page => page.fichier !== piece.remplacer)
-        const annexes = etat.annexes.filter(id => id !== piece.remplacer)
-        exiger(fichiers.length < 6 && pages.length + piece.derives.length <= 18)
-        await supprimerExpires(client, piecesMax)
-        const { rows: [capacite] } = await client.query(`
-          SELECT count(*)::integer AS fichiers, coalesce(sum(poids), 0)::integer AS poids
-          FROM app_preparation.piece
-        `)
-        const poids = piece.octets.length + piece.derives.reduce((total, page) => total + page.octets.length, 0)
-        exiger(capacite.fichiers < piecesMax && poids <= 24_000_000 && capacite.poids + poids <= poidsTotal, 'PLAFOND_DEPOTS_ATTEINT')
-
-        if (!dossier) {
-          await client.query(`
-            WITH date AS (SELECT clock_timestamp() AS maintenant)
-            INSERT INTO app_preparation.dossier (acteur, portee, document_id, version_document, creation, expiration)
-            SELECT $1, $2, $3, $4, maintenant, maintenant + interval '30 minutes' FROM date
-          `, identite)
-        }
-        await client.query(`
-          INSERT INTO app_preparation.piece (acteur, portee, document_id, version_document, id,
-            usage, type, empreinte, pages_pdf, original, pages, poids)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::bytea[], $12)
-        `, [...identite, piece.id, piece.usage, piece.type, piece.sha256, piece.nombrePages, piece.octets,
-          piece.derives.map(page => page.octets), poids])
-        fichiers.push({ id:piece.id, nom:piece.nom, usage:piece.usage, profilRendu:piece.profilRendu })
-        if (piece.usage === 'annexe') annexes.push(piece.id)
-        else pages.push(...piece.derives.map(({ numero }) => ({ fichier: piece.id, numero, retiree: false })))
-        return mettreAJour(client, identite, { fichiers, pages, annexes })
-      })
+      return serialiserMutation(pool, client => enregistrerPiece(client, options, piece))
     },
     ordonner(options, demande) {
       return serialiserMutation(pool, async client => {

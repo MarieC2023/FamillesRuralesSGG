@@ -116,15 +116,28 @@ test('le rendu validé est repris sur une autre instance sans recalculer la piè
   const rendu = fichier ? await ouvrirQualificationPdf() : async () => entree
   const profil = rendu.profilRendu ?? 'a'.repeat(64)
   let conversions = 0
+  const debutRendu = Promise.withResolvers()
+  const poursuivre = Promise.withResolvers()
   const a = creerCompositionPersistanteLocale(async (octets,usage) => {
     conversions++
+    debutRendu.resolve()
+    await poursuivre.promise
     return rendu(octets,usage)
   },premier,profil)
   const b = creerCompositionPersistanteLocale(async () => assert.fail('Le rendu ne doit pas être relancé'),second,profil)
+  const lireExpiration = async () => (await second.query(
+    'SELECT expiration::text FROM app_preparation.dossier WHERE acteur = $1', [contexte.acteur])).rows[0].expiration
+  const premierDepot = a.preparer(stockage,contexte,entree)
+  try {
+    await Promise.race([debutRendu.promise, premierDepot])
+    await assert.rejects(b.preparer(stockage,contexte,entree),{ code:'PLAFOND_DEPOTS_ATTEINT' })
+  } finally { poursuivre.resolve() }
   const debut = performance.now()
-  const original = await a.preparer(stockage,contexte,entree)
+  const original = await premierDepot
   const fin = performance.now()
+  const expiration = await lireExpiration()
   assert.deepEqual(await b.preparer(stockage,contexte,entree),original)
+  assert.equal(await lireExpiration(),expiration)
   const apresRejeu = performance.now()
   assert.equal(conversions,1)
   const autreProfil = creerCompositionPersistanteLocale(async () => assert.fail('Profil divergent'),second,'b'.repeat(64))
@@ -133,5 +146,11 @@ test('le rendu validé est repris sur une autre instance sans recalculer la piè
   await assert.rejects(b.preparer(stockage,contexte,{ ...entree, usage:'annexe' }),{ code:'CONFLIT_VERSION' })
   await assert.rejects(b.preparer(stockage,contexte,{ ...entree, nom:'autre.pdf' }),{ code:'CONFLIT_VERSION' })
   await assert.rejects(b.preparer(stockage,{ ...contexte, autoriser:async () => false },entree),{ code:'DOCUMENT_INDISPONIBLE' })
-  if (fichier) t.diagnostic(JSON.stringify({ depotMs:Math.round(fin-debut), rejeuMs:Math.round(apresRejeu-fin), conversions }))
+  if (fichier) t.diagnostic(JSON.stringify({ renduEtDepotMs:Math.round(fin-debut), rejeuMs:Math.round(apresRejeu-fin), conversions }))
+
+  const nouvellePiece = piece('apres-erreur.pdf')
+  const panne = creerCompositionPersistanteLocale(async () => { throw Error('RENDU_INTERROMPU') },premier,profil)
+  await assert.rejects(panne.preparer(stockage,contexte,nouvellePiece),{ message:'RENDU_INTERROMPU' })
+  const reprise = creerCompositionPersistanteLocale(async () => nouvellePiece,second,profil)
+  assert.equal((await reprise.preparer(stockage,contexte,nouvellePiece)).revision,original.revision + 1)
 })

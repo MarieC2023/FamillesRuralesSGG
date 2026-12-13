@@ -17,25 +17,21 @@ export function creerCompositionPersistanteLocale(qualifier, pool, profilRendu =
       await verifier(stockage, options)
       if (!nomValide(piece.nom)) throw new ErreurDocumentaire('METADONNEES_FICHIER_INVALIDES')
       const sha256 = empreinteRendu(piece.octets)
-      // Le rejeu d'un remplacement garde le chemin existant et ses contrôles.
-      if (!piece.remplacer) {
-        const precedent = await preparations.relirePiecePreparee(options, { ...piece, sha256, profilRendu })
-        if (precedent) {
+      const etat = await preparations.preparerPiece(options, { ...piece, sha256, profilRendu }, async () => {
+        if (renduEnCours) throw new ErreurDocumentaire('PLAFOND_DEPOTS_ATTEINT')
+        renduEnCours = true
+        try {
+          const rendu = await qualifier(piece.octets, piece.usage)
+          if (rendu.sha256 !== sha256 ||
+              rendu.derives.some(({ numero }, index) => numero !== index + 1)) {
+            throw new ErreurDocumentaire('APERCU_NON_VERIFIE')
+          }
           await verifier(stockage, options)
-          return precedent
-        }
-      }
-      if (renduEnCours) throw new ErreurDocumentaire('PLAFOND_DEPOTS_ATTEINT')
-      renduEnCours = true
-      try {
-        const rendu = await qualifier(piece.octets, piece.usage)
-        if (rendu.sha256 !== sha256 ||
-            rendu.derives.some(({ numero }, index) => numero !== index + 1)) {
-          throw new ErreurDocumentaire('APERCU_NON_VERIFIE')
-        }
-        await verifier(stockage, options)
-        return preparations.enregistrerPiece(options, { ...piece, ...rendu, profilRendu })
-      } finally { renduEnCours = false }
+          return rendu
+        } finally { renduEnCours = false }
+      })
+      await verifier(stockage, options)
+      return etat
     },
     async reprendre(stockage, options) {
       await verifier(stockage, options)
