@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { betterAuth } from 'better-auth'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
+import { ORIGINE_RECETTE, optionsBetterAuth } from '../../server/auth/configuration.js'
+import { creerPointEntreeAuth } from '../../server/auth/http.js'
 import { activerAvecCode, emettreActivation, revoquerActivation } from '../../server/auth/activation-code.js'
 import { dansTransaction } from '../../server/auth/transaction.js'
 import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
@@ -93,6 +96,70 @@ test('activation persistante, rotation, concurrence et consommation atomique', a
     (id, titulaire_id, revision_acces, empreinte, emis_le, expire_le)
     VALUES ($1,$2,0,$3,now() - interval '49 hours',now() - interval '1 hour')`,[reference,expire,empreinte])
   assert.equal((await tentative(deuxieme,'192.0.2.15',{ reference },chiffres)).etat,'invalide')
+})
+
+test('les routes émettent, renouvellent et consomment une invitation sans ouvrir de session', async t => {
+  const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth:true })
+  t.after(() => pool.end())
+
+  const direction = await inviter(pool,'ADMIN')
+  const { rows:[titulaire] } = await pool.query('SELECT username FROM app_auth."user" WHERE id = $1',[direction])
+  const password = 'Mot de passe fictif pour la direction'
+  await pool.query(`
+    INSERT INTO app_auth.account (id,"accountId","providerId","userId",password,"updatedAt")
+    VALUES ($1,$2::uuid::text,'credential',$2::uuid,$3,clock_timestamp())
+  `,[randomUUID(),direction,await hashPassword(password)])
+  await pool.query("UPDATE app_auth.profil_securite SET etat = 'actif' WHERE user_id = $1",[direction])
+
+  const config = { origine:ORIGINE_RECETTE, limiteSecret:randomBytes(32), cleActivation:randomBytes(32),
+    maxCompteurs:4096, fraicheurSecondes:60, recuperationIp:{ max:5, secondes:60 } }
+  const auth = betterAuth(optionsBetterAuth({ pool, origine:ORIGINE_RECETTE, authSecret:randomBytes(32).toString('hex') }))
+  const handler = creerPointEntreeAuth({ APP_ENV:'recette', VERCEL_ENV:'preview',
+    VERCEL_GIT_COMMIT_REF:'develop', VERCEL_REGION:'fra1' }, () => ({ auth, pool, config }))
+  function post(path, corps, cookie = '', origin = ORIGINE_RECETTE) {
+    return handler(new Request(ORIGINE_RECETTE + path, { method:'POST',
+      headers:{ origin, cookie, 'content-type':'application/json', 'x-vercel-forwarded-for':'192.0.2.31' },
+      body:JSON.stringify(corps) }))
+  }
+  const connexion = await post('/api/auth/sign-in/username',{ username:titulaire.username, password })
+  assert.equal(connexion.status,200)
+  const cookie = connexion.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
+  const identifiant = 'resto_' + randomBytes(8).toString('hex')
+  const ouvrirInvitation = await post('/api/admin/comptes',{ identifiant, nom:'Fixture restauration', role:'MANAGER' },cookie)
+  assert.equal(ouvrirInvitation.status,201)
+  assert.equal(ouvrirInvitation.headers.get('cache-control'),'no-store')
+  const invitationInitiale = await ouvrirInvitation.json()
+  assert(!('jeton' in invitationInitiale))
+  assert(/^[0-9]{4}-[0-9]{4}$/.test(invitationInitiale.invitation.code))
+  assert.equal(invitationInitiale.invitation.validiteSecondes,172800)
+
+  const renouveler = await post('/api/admin/comptes/' + invitationInitiale.id + '/recuperation',{ revision:0 },cookie)
+  assert.equal(renouveler.status,200)
+  const { invitation } = await renouveler.json()
+  assert(invitation.reference !== invitationInitiale.invitation.reference)
+  const activation = '/api/auth/invitation/activer'
+  const nouveau = 'Mot de passe fictif pour la restauration'
+  const corps = { reference:invitation.reference, code:invitation.code, password:nouveau }
+  assert.equal((await post(activation,corps,'','https://tiers.invalid')).status,403)
+  const ancien = { reference:invitationInitiale.invitation.reference,
+    code:invitationInitiale.invitation.code, password:nouveau }
+  assert.equal((await post(activation,ancien)).status,401)
+  const resultat = await post(activation,corps)
+  assert.equal(resultat.status,200)
+  assert.equal(resultat.headers.get('cache-control'),'no-store')
+  assert.equal(resultat.headers.get('set-cookie'),null)
+  assert.equal((await post(activation,corps)).status,401)
+  const sessionRestauration = await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })
+  assert.equal(sessionRestauration.status,200)
+  const restauration = sessionRestauration.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
+  assert.equal((await post('/api/admin/comptes',{ identifiant:'refus_fixture',nom:'Refus',role:'MANAGER' },restauration)).status,403)
+
+  const recuperer = await post('/api/admin/comptes/' + invitationInitiale.id + '/recuperation',{ revision:1 },cookie)
+  assert.equal(recuperer.status,200)
+  const recuperation = await recuperer.json()
+  assert(!('invitation' in recuperation))
+  assert.equal(recuperation.validiteSecondes,1800)
+  assert.equal((await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })).status,200)
 })
 
 test('le plafond global couvre des références et des origines distinctes', async t => {

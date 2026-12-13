@@ -8,11 +8,13 @@ export default function GestionComptes({ role }) {
   const [comptes, setComptes] = useState(null)
   const [message, setMessage] = useState('')
   const [jeton, setJeton] = useState(null)
+  const [remise, setRemise] = useState(null)
   const [enCours, setEnCours] = useState(false)
   const [demande, setDemande] = useState(null)
   const [invitation, setInvitation] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const verrou = enCours || Boolean(confirmation)
+  const lienInvitation = remise && new URL('/administration/activation#' + remise.reference, location.origin).href
 
   useEffect(() => {
     const controleur = new AbortController()
@@ -25,9 +27,11 @@ export default function GestionComptes({ role }) {
     setEnCours(true)
     setMessage('')
     setJeton(null)
+    setRemise(null)
     try {
       const resultat = await appelComptes(chemin, { corps, method })
       if (resultat.jeton) setJeton(resultat.jeton)
+      if (resultat.invitation) setRemise(resultat.invitation)
       setInvitation(false)
       setDemande(null)
       setComptes((await appelComptes()).comptes)
@@ -72,10 +76,35 @@ export default function GestionComptes({ role }) {
     agir('', { identifiant, nom, role: valeurs.get('role') })
   }
 
+  async function copierInvitation(valeur, confirmationCopie) {
+    try {
+      await navigator.clipboard.writeText(valeur)
+      setMessage(confirmationCopie)
+    } catch {
+      setMessage('La copie automatique est indisponible sur ce navigateur.')
+    }
+  }
+
   return (
     <section>
       {!invitation && <ActionPrincipale onClick={() => setInvitation(true)} disabled={verrou}>Inviter un utilisateur</ActionPrincipale>}
       {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
+      {remise && (
+        <div className="fr-admin-revelation">
+          <p>Cette invitation est valable 48 heures. Transmettez le lien et le code séparément après avoir vérifié l’identité du titulaire.</p>
+          <label htmlFor="lien-invitation">Lien d’activation</label>
+          <input id="lien-invitation" className="form-control mb-2" value={lienInvitation} readOnly />
+          <p>Code d’activation <code>{remise.code}</code></p>
+          <div className="d-flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline-dark"
+              onClick={() => copierInvitation(lienInvitation, 'Lien copié.')}>Copier le lien</button>
+            <button type="button" className="btn btn-outline-dark"
+              onClick={() => copierInvitation(remise.code, 'Code copié.')}>Copier le code</button>
+            <button type="button" className="btn btn-outline-dark"
+              onClick={() => { setRemise(null); setMessage('') }}>Masquer l’invitation</button>
+          </div>
+        </div>
+      )}
       {jeton && (
         <div className="fr-admin-revelation">
           <p>Ce code est confidentiel. Transmettez-le uniquement au titulaire après avoir vérifié son identité. Il est valable 30 minutes.</p>

@@ -19,10 +19,12 @@ import NotFound from './pages/404'
 import { lazy, Suspense } from 'react'
 
 const Administration = lazy(() => import('./admin/Administration.jsx'))
+const ActivationInvitation = lazy(() => import('./admin/ActivationInvitation.jsx'))
 
 
 // --- Configuration du routeur ---
 const router = createBrowserRouter([
+  { path: '/administration/activation', element: <Suspense fallback={<p role="status">Chargement…</p>}><ActivationInvitation /></Suspense> },
   { path: '/administration', element: <Suspense fallback={<p role="status">Chargement de l’administration…</p>}><Administration /></Suspense> },
   {
     path: '/',

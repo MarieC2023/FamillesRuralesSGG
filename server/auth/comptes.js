@@ -3,6 +3,7 @@ import { DUREE_RECUPERATION_SECONDES } from './limites.js'
 import { accesMetier, peutGererCompte, ROLES } from './permissions.js'
 import { lirePreuveSession, sessionFraiche } from './sessions.js'
 import { dansTransaction } from './transaction.js'
+import { emettreActivation } from './activation-code.js'
 
 const empreinteJeton = jeton => createHash('sha256').update(jeton, 'utf8').digest()
 export const estJetonRecuperation = valeur => typeof valeur === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(valeur)
@@ -89,7 +90,7 @@ export async function listerComptes(pool, session) {
   })
 }
 
-export async function creerCompte(pool, session, secondes, compte) {
+export async function creerCompte(pool, session, secondes, compte, cleActivation) {
   return dansTransaction(pool, async client => {
     await verrouillerProfils(client, [session.userId])
     const id = randomUUID()
@@ -105,13 +106,22 @@ export async function creerCompte(pool, session, secondes, compte) {
     await client.query(`
       INSERT INTO app_auth.profil_securite (user_id, role, etat) VALUES ($1, $2, 'invite')
     `, [id, compte.role])
-    const jeton = await emettreJeton(client, acteur.user_id, id, 'invitation')
+    const remise = await emettreInvitation(client, acteur.user_id, id, cleActivation)
     await journaliser(client, acteur.user_id, id, 'compte_cree')
-    return { id, jeton, validiteSecondes: DUREE_RECUPERATION_SECONDES }
+    return { id, ...remise }
   })
 }
 
-export async function agirSurCompte(pool, session, secondes, action, id, role, revision) {
+async function emettreInvitation(client, acteur, id, cleActivation) {
+  if (!cleActivation) {
+    return { jeton: await emettreJeton(client, acteur, id, 'invitation'), validiteSecondes: DUREE_RECUPERATION_SECONDES }
+  }
+  const invitation = await emettreActivation(client, cleActivation, id)
+  if (!invitation) throw new Error('EMISSION_INCOMPLETE')
+  return { invitation }
+}
+
+export async function agirSurCompte(pool, session, secondes, action, id, role, revision, cleActivation) {
   return dansTransaction(pool, async client => {
     const profils = await verrouillerProfils(client, [session.userId, id])
     const cible = profils.find(profil => profil.user_id === id)
@@ -122,10 +132,11 @@ export async function agirSurCompte(pool, session, secondes, action, id, role, r
 
     if (action === 'emettre') {
       if (!['actif', 'invite'].includes(cible.etat)) return null
-      const but = cible.etat === 'invite' ? 'invitation' : 'recuperation'
-      const jeton = await emettreJeton(client, acteur.user_id, id, but)
+      const remise = cible.etat === 'invite'
+        ? await emettreInvitation(client, acteur.user_id, id, cleActivation)
+        : { jeton: await emettreJeton(client, acteur.user_id, id, 'recuperation'), validiteSecondes: DUREE_RECUPERATION_SECONDES }
       await journaliser(client, acteur.user_id, id, 'jeton_emis')
-      return { jeton, validiteSecondes: DUREE_RECUPERATION_SECONDES }
+      return remise
     }
 
     let modification
@@ -174,20 +185,20 @@ export async function changerMotDePasse(pool, session, precedent, nouveau) {
   })
 }
 
-export async function jetonRecuperable(pool, jeton) {
+export async function jetonRecuperable(pool, jeton, autoriserInvitation = true) {
   if (!estJetonRecuperation(jeton)) return false
   const { rows: [resultat] } = await pool.query(`
     SELECT EXISTS (
       SELECT 1 FROM app_auth.jeton_recuperation j JOIN app_auth.profil_securite p ON p.user_id = j.titulaire_id
       WHERE j.empreinte = $1 AND j.consomme_le IS NULL AND j.revoque_le IS NULL
         AND clock_timestamp() < j.expire_le AND p.role <> 'SUPER_ADMIN'
-        AND ((j.but = 'invitation' AND p.etat = 'invite') OR (j.but = 'recuperation' AND p.etat = 'actif'))
+        AND (($2::boolean AND j.but = 'invitation' AND p.etat = 'invite') OR (j.but = 'recuperation' AND p.etat = 'actif'))
     ) AS valide
-  `, [empreinteJeton(jeton)])
+  `, [empreinteJeton(jeton), autoriserInvitation])
   return resultat?.valide === true
 }
 
-export async function consommerRecuperation(pool, jeton, hash) {
+export async function consommerRecuperation(pool, jeton, hash, autoriserInvitation = true) {
   if (!estJetonRecuperation(jeton)) return false
   const empreinte = empreinteJeton(jeton)
   return dansTransaction(pool, async client => {
@@ -199,6 +210,7 @@ export async function consommerRecuperation(pool, jeton, hash) {
     if (!profil || profil.role === ROLES.SUPER_ADMIN || !['actif', 'invite'].includes(profil.etat)) return false
 
     const invitation = profil.etat === 'invite'
+    if (invitation && !autoriserInvitation) return false
     const { rows: [consomme] } = await client.query(`
       UPDATE app_auth.jeton_recuperation SET consomme_le = clock_timestamp()
       WHERE empreinte = $1 AND titulaire_id = $2 AND but = $3

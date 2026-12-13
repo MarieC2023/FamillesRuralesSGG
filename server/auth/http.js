@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { activerAvecCode } from './activation-code.js'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { environnementRecette, ORIGINE_RECETTE } from './configuration.js'
 import { COOKIE_DEFI, COOKIE_SESSION, cookiesReponse, expirerCookieAuth, expirerCookiesAuth, headersPourBetterAuth, lireCookie, lireCookieEmis, sessionEmiseEnHeaders } from './cookies.js'
@@ -276,10 +277,26 @@ async function consommerAcces(runtime, request) {
     { dimension: 'recuperation_ip', valeur: ip, ...runtime.config.recuperationIp }
   ])
   if (!admission.admis) return limite(admission.attente)
-  if (!await jetonRecuperable(runtime.pool, corps.jeton)) return json({ erreur: 'JETON_INVALIDE' }, 400)
+  const autoriserInvitation = !runtime.config.cleActivation
+  if (!await jetonRecuperable(runtime.pool, corps.jeton, autoriserInvitation)) return json({ erreur: 'JETON_INVALIDE' }, 400)
   const hash = await hashPassword(corps.password)
-  return await consommerRecuperation(runtime.pool, corps.jeton, hash)
+  return await consommerRecuperation(runtime.pool, corps.jeton, hash, autoriserInvitation)
     ? json({ ok: true }) : json({ erreur: 'JETON_INVALIDE' }, 400)
+}
+
+async function activerInvitation(runtime, request) {
+  const { config, pool } = runtime
+  if (!config.cleActivation) return introuvable()
+  const corps = await lireObjet(request, ['reference', 'code', 'password'])
+  if (!motDePasseValide(corps?.password)) return saisieInvalide()
+  const ip = lireIpVercel(request.headers)
+  if (!ip) return indisponible()
+  const resultat = await activerAvecCode(pool, {
+    config, ip, cle: config.cleActivation, reference: corps.reference, code: corps.code,
+    choisirMotDePasse: () => hashPassword(corps.password)
+  })
+  if (resultat.etat === 'limite') return limite(resultat.attente)
+  return resultat.etat === 'active' ? json({ ok: true }) : identifiantsInvalides()
 }
 
 async function sessionPublique(runtime, request) {
@@ -309,7 +326,7 @@ async function comptes(runtime, request, action, id) {
     const nom = typeof corps?.nom === 'string' && corps.nom.length <= 120 ? corps.nom.trim() : null
     if (!identifiant || !nom || !['ADMIN', 'MANAGER'].includes(corps.role)) return saisieInvalide()
     const resultat = await creerCompte(runtime.pool, session, runtime.config.fraicheurSecondes,
-      { identifiant, nom, role: corps.role })
+      { identifiant, nom, role: corps.role }, runtime.config.cleActivation)
     return resultat ? json(resultat, 201) : refus()
   }
   let role
@@ -322,7 +339,8 @@ async function comptes(runtime, request, action, id) {
       role = corps.role
     } else return saisieInvalide()
   }
-  const resultat = await agirSurCompte(runtime.pool, session, runtime.config.fraicheurSecondes, action, id, role, corps.revision)
+  const resultat = await agirSurCompte(runtime.pool, session, runtime.config.fraicheurSecondes, action, id, role,
+    corps.revision, runtime.config.cleActivation)
   return resultat ? json(resultat) : refus()
 }
 
@@ -334,7 +352,8 @@ const routes = new Map([
   ['/api/auth/reauthentifier', ['POST', reauthentifier]],
   ['/api/auth/two-factor/enable', ['POST', commencerEnrollement]],
   ['/api/auth/two-factor/verify-totp', ['POST', verifierFacteur]],
-  ['/api/auth/recuperation/consommer', ['POST', consommerAcces]]
+  ['/api/auth/recuperation/consommer', ['POST', consommerAcces]],
+  ['/api/auth/invitation/activer', ['POST', activerInvitation]]
 ])
 
 const ROUTE_COMPTES = '/api/admin/comptes'

@@ -42,6 +42,12 @@ export function lireConfiguration(env) {
   const limiteSecret = secret(env.AUTH_RATE_LIMIT_SECRET)
   const maxCompteurs = entier(env.AUTH_MAX_COMPTEURS, 128, 100000)
   if (authSecret === limiteSecret || !maxCompteurs) throw erreurConfiguration()
+  const configurationActivation = env.AUTH_ACTIVATION_KEY
+  if (configurationActivation !== undefined &&
+      (!/^[0-9a-f]{64}$/.test(configurationActivation) || [authSecret, limiteSecret].includes(configurationActivation))) {
+    throw erreurConfiguration()
+  }
+  const cleActivation = configurationActivation && Buffer.from(configurationActivation, 'hex')
 
   let url
   try {
@@ -58,7 +64,7 @@ export function lireConfiguration(env) {
       url.searchParams.get('channel_binding') !== 'require') throw erreurConfiguration()
 
   return {
-    authSecret, limiteSecret, maxCompteurs, origine: ORIGINE_RECETTE,
+    authSecret, limiteSecret, cleActivation, maxCompteurs, origine: ORIGINE_RECETTE,
     fraicheurSecondes: entier(env.AUTH_FRAICHEUR_SECONDES, 30, 1800),
     totpIp: politique(env, 'TOTP_IP'), totpCompte: politique(env, 'TOTP_COMPTE'),
     recuperationIp: politique(env, 'RECUPERATION_IP'),
