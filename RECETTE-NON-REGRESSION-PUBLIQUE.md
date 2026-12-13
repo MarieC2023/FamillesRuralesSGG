@@ -53,6 +53,12 @@ Les 152 tests automatisés passent, dont les 150 contrôles précédemment valid
 
 Le test de gestion des comptes maintient la session active, vieillit sa preuve et obtient 403 pour l’invitation, l’émission d’un code et la désactivation. Avec la preuve fraîche, ces actions aboutissent. Les règles de rôle et de fraîcheur sont conservées. Le refus documentaire de suppression définitive avec une preuve ancienne reste couvert par les tests de liaison de session. Les motifs de l’essai manuel passé et le diagnostic côté serveur restent à confirmer.
 
+## Rejeu du 13 décembre 2026
+
+Le worktree isolé `FamillesRurales-documents-locaux` a été comparé à la même référence publique. Chrome a rejoué les huit routes aux trois largeurs, les 16 téléchargements d’origine et la propagation de la mise à jour du Périscolaire. Firefox a chargé les huit routes et vérifié les deux agrandissements et, avec des hôtes temporaires distincts, les sessions Direction et Responsable restauration ainsi que le refus d’accès de ce dernier à l’API des comptes.
+
+Un profil Firefox jetable a appliqué le zoom par son API native d’onglet. La largeur CSS a été divisée par deux, sans débordement horizontal du restaurant scolaire, et le carrousel est resté agrandissable. Le passage à 200 % est ciblé sur cette page, avec une capture dans `D:/Marie/FamillesRurales-reprise-locale/validation-publique-1213`.
+
 ## Recette personnelle
 
 Le lanceur préserve les fichiers historiques et utilise les validateurs réels locaux. Les données d’administration sont fictives. Les opérations restent en mémoire et sont perdues au redémarrage. Vérifier depuis Périscolaire le dossier d’inscription, puis sa prévisualisation privée, sa publication, les trois téléchargements et la récupération de la version précédente. Utiliser uniquement des fichiers adaptés à la recette. Vérifier la connexion dans la même fenêtre. Pour les opérations sensibles, se reconnecter juste avant l’essai. Le banc local impose une preuve récente de 60 secondes pour les mutations de comptes et la suppression définitive, distincte de l’expiration de la session.

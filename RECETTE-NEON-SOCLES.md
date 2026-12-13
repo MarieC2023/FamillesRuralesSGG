@@ -4,6 +4,8 @@ Exécution soumise à une autorisation distincte par palier. Le projet de produc
 
 ## Palier A sur 001
 
+La recette métier du candidat Direction et Responsable restauration continue séparément. Préparer les deux hôtes et l’enveloppe déjà définie, puis vérifier le certificat de boucle locale et les versions verrouillées au jour du passage. Les échanges d’URI et l’ouverture des connexions restent soumis à l’autorisation propre au palier A. La validation du palier A ne vaut pas autorisation du palier B.
+
 Cible prévue et déjà observée pour le lot 03. Projet `familles-rurales-recette`, branche `recette`, base `neondb`, PostgreSQL 18 à Francfort, rôle `fr_recette_service`. Relever ensemble les deux hôtes dans le tableau de bord au début de la fenêtre. Le nom de l’hôte direct doit correspondre à l’empreinte embarquée et le pooler à son dérivé attendu. Toute divergence arrête le passage. Aucune connexion n’a été ouverte lors de cette préparation.
 
 | Vérification | Opération autorisée pendant la fenêtre | Critère et preuve |
