@@ -35,7 +35,7 @@ Les trois hôtes écoutent uniquement sur `127.0.0.1`. Utiliser le compte fictif
 4. Mettre un document ordinaire en corbeille, le restaurer, puis le supprimer définitivement depuis une session Direction valide. En Admin+, vérifier le compteur de nettoyage physique.
 5. Contrôler que Responsable restauration n’accède ni aux comptes, ni aux loisirs, ni aux indicateurs techniques Admin+. Tester une invitation fictive et la désactivation d’un compte en Direction.
 
-Le PDF de quatre pages fourni dépasse les budgets et le DOCX réel de coupon reste refusé avec `DOCX_PROFIL_REFUSE`. Ces deux éléments et la qualification Linux sont suivis dans la feuille de route. Les codes courts de 48 heures et la revalidation dans le formulaire des opérations sensibles restent à qualifier. Les essais de stockage volumineux nécessitent leur propre autorisation.
+Ce candidat en mémoire conserve ses anciens budgets et son ancien validateur DOCX. La branche de qualification séparée a depuis éprouvé le planning de quatre pages sous AL2023, le coupon réel contenant ses deux logos PNG, le code d’activation de 48 heures et la réauthentification ciblée en local. La qualification [PDF sous Vercel](RECETTE-PDF-VERCEL.md) et les essais [Blob volumineux](RECETTE-BLOB-VOLUMINEUX.md) conservent leurs propres autorisations.
 
 Pour établir de nouvelles mesures sans modifier les règles du candidat, utiliser `node scripts/documents/mesurer-variantes-webp.mjs <PDF> <dossier neuf>`. Pour vérifier l’environnement d’exécution, contrôler dans Maintenance la date du dernier passage, la dernière réussite et les objets restant à nettoyer. Si le nettoyage échoue, examiner les journaux de la tâche et la disponibilité du stockage avant d’envisager une reprise. La consommation réelle et la surveillance des mises à jour restent à raccorder.
 
@@ -88,6 +88,10 @@ Sur la cible PostgreSQL 18 jetable du 13 décembre, les schémas issus des migra
 
 Pour une restauration réelle, vérifier la cible et l’empreinte de la sauvegarde, garder les mutations fermées, sélectionner un lecteur compatible avec tous les événements V3 présents, puis contrôler les retraits, révocations et publications depuis la date de sauvegarde. Fermer les anciennes sessions et écarter les préparations dont l’autorisation n’est plus démontrable. Une copie de contrôle n’autorise pas une bascule.
 
+### Connexion Neon qualifiée
+
+Le palier A a réussi le 13 décembre 2026 en direct et via le pooler, sur le schéma 001 et avec le rôle service de recette. Les contrôles TLS et SCRAM-PLUS, de permissions, d’annulation et d’absence des fixtures sont consignés. Le passage est clos. Pour un incident applicatif de connexion, conserver le transport et le diagnostic expurgé, puis distinguer droits, pilote et état du service. Le palier B s’effectue sur une cible jetable séparée après les autorisations prévues. [Dossier Neon](RECETTE-NEON-SOCLES.md#clôture-du-palier-a--13-décembre-2026)
+
 ## Transmettre la maintenance
 
 Transférer les accès nominatifs aux consoles, au coffre, au moniteur et au domaine si présent, selon le processus de l’association. Inventorier titulaires, responsables et destinataires d’alertes. Transmettre séparément les procédures et les facteurs de secours. Vérifier le nouvel accès avant de révoquer celui du titulaire sortant ; vérifier ensuite lecture du dépôt, alertes, publication de test et restauration isolée. Consigner la date et les preuves, sans jamais archiver les secrets dans ce guide.
@@ -119,5 +123,7 @@ Pour exposer les projections lors de la recette locale, ajouter `cataloguePublic
 Depuis le worktree d’intégration, exécutez d’abord `npm.cmd run build`, puis `node scripts/recette/lancer-fichiers-personnels.mjs`. Ouvrez `http://127.0.0.1:5193/`. Utilisez `test_compte` et le mot de passe fictif `Mot de passe fictif du lot 04`. Pour le profil restauration seul, transmettez `MANAGER` au script et ouvrez le port 5194. Le lanceur dépend de QPDF, sharp et Python déjà installés dans le banc Windows. Il échoue au démarrage si leur résolution échoue.
 
 Ce candidat traite un PDF, JPEG, PNG ou WebP par dépôt jusqu’à 4 000 000 octets, quatre pages pour un PDF et un plafond de 24 mégapixels pour une image. Il utilise l’horloge actuelle et le double local en mémoire. Les octets de recette ne quittent pas la boucle locale et les documents de l’instance sont perdus à l’arrêt. Les titres métier ne concernent que les jeux synthétiques. Le contrat des tests historiques continue d’injecter son horloge.
+
+Après la clôture de Neon A, les sept candidats répondent sur les ports 5193 à 5199. Le processus du port 5193 était arrêté. Il a été relancé depuis le build historique du worktree d’intégration, sur son état synthétique initial. L’ancien état en mémoire n’a pas été récupéré. Les six autres candidats ont continué à répondre.
 
 Le dépôt volumineux, les compositions de plusieurs fichiers et les annexes DOCX ne sont pas raccordés à ce formulaire. Les aperçus de compositions existantes relisent les pages et annexes par un accès privé borné au document et à sa version. La qualification Vercel et les campagnes connectées demeurent séparées.

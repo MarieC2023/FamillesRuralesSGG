@@ -4,6 +4,8 @@ Ce registre s’ouvre lorsque les phases techniques et la base locale commune so
 
 La recette complète se fait d’abord avec Admin+. Les comptes Direction et Responsable restauration servent ensuite à vérifier les permissions effectives dans le même environnement. Les trois sessions utilisent des comptes distincts et les mêmes données persistantes. Une réinitialisation de la recette exige une demande explicite.
 
+La qualification technique Neon A est close le 13 décembre 2026. Les deux transports ont prouvé la connexion stricte, l’annulation de la transaction et l’absence des fixtures couvertes. Neon B, Blob volumineux et le moteur PDF sous Vercel restent à qualifier. Les décisions manuelles ci-dessous restent en attente de la base commune aux trois profils. [Preuves Neon A](RECETTE-NEON-SOCLES.md#clôture-du-palier-a--13-décembre-2026)
+
 Pour chaque vue, ajouter le SHA du candidat, la date, la décision de la responsable, les critères vérifiés, les captures de référence, les tests et les limites acceptées. Conserver les notes d’écart entre les validations. Lorsqu’un composant commun change, indiquer les vues touchées et rejouer les contrôles des vues déjà validées avant de soumettre la correction.
 
 | Ordre | Vue | Critère principal | Décision manuelle |

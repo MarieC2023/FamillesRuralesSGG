@@ -53,6 +53,10 @@ Les 152 tests automatisés passent, dont les 150 contrôles précédemment valid
 
 Le test de gestion des comptes maintient la session active, vieillit sa preuve et obtient 403 pour l’invitation, l’émission d’un code et la désactivation. Avec la preuve fraîche, ces actions aboutissent. Les règles de rôle et de fraîcheur sont conservées. Le refus documentaire de suppression définitive avec une preuve ancienne reste couvert par les tests de liaison de session. Les motifs de l’essai manuel passé et le diagnostic côté serveur restent à confirmer.
 
+## Vérification après clôture de Neon A
+
+Chrome a comparé le build du worktree de qualification à la référence `e81cfd7` sur ordinateur, tablette et mobile. Les huit routes, les visuels et les agrandissements attendus passent aux trois largeurs. Les seize téléchargements historiques sont identiques aux originaux. Les trois téléchargements du document partagé actualisé ont également passé. Le vérificateur de build confirme les neuf PDF statiques à l’identique, la suppression des sondes et l’absence de repli SPA des API.
+
 ## Rejeu du 13 décembre 2026
 
 Le worktree isolé `FamillesRurales-documents-locaux` a été comparé à la même référence publique. Chrome a rejoué les huit routes aux trois largeurs, les 16 téléchargements d’origine et la propagation de la mise à jour du Périscolaire. Firefox a chargé les huit routes et vérifié les deux agrandissements et, avec des hôtes temporaires distincts, les sessions Direction et Responsable restauration ainsi que le refus d’accès de ce dernier à l’API des comptes.

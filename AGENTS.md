@@ -40,7 +40,7 @@ Le site est actuellement fonctionnel et doit le rester pendant toute la durée d
 - Plugin officiel `neon-postgres` : 3.1.1, avec sept Skills Neon disponibles.
 - Serveur MCP Neon authentifié et fonctionnement confirmé par des lectures.
 
-Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Le projet indépendant `familles-rurales-recette` existe et les connexions locales `pg` y ont été vérifiées. Les connexions depuis le runtime Vercel restent à vérifier. L’état du schéma de recette, les validations et le point de reprise sont suivis dans [PLAN-LOT-03.md](PLAN-LOT-03.md).
+Le projet Neon Familles Rurales est créé sur l'offre Free, chez AWS à Francfort (`aws-eu-central-1`), avec PostgreSQL 18. Il est destiné au futur environnement de production. Le projet indépendant `familles-rurales-recette` existe et les connexions locales `pg` y ont été vérifiées. Le palier Neon A avec Postgres.js et Kysely est clos sur le direct et le pooler sous 001. Better Auth applicatif reste à qualifier en B sur une cible jetable distincte. Les preuves et le périmètre des autorisations figurent dans [le dossier Neon](RECETTE-NEON-SOCLES.md). Le [suivi du lot 03](PLAN-LOT-03.md) conserve les preuves des sondes Vercel.
 
 Les versions exactes des dépendances doivent être vérifiées dans package.json et package-lock.json.
 
