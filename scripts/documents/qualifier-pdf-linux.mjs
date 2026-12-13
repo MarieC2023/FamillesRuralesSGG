@@ -55,7 +55,17 @@ function executer(programme, args, { maximum = 65_536, capturer = false, attendu
   })
 }
 
+async function lireCompteurCgroup(chemins) {
+  for (const chemin of chemins) {
+    const valeur = (await readFile(chemin,'utf8').catch(() => '')).trim()
+    if (/^\d+$/.test(valeur)) return Number(valeur)
+  }
+  return null
+}
+
 async function mesurer() {
+  const plafondMemoire = await lireCompteurCgroup(['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'])
+  exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
   const source = await stat(fichier)
   exiger(source.isFile() && source.size > 0 && source.size <= limites.source, 'BUDGET_SOURCE')
   const qpdf = (args, options) => executer('qpdf',[...bornesQpdf, ...args, fichier],options)
@@ -121,11 +131,7 @@ async function mesurer() {
       await rm(png)
       await rm(webp)
     }
-    let picCgroupOctets
-    for (const cible of ['/sys/fs/cgroup/memory.peak', '/sys/fs/cgroup/memory/memory.max_usage_in_bytes']) {
-      const releve = await readFile(cible,'utf8').catch(() => null)
-      if (releve && /^\d+$/.test(releve.trim())) { picCgroupOctets = Number(releve.trim()); break }
-    }
+    const picCgroupOctets = await lireCompteurCgroup(['/sys/fs/cgroup/memory.peak', '/sys/fs/cgroup/memory/memory.max_usage_in_bytes'])
     console.log(JSON.stringify({ originauxOctets:source.size, objets:flux.length, cumule, maxFlux, sorties,
       validationMs:Math.round(finValidation-debut), totalMs:Math.round(performance.now()-debut), picCgroupOctets }))
   } finally { await rm(dossier,{ recursive:true, force:true }) }
