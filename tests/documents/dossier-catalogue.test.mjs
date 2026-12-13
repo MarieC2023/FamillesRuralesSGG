@@ -8,7 +8,7 @@ import { creerPointEntreeDocuments } from '../../server/documents/diffusion.js'
 import { marquerObjetInutilise } from '../../server/documents/nettoyage.js'
 import { executerIntention, lireFluxPrevisualisation, reserverDepot } from '../../server/documents/operations.js'
 import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
-import { listerPublications } from '../../server/documents/regles.js'
+import { listerPublications, projeterVisuel } from '../../server/documents/regles.js'
 import { modifierCatalogue } from '../../server/documents/stockage.js'
 import { acteur, documentaire, id, maintenant, portMemoire } from './fixtures.mjs'
 
@@ -117,9 +117,13 @@ test('la composition réutilise l’original, conserve l’ordre et sépare l’
   assert.deepEqual(visible.dossier.pages.map(page => Object.keys(page)), [['numero', 'href'], ['numero', 'href']])
   assert.equal((await obtenir(original)).status, 404)
   assert.equal(visible.dossier.annexes[0].mediaType, TYPE_DOCX)
+  const visuel = projeterVisuel(etat, categorie, instant)
+  assert.deepEqual(visuel.images, visible.dossier.pages.map(page => page.href))
+  assert.deepEqual(visuel.annexes, visible.dossier.annexes)
   const docx = await obtenir(coupon)
   assert.equal(docx.status, 200)
-  assert.equal(docx.headers.get('content-disposition'), 'attachment')
+  assert.equal(docx.headers.get('content-disposition'), 'attachment; filename="annexe.docx"')
+  assert.equal(docx.headers.get('x-content-type-options'), 'nosniff')
   await docx.body.cancel()
   assert.equal((await obtenir(ecarte)).status, 404)
   assert.equal((await obtenir(id(102))).status, 404)
@@ -163,6 +167,12 @@ test('HTTP privé : un original exige une session active, le bon rôle et une r�
       } }
     })
   })
+  const piece = origine + '/api/admin/documents/' + id(1) + '/previsualisation?version=2&vue=draft&piece=' + coupon
+  assert.equal((await traiter(new Request(piece))).status, 403)
+  const annexe = await traiter(new Request(piece, { headers }))
+  assert.equal(annexe.status, 200)
+  assert.equal(annexe.headers.get('content-disposition'), 'attachment')
+  await annexe.body.cancel()
   const chemin = origine + '/api/admin/documents/' + id(1) + '/previsualisation?version=2&vue=draft&original='
   assert.equal((await traiter(new Request(chemin + original))).status, 403)
   const valide = await traiter(new Request(chemin + original, { headers }))
@@ -198,7 +208,7 @@ test('HTTP privé : un original exige une session active, le bon rôle et une r�
   assert.equal((await traiter(new Request(chemin + original, { headers }))).status, 404)
   active = false
   assert.equal((await traiter(new Request(chemin + original, { headers }))).status, 403)
-  assert.equal(lectures(), 1)
+  assert.equal(lectures(), 2)
 })
 
 test('une réservation seule ne rend ni original ni aperçu disponible dans un dossier', async () => {

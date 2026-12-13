@@ -18,7 +18,7 @@ import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, pr
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
-import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, uuidValide } from './referentiel.js'
+import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
 const retourDepotDirect = '/api/documents/retour-depot-direct'
@@ -234,7 +234,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         if (!binaire && original === null && piece === null) return json(200, await previsualiserDocument(stockage, options))
         const resultat = await lireFluxPrevisualisation(stockage, { ...options, fichierId: original ?? undefined, pieceId: piece ?? undefined })
         const headers = { ...prive, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }
-        if (original !== null || resultat.mediaType === 'application/pdf') headers['Content-Disposition'] = 'attachment'
+        if (original !== null || ['application/pdf', TYPE_DOCX].includes(resultat.mediaType)) headers['Content-Disposition'] = 'attachment'
         return new Response(resultat.stream, { headers })
       }
       const { catalogue } = await lireCatalogueOrigine(stockage)

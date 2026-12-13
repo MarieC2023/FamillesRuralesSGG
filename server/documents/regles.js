@@ -46,7 +46,10 @@ export function projeterVisuel(catalogue, categorie, maintenant) {
   const publications = listerPublications(catalogue, categorie, maintenant)
   const images = publications.flatMap(({ id, dossier, mediaType }) => dossier?.pages.length ? dossier.pages.map(p => p.href) :
     mediaType.startsWith('image/') ? ['/api/documents/' + id] : [])
-  if (images.length) return { etat: 'publie', images }
+  if (images.length) {
+    const annexes = publications.flatMap(({ dossier }) => dossier?.pages.length ? dossier.annexes : [])
+    return { etat: 'publie', images, ...(annexes.length ? { annexes } : {}) }
+  }
   const remplace = catalogue.visuelsPublics?.[categorie] || Object.entries(catalogue.documents)
     .some(([id, doc]) => doc.category === categorie && visuelDejaActif(catalogue, id, doc, maintenant))
   return { etat: remplace ? 'masque' : 'historique' }

@@ -3,6 +3,8 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { Socket } from 'node:net'
 import { test } from 'node:test'
+import { preparerDepotDossier } from '../../src/admin/documents/depot-dossier.js'
+import { projeterVisuel } from '../../server/documents/regles.js'
 import { COOKIE_SESSION } from '../../server/auth/cookies.js'
 import { monterDocuments } from '../../server/documents/montage.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from '../../server/documents/depot-direct.js'
@@ -109,6 +111,43 @@ function environnement() {
   return { stockage, traces, fichiers, objets, reserver, deposer, finaliser, notifier, diffuser, agir, chemin,
     revoquer: () => { actif = false }, avancer: instant => { heure = instant }, validerContenu, contexte, options, televerser, verifierCorrespondance }
 }
+
+test('la composition client traverse le protocole de dépôt et n’alimente le carrousel qu’après publication', async () => {
+  const e = environnement()
+  const signal = new AbortController().signal
+  const fixture = e.fichiers.get(original)
+  const pdf = new File([fixture.octets], 'menu.pdf', { type: fixture.mediaType })
+  const image = e.fichiers.get(apercu)
+  const webp = new Blob([image.octets], { type: image.mediaType })
+  let suivant = 700
+  const plan = await preparerDepotDossier({ document: { id: documentId, category: categorie, version: 1 },
+    pages: [{ fichier: pdf, numero: 1 }], annexes: [], profil: 'menu' }, {
+    signal, plafonds: e.contexte.plafonds, limitesConversion: { pixelsPage: 100, pixelsDossier: 100, octetsDerives: 100 },
+    ouvrir: async () => ({ dimensions: () => ({ largeur: 5, hauteur: 5 }), rendre: () => webp, fermer() {} }),
+    source: {
+      creerOperation() { const fileId = id(suivant++); return { id: fileId, fileId } },
+      reserverDepotDirect(cible, direct, operation) { return e.reserver(operation.fileId, { direct, version: cible.version }) },
+      finaliserDepotDirect(cible, demande, operation) {
+        return e.finaliser({ ...demande, version: cible.version }, { operationId: operation.id })
+      }
+    },
+    async transferer(reservation, fichier) {
+      e.televerser(reservation.autorisation, reservation.pathname,
+        { octets: Buffer.from(await fichier.arrayBuffer()), mediaType: fichier.type })
+    }
+  })
+  assert.equal((await e.diffuser(apercu)).statut, 404)
+  assert.deepEqual(await plan.envoyer(signal), { documentId, version: 2 })
+  assert.equal((await e.diffuser(original)).statut, 404)
+  assert.equal((await e.diffuser(apercu)).statut, 404)
+  await e.agir('publier', 2)
+  assert.equal((await e.diffuser(original)).statut, 404)
+  const projection = projeterVisuel(e.stockage.lireEtat(), categorie, maintenant)
+  assert.deepEqual(projection, { etat: 'publie', images: ['/api/documents/' + documentId + '/fichiers/' + apercu] })
+  const resultat = await e.diffuser(apercu)
+  assert.equal(resultat.statut, 200)
+  assert.deepEqual(Buffer.from(await new Response(resultat.stream).arrayBuffer()), image.octets)
+})
 
 test('le dépôt direct est privé jusqu’à la publication et réconcilie le COMMIT perdu sans nouveau PUT', async () => {
   const e = environnement()

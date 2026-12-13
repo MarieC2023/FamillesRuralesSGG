@@ -1,7 +1,7 @@
 import { lireCatalogueOrigine } from './stockage.js'
 import { publicationVisible } from './regles.js'
 import { fichierPublicDansUnEmplacement } from './emplacements.js'
-import { EMPLACEMENTS, uuidValide } from './referentiel.js'
+import { EMPLACEMENTS, TYPE_DOCX, uuidValide } from './referentiel.js'
 
 const headersPublics = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 const emplacements = new Map(Object.entries(EMPLACEMENTS).map(([slot, nom]) => [nom, slot]))
@@ -53,7 +53,9 @@ export function creerPointEntreeDocuments({ origine, ouvrirStockage, horloge = (
       const resultat = await preparerDiffusionPublique(await ouvrirStockage(), { ...cible, maintenant: horloge() })
       if (resultat.statut !== 200) return repondre(resultat.statut)
       const enTetes = { ...headersPublics, 'Content-Type': resultat.mediaType, 'Content-Length': String(resultat.taille) }
-      if (resultat.telechargement) enTetes['Content-Disposition'] = 'attachment'
+      if (resultat.telechargement) {
+        enTetes['Content-Disposition'] = resultat.mediaType === TYPE_DOCX ? 'attachment; filename="annexe.docx"' : 'attachment'
+      }
       if (request.method === 'HEAD') {
         await resultat.stream.cancel()
         return new Response(null, { headers: enTetes })
