@@ -63,6 +63,7 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser 
     releveAu: maintenant,
     nettoyage: catalogue.maintenance.purge?.lastRun ? { status: catalogue.maintenance.purge.lastRun.status,
       at: catalogue.maintenance.purge.lastRun.at } : null,
+    dernierSuccesNettoyage: catalogue.maintenance.purge?.lastSuccess ?? null,
     groupes: Object.fromEntries(Object.entries(groupes).map(([nom, { documents, octetsLogiques, ids }]) =>
       [nom, { documents, octetsLogiques, octetsUniques: octets(files, ids) }])),
     octetsConnusUniques: octets(files, connus),

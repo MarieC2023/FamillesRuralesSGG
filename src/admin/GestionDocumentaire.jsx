@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { alertesMaintenance } from './maintenance.js'
 import CadreAdministration from './CadreAdministration.jsx'
 import GestionComptes from './GestionComptes.jsx'
 import DocumentsAdministratifs from './documents/DocumentsAdministratifs.jsx'
@@ -65,14 +66,19 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
     {vue === 'Utilisateurs' ? <section className="gestion-carte"><GestionComptes role={role} /></section> :
-      vue === 'Maintenance' ? <section className="gestion-carte">
+      vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <section className="gestion-carte">
         <h2>Maintenance documentaire</h2>
         <p>{stockage}</p>
         {donnees?.espace && <p>Espace potentiellement récupérable · {tailles.format(donnees.espace.octetsPotentiellementRecuperables / 1e6)}</p>}
         <p>{donnees?.espace?.nettoyage ? 'Dernier passage : ' + affichageDate.format(new Date(donnees.espace.nettoyage.at)) + ' · ' +
           ({ echec: 'Échec', partiel: 'Partiel', termine: 'Terminé' }[donnees.espace.nettoyage.status] ?? 'Indisponible') :
           'Dernier passage non renseigné.'}</p>
-        <p>Les données d’exécution Neon et les alertes techniques restent à raccorder.</p>
+        {donnees && <ul aria-label="État des contrôles techniques">
+          {alertesMaintenance(donnees).map(({ message, niveau }) => <li key={message}>
+            <strong>{niveau}</strong> · {message}
+          </li>)}
+        </ul>}
+        <p>Les données d’exécution Neon et les notifications par mail restent à raccorder.</p>
       </section> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
