@@ -1,3 +1,4 @@
+import AlertesMetier from './AlertesMetier.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logo from '@/assets/logo.png'
@@ -8,7 +9,7 @@ const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas',
   'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge' }
 import './cadre-administration.css'
 
-export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, children }) {
+export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, ouvrirAlerte, marquerLues, children }) {
   const [menu, setMenu] = useState(false)
   const [panneau, setPanneau] = useState('')
   const bouton = useRef(null)
@@ -29,6 +30,8 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
     bouton.current?.focus()
   }
 
+  const nonLues = alertes?.filter(alerte => !alerte.lue) ?? []
+
   return <div className="gestion-cadre" onKeyDown={event => {
     if (event.key === 'Escape' && menu) fermerMenu()
     else if (event.key === 'Escape' && panneau) {
@@ -44,12 +47,15 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
       </div>
       <div className="gestion-commandes">
         <button id="bouton-gestion-notifications" aria-label="Notifications" aria-expanded={panneau === 'notifications'}
-          onClick={() => setPanneau(panneau === 'notifications' ? '' : 'notifications')}><Icone nom="cloche" /></button>
+          onClick={() => setPanneau(panneau === 'notifications' ? '' : 'notifications')}><Icone nom="cloche" />
+          {nonLues.length > 0 && <span aria-label={nonLues.length + ' non lues'}>{nonLues.length}</span>}</button>
         <button id="bouton-gestion-compte" className="gestion-avatar" aria-label="Mon compte" aria-expanded={panneau === 'compte'}
           onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>
       </div>
       {panneau && <section className="gestion-panneau" aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
         <strong>{panneau === 'compte' ? role : 'Notifications'}</strong>
+        {panneau === 'notifications' && <AlertesMetier alertes={alertes} nonLues={nonLues} marquerLues={marquerLues}
+          ouvrir={alerte => { setPanneau(''); ouvrirAlerte(alerte) }} />}
         {panneau === 'compte' ? <button type="button" onClick={surDeconnexion}>Se déconnecter</button> :
           notifications === null ? <p>Les rappels documentaires sont indisponibles.</p> :
           notifications.length ? <ul className="gestion-liste">{notifications.map(doc => <li key={doc.id}>

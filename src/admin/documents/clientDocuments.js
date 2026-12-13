@@ -32,6 +32,8 @@ export const sourceDocuments = {
   lister: () => appeler(),
   visuel: (categorie, signal) => appeler('?visuel=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   stockage: () => appeler('/stockage'),
+  alertes: () => appeler('', { base:'/api/admin/notifications' }),
+  marquerLues: ids => appeler('', { base:'/api/admin/notifications', method:'POST', objet:{ ids } }),
   versions: document => appeler('/' + document.id + '/versions'),
   journal: () => appeler('', { base: '/api/admin/journal' }),
   enregistrer(document, operation) {

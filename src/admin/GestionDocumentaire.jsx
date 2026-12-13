@@ -36,12 +36,13 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   useEffect(() => {
     let actif = true
     Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
-      role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal()])
-      .then(([docs, espace, journal]) => {
+      role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal(), sourceDocuments.alertes()])
+      .then(([docs, espace, journal, alertes]) => {
         if (actif) setDonnees({
           documents: docs.status === 'fulfilled' ? docs.value : null,
           espace: espace.status === 'fulfilled' ? espace.value : null,
-          journal: journal.status === 'fulfilled' ? journal.value : null
+          journal: journal.status === 'fulfilled' ? journal.value : null,
+          alertes: alertes.status === 'fulfilled' ? alertes.value : null
         })
       })
     return () => { actif = false }
@@ -70,6 +71,23 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const affiches = suivis.filter(doc => correspondAuStatut(doc, filtre))
   const corbeille = bilanCorbeille(documents)
   const notifications = actifs.filter(doc => doc.verificationARevoir)
+  function ouvrirAlerte(alerte) {
+    const doc = actifs.find(document => document.id === alerte.documentId)
+    if (doc) ouvrirDocument(doc)
+    else {
+      const espace = Object.keys(prefixeVue).find(nom => alerte.categorie.startsWith(prefixeVue[nom]))
+      if (entrees.includes(espace)) {
+        setDocumentInitial(null)
+        setAjout(false)
+        setEspaceLoisirs('Documents')
+        changerVue(espace)
+      }
+    }
+  }
+  async function marquerLues(ids) {
+    for (let debut = 0; debut < ids.length; debut += 32) await sourceDocuments.marquerLues(ids.slice(debut,debut+32))
+    setRelecture(valeur => valeur + 1)
+  }
   function ouvrirDocument(doc) {
     const entree = Object.keys(prefixeVue).find(nom => doc.category.startsWith(prefixeVue[nom]))
     if (!entrees.includes(entree)) return
@@ -85,12 +103,15 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
 
   return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); changerVue(entree) }} role={libelleRole}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
+    alertes={donnees?.alertes ?? null} ouvrirAlerte={ouvrirAlerte} marquerLues={marquerLues}
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
     {vue === 'Utilisateurs' ? <section className="gestion-carte"><GestionComptes role={role} /></section> :
       vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <section className="gestion-carte">
         <h2>Maintenance documentaire</h2>
         <p>{stockage}</p>
+        {Number.isInteger(donnees?.espace?.suppressionsLogiquesEnAttente) &&
+          <p>Suppressions confirmées en attente de nettoyage physique · {donnees.espace.suppressionsLogiquesEnAttente}</p>}
         {donnees?.espace && <p>Espace potentiellement récupérable · {tailles.format(donnees.espace.octetsPotentiellementRecuperables / 1e6)}</p>}
         <p>{donnees?.espace?.nettoyage ? 'Dernier passage : ' + affichageDate.format(new Date(donnees.espace.nettoyage.at)) + ' · ' +
           ({ echec: 'Échec', partiel: 'Partiel', termine: 'Terminé' }[donnees.espace.nettoyage.status] ?? 'Indisponible') :

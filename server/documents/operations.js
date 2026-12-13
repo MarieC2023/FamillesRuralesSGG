@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { declarationDepotDirectValide, ErreurDocumentaire, objet } from './catalogue.js'
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
-import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
+import { categorieConnue, documentAdministratifPermanent, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication, publierReferences } from './regles.js'
 import { categoriesVisuelles, imagesPublication, memoriserVisuel } from './visuels-publics.js'
@@ -51,9 +51,9 @@ function intentionNormalisee(commande, scopeKey) {
     return { action, documentId, version: commande.version, fileId: commande.fileId, scopeKey,
       meta: { mediaType, sizeBytes, sha256, etag, createdAt } }
   }
-  exiger(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'].includes(action) && Number.isSafeInteger(commande.version) &&
+  exiger(['publier', 'retirer', 'retirer_urgence', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'].includes(action) && Number.isSafeInteger(commande.version) &&
     commande.version > 0, 'INTENTION_INVALIDE')
-  if (action === 'supprimer_definitivement') exiger(commande.confirmer === true, 'INTENTION_INVALIDE')
+  if (['supprimer_definitivement', 'retirer_urgence'].includes(action)) exiger(commande.confirmer === true, 'INTENTION_INVALIDE')
   if (action === 'recuperer_version') {
     exiger(empreinteSessionValide(commande.versionSource) &&
       (commande.remplacerBrouillon === undefined || typeof commande.remplacerBrouillon === 'boolean'), 'INTENTION_INVALIDE')
@@ -101,6 +101,12 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
   const corbeille = ['restaurer', 'supprimer_definitivement'].includes(action)
   exiger(document && (corbeille ? document.trash : !document.trash), 'DOCUMENT_INDISPONIBLE')
   exiger(document.version === intention.version, 'CONFLIT_VERSION')
+  const permanent = documentAdministratifPermanent(document.slot)
+  if (permanent) {
+    exiger(!['retirer', 'mettre_corbeille', 'supprimer_definitivement'].includes(action) &&
+      (action !== 'publier' || !intention.endAt), 'DOCUMENT_PERMANENT_PROTEGE')
+  }
+  if (action === 'retirer_urgence') exiger(permanent, 'DOCUMENT_PERMANENT_PROTEGE')
   const nouvelleOperation = ['confirmer_validite', 'supprimer_definitivement'].includes(action)
   if (nouvelleOperation) exiger(activerV3, 'CATALOGUE_LECTURE_SEULE')
   if (activerV3 && (action === 'publier' || nouvelleOperation)) catalogue.schemaVersion = 3
@@ -181,6 +187,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
     }
   } else {
     document.withdrawnAt = maintenant
+    if (action === 'retirer_urgence') document.next = null
   }
   if (action === 'mettre_corbeille' || action === 'restaurer') {
     catalogue.categoryRevisions[document.category] = (catalogue.categoryRevisions[document.category] ?? 0) + 1
@@ -201,11 +208,11 @@ export async function executerIntention(stockage, { commande, acteur, operationI
   async function verifierAcces(catalogue) {
     const document = catalogue.documents[documentId]
     const categorie = document?.category ?? intention.category
-    exiger(categorie && await autoriser({ action, acteur, documentId, categorie }) === true, 'DOCUMENT_INDISPONIBLE')
+    exiger(categorie && await autoriser({ action, acteur, documentId, categorie, slot:document?.slot }) === true, 'DOCUMENT_INDISPONIBLE')
     return document
   }
 
-  let cible
+  let cible, emplacement
   return modifierCatalogue(stockage, {
     maintenant,
     async preparer(catalogue) {
@@ -214,6 +221,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
       if (precedent) return { changement: false, resultat: precedent }
 
       cible = document?.category ?? intention.category
+      emplacement = document?.slot
       if (exigerVisuel && action === 'publier' && categoriesVisuelles.includes(cible) && document?.draft?.fileId) {
         exiger(imagesPublication(catalogue, documentId, document.draft).length > 0, 'VISUEL_PUBLIC_REQUIS')
       }
@@ -223,7 +231,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
       return { changement: true, resultat }
     },
     async avantEcriture() {
-      exiger(await autoriser({ action, acteur, documentId, categorie: cible }) === true, 'DOCUMENT_INDISPONIBLE')
+      exiger(await autoriser({ action, acteur, documentId, categorie: cible, slot:emplacement }) === true, 'DOCUMENT_INDISPONIBLE')
     },
     async reconcilier(catalogue) {
       await verifierAcces(catalogue)

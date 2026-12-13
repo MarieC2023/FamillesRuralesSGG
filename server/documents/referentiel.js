@@ -13,6 +13,9 @@ export const EMPLACEMENTS = Object.freeze({
 })
 
 export const TYPES_FICHIER = Object.freeze(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+export const documentAdministratifPermanent = slot => typeof slot === 'string' &&
+  Object.hasOwn(EMPLACEMENTS, slot) && slot !== 'coupon-inscription'
+
 export const TYPE_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const OCTETS_MAX = 4_000_000
 export const OCTETS_MAX_DIRECT = 60_000_000

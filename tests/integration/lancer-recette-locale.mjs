@@ -12,7 +12,7 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal } = {}) {
   assert(['ADMIN', 'MANAGER'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = await histoire(role, { comptesExemple: true })
@@ -83,7 +83,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   await once(hote, 'listening')
   origine = 'http://127.0.0.1:' + hote.address().port
   documents = monterDocuments({
-    exigerVisuel,
+    exigerVisuel, deposerPdfLocal,
     lectureSeule: modeCatalogue === 'lecture-seule',
     origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge,
     lireEvenementsComptes: async () => fixture.journal.map((action, index) => ({
@@ -100,7 +100,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       ...memoire, modeCatalogue,
       async lireFichier(chemin) { return octets.has(chemin) ? new Response(octets.get(chemin)).body : null },
       async deposerFichier(chemin, contenu) {
-        assert(!octets.has(chemin), 'Chemin synthétique déjà utilisé')
+        if (octets.has(chemin)) throw Object.assign(new Error('Chemin synthétique déjà utilisé'), { code:'OBJET_EXISTANT' })
         datesDepots.set(chemin, horloge())
         octets.set(chemin, contenu)
       },

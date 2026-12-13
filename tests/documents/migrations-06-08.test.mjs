@@ -88,11 +88,20 @@ test('le retrait d’un PDF laisse son alias sans publication alors que les octe
   }
   const [documentId, document] = Object.entries(catalogue.documents).find(([, doc]) => doc.slot === 'fiche-sanitaire')
   const stockage = portMemoire(catalogue)
-  const requete = { commande: { action: 'retirer', documentId, version: document.version },
+  const requete = { commande: { action: 'retirer_urgence', confirmer: true, documentId, version: document.version },
     acteur, operationId: id(850), maintenant }
   await assert.rejects(executerIntention(stockage, { ...requete, autoriser: async ({ categorie }) =>
     categorie.startsWith('restauration.') }), { code: 'DOCUMENT_INDISPONIBLE' })
-  await executerIntention(stockage, { ...requete, autoriser: async ({ categorie }) => categorie === 'administratif' })
+  const autoriser = async ({ categorie }) => categorie === 'administratif'
+  for (const action of ['retirer','mettre_corbeille']) {
+    await assert.rejects(executerIntention(stockage, { ...requete, commande:{ action, documentId, version:document.version }, autoriser }),
+      { code:'DOCUMENT_PERMANENT_PROTEGE' })
+  }
+  await assert.rejects(executerIntention(stockage, { ...requete, commande:{ ...requete.commande, confirmer:false }, autoriser }),
+    { code:'INTENTION_INVALIDE' })
+  assert.equal(stockage.lireEtat().documentEvents.length, catalogue.documentEvents.length)
+  await executerIntention(stockage, { ...requete, autoriser })
+  assert.equal(stockage.lireEtat().documentEvents.at(-1).action, 'retirer_urgence')
   assert.equal(publicationVisible(stockage.lireEtat().documents[documentId], maintenant), null)
   assert(octets.has(catalogue.files[document.current.fileId].pathname))
   assert.equal(listerPublications(stockage.lireEtat(), 'administratif', maintenant).length, 8)

@@ -1,3 +1,4 @@
+import { collecterAlertesDocumentaires } from './alertes.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { ErreurDocumentaire } from './catalogue.js'
@@ -192,13 +193,15 @@ export async function placerPublicationsExpirees(stockage, { maintenant, limite 
 
 export async function entretenirDocumentsBlob(stockage, options) {
   const maintenant = options.horloge?.() ?? new Date().toISOString()
+  const alertes = await collecterAlertesDocumentaires(stockage, maintenant)
+    .then(nouvelles => ({ nouvelles, echec:false }), () => ({ nouvelles:0, echec:true }))
   const versions = await preparerVersionsExpirees(stockage, { maintenant, limite: options.limite })
   const expirations = await placerPublicationsExpirees(stockage, { maintenant, limite: options.limite })
   const corbeille = await preparerCorbeillesExpirees(stockage, { maintenant, limite: options.limite })
   const objets = await executerPurgeBlob(stockage, options)
   const journal = await purgerJournalDocumentaire(stockage, { maintenant, limite: options.limite })
-  return { versions, expirations, corbeille, objets, journal,
-    suite: versions.suite || expirations.suite || corbeille.suite || journal.suite || objets.status === 'partiel' || objets.status === 'echec' }
+  return { versions, expirations, corbeille, objets, journal, alertes,
+    suite: alertes.echec || versions.suite || expirations.suite || corbeille.suite || journal.suite || objets.status === 'partiel' || objets.status === 'echec' }
 }
 
 // Les deux traitements ont chacun la responsabilité de leur verrou et de leur état durable.

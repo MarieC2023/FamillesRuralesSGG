@@ -23,11 +23,19 @@ export async function contexteDocumentaire(lirePreuve, cle, fraicheurSecondes) {
   return {
     acteur,
     scopeKey,
-    async autoriser({ categorie, action }) {
+    async autoriser({ categorie, action, slot }) {
       const actuelle = await relirePreuveCourante()
       return peutGererDocuments(actuelle, [categorie]) &&
         (action !== 'supprimer_definitivement' ||
-          [ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actuelle.role) && sessionFraiche(actuelle, fraicheurSecondes))
+          [ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actuelle.role) &&
+          ((actuelle.role === ROLES.ADMIN && slot === null) || sessionFraiche(actuelle, fraicheurSecondes)))
+    },
+    async autoriserAlerte(categorie) {
+      const actuelle = await relirePreuveCourante()
+      return actuelle?.role !== ROLES.SUPER_ADMIN && peutGererDocuments(actuelle,[categorie])
+    },
+    async autoriserMaintenance() {
+      return (await relirePreuveCourante())?.role === ROLES.SUPER_ADMIN
     },
     async autoriserDirection() {
       const actuelle = await relirePreuveCourante()

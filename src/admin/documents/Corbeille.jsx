@@ -27,7 +27,7 @@ export default function Corbeille({ documents, direction, actualiser }) {
       if (echec.statut >= 400 && echec.statut < 500) setDemande(null)
       if (echec.statut === 409) actualiser()
       setMessage(echec.statut === 404 && definitive ?
-        'La suppression exige une session récente et un document toujours accessible. Reconnecte-toi puis actualise la liste.' :
+        'Ce document n’est plus accessible pour cette action. Vérifiez vos droits et actualisez la corbeille.' :
         echec.statut === 409 ? 'Le document a changé ou son délai de récupération est écoulé.' :
           'L’action reste à vérifier. Réutilise la même demande si elle est encore affichée.')
     } finally { setAttente(false) }

@@ -22,9 +22,12 @@ test('l’empreinte dépend de la preuve serveur et change pour une autre sessio
     const direction = await contexteDocumentaire(async () => ({ ...initial, role,
       totp_verifie_le: maintenant, session_creee_le: maintenant }), cle, 60)
     assert.equal(await direction.autoriser({ categorie: 'restauration.menus', action: 'supprimer_definitivement' }), true)
+    assert.equal(await direction.autoriserMaintenance(), role === 'SUPER_ADMIN')
     const ancienne = await contexteDocumentaire(async () => ({ ...initial, role,
       totp_verifie_le: '2020-12-09T12:00:00Z', session_creee_le: '2020-12-09T12:00:00Z' }), cle, 60)
     assert.equal(await ancienne.autoriser({ categorie: 'restauration.menus', action: 'supprimer_definitivement' }), false)
+    assert.equal(await ancienne.autoriser({ categorie:'restauration.menus', action:'supprimer_definitivement', slot:null }), role === 'ADMIN')
+    assert.equal(await ancienne.autoriser({ categorie:'administratif', action:'supprimer_definitivement', slot:'coupon-inscription' }), false)
   }
 })
 

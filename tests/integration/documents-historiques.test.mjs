@@ -8,7 +8,9 @@ import { password } from '../auth/fixture-integration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 
 test('un PDF historique partagé change sur ses trois pages, puis retrouve sa version précédente', async t => {
-  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue: 'v3', cataloguePublic: true, pdfHistoriques: true })
+  let maintenant = '2026-12-10T13:00:00Z'
+  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue: 'v3', cataloguePublic: true, pdfHistoriques: true,
+    horloge: () => maintenant })
   t.after(() => hote.close())
   const reponse = await fetch(origine + '/api/auth/sign-in/username', {
     method: 'POST', headers: { origin: origine, 'content-type': 'application/json' },
@@ -69,8 +71,17 @@ test('un PDF historique partagé change sur ses trois pages, puis retrouve sa ve
   assert.equal((await fetch(origine + apercu)).status, 403)
   assert.deepEqual(await pdf(apercu, true), nouveau)
   await verifierTelechargements()
-  const publier = version => ecrire(base + '/actions', 'POST', { action: 'publier', documentId: document.id, version })
-  const publie = await publier(version)
+  const publier = (version, dates) => ecrire(base + '/actions', 'POST', { action:'publier', documentId:document.id, version, ...dates })
+  const startAt = '2026-12-11T13:00:00Z'
+  const endAt = '2026-12-12T13:00:00Z'
+  const expirePermanent = await appeler(base+'/actions',{
+    method:'POST',headers:{ 'content-type':'application/json','idempotency-key':randomUUID() },
+    body:JSON.stringify({ action:'publier', documentId:document.id, version, startAt, endAt })
+  })
+  assert.equal(expirePermanent.status,422)
+  const publie = await publier(version,{ startAt })
+  await verifierTelechargements()
+  maintenant = startAt
   await verifierTelechargements(nouveau)
   const archives = await (await appeler(endpoint + '/versions')).json()
   assert.equal(archives.length, 1)
@@ -78,4 +89,13 @@ test('un PDF historique partagé change sur ses trois pages, puis retrouve sa ve
     version: publie.version, versionSource: archives[0].id, remplacerBrouillon: true })
   await publier(restaure.version)
   await verifierTelechargements()
+  const coupon = liste.find(doc => doc.slot === 'coupon-inscription')
+  const cheminCoupon = base+'/'+coupon.id
+  await ecrire(cheminCoupon,'PATCH',{ title:coupon.title, version:coupon.version })
+  const couponEdite = await (await appeler(cheminCoupon)).json()
+  await ecrire(base+'/actions','POST',{ action:'publier',documentId:coupon.id,version:couponEdite.version,endAt })
+  assert.equal((await fetch(origine+'/docs/CouponInscription.pdf')).status,200)
+  maintenant = endAt
+  assert.equal((await fetch(origine+'/docs/CouponInscription.pdf')).status,404)
+  assert.equal((await fetch(origine+'/docs/DossierInscription.pdf')).status,200)
 })

@@ -1,16 +1,18 @@
+import { alertePublicationRefusee, collecterAlertesDocumentaires } from './alertes.js'
+import { lireCatalogueOrigine } from './stockage.js'
 import { ErreurDocumentaire } from './catalogue.js'
 import { executerIntention } from './operations.js'
 import { uuidValide } from './referentiel.js'
 
 const MAX_CORPS = 4096
-const ACTIONS = new Set(['publier', 'retirer', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'])
+const ACTIONS = new Set(['publier', 'retirer', 'retirer_urgence', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'])
 const STATUTS = new Map([
   ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['CORBEILLE_EXPIREE', 409],
   ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409],
   ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
   ['VERSION_INDISPONIBLE', 404], ['BROUILLON_A_CONFIRMER', 409],
-  ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
+  ['DOCUMENT_PERMANENT_PROTEGE', 422], ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
   ['ECRITURE_A_RECONCILIER', 503]
 ])
 
@@ -38,7 +40,7 @@ async function lireCommande(request) {
         !Number.isSafeInteger(commande.version) || commande.version < 1) return null
     const champs = ['action', 'documentId', 'version']
     if (commande.action === 'publier') champs.push('startAt', 'endAt')
-    if (commande.action === 'supprimer_definitivement') champs.push('confirmer')
+    if (['supprimer_definitivement', 'retirer_urgence'].includes(commande.action)) champs.push('confirmer')
     if (commande.action === 'recuperer_version') champs.push('versionSource', 'remplacerBrouillon')
     return Object.keys(commande).every(champ => champs.includes(champ)) ? commande : null
   } catch (erreur) {
@@ -67,10 +69,29 @@ export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrir
       const contexte = await lireContexte(request.headers)
       if (!contexte) return json(403, { erreur: 'ACCES_REFUSE' })
       const stockage = await ouvrirStockage()
-      const resultat = await executerIntention(stockage, {
-        ...contexte, commande, operationId, maintenant: horloge(), exigerVisuel
-      })
-      return json(200, resultat)
+      try {
+        const resultat = await executerIntention(stockage, {
+          ...contexte, commande, operationId, maintenant: horloge(), exigerVisuel
+        })
+        return json(200, resultat)
+      } catch (echec) {
+        if (echec instanceof ErreurDocumentaire && echec.code === 'VISUEL_PUBLIC_REQUIS') {
+          // Un refus métier confirmé peut être signalé, sans confondre une réponse réseau perdue avec un échec.
+          try {
+            const { catalogue } = await lireCatalogueOrigine(stockage)
+            const categorie = catalogue.documents[commande.documentId]?.category
+            if (categorie && await contexte.autoriser({ categorie, action:'publier', documentId:commande.documentId })) {
+              const maintenant = horloge()
+              await collecterAlertesDocumentaires(stockage, maintenant, [
+                alertePublicationRefusee({ documentId:commande.documentId, categorie, operationId, maintenant })
+              ])
+            }
+          } catch {
+            // Le refus initial reste la réponse même si le journal de notifications est momentanément indisponible.
+          }
+        }
+        throw echec
+      }
     } catch (erreur) {
       if (erreur instanceof ErreurDocumentaire && erreur.code === 'CORPS_TROP_VOLUMINEUX') return json(413, { erreur: erreur.code })
       const statut = erreur instanceof ErreurDocumentaire && STATUTS.get(erreur.code)

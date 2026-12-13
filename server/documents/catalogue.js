@@ -2,6 +2,7 @@ import {
   categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
+import { cleAlerteValide, MAX_ALERTES, MAX_LECTURES_ALERTES, typesAlertes } from '../../shared/alertes-documentaires.js'
 import { categoriesVisuelles } from './visuels-publics.js'
 import { emplacementsValides, estRubriqueValide } from './emplacements.js'
 
@@ -301,6 +302,20 @@ export function validerCatalogue(catalogue) {
     champs.push('visuelsPublics')
     exiger(objet(catalogue.visuelsPublics) && Object.entries(catalogue.visuelsPublics)
       .every(([categorie, actif]) => categoriesVisuelles.includes(categorie) && actif === true), 'CATALOGUE_INVALIDE')
+  }
+  if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'notificationsMetier')) {
+    champs.push('notificationsMetier')
+    const bloc = catalogue.notificationsMetier
+    exiger(objet(bloc) && forme(bloc,['evenements','lectures']) &&
+      Array.isArray(bloc.evenements) && bloc.evenements.length <= MAX_ALERTES &&
+      Array.isArray(bloc.lectures) && bloc.lectures.length <= MAX_LECTURES_ALERTES &&
+      bloc.evenements.every(ev=>objet(ev) && forme(ev,['id','type','categorie','documentId','at']) &&
+        cleAlerteValide(ev.id) && typesAlertes.includes(ev.type) && categorieConnue(ev.categorie) &&
+        (ev.documentId === null || uuidValide(ev.documentId)) && instantValide(ev.at)), 'NOTIFICATIONS_INVALIDES')
+    const ids = new Set(bloc.evenements.map(ev=>ev.id))
+    exiger(ids.size === bloc.evenements.length && bloc.lectures.every(ligne=>objet(ligne) &&
+      forme(ligne,['id','acteur']) && ids.has(ligne.id) && uuidValide(ligne.acteur)) &&
+      new Set(bloc.lectures.map(ligne=>ligne.acteur+'/'+ligne.id)).size === bloc.lectures.length, 'NOTIFICATIONS_INVALIDES')
   }
   exiger(!avecRubriques || objet(catalogue.rubriques) && Object.entries(rubriques)
     .every(([id, rubrique]) => uuidValide(id) && objet(rubrique) && estRubriqueValide(rubrique)), 'RUBRIQUES_INVALIDES')

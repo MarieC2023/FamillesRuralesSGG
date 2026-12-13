@@ -2,6 +2,8 @@ import { Buffer } from 'node:buffer'
 import { isDeepStrictEqual } from 'node:util'
 import { contenuBrouillon } from './versions.js'
 import { lireContexteDocumentaire } from '../auth/documentaire.js'
+import { cleAlerteValide, MAX_ALERTES } from '../../shared/alertes-documentaires.js'
+import { lireAlertesDocumentaires, marquerAlertesLues } from './alertes.js'
 import { creerPointEntreeActionsDocuments } from './actions-http.js'
 import { creerPointEntreeDocuments } from './diffusion.js'
 import { creerCronDocumentaire } from './cron.js'
@@ -95,7 +97,7 @@ function projection(id, doc, revisions, maintenant) {
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
@@ -259,6 +261,12 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (!uuidValide(fileId) || !versionValide(version) || ![null, 'lecture'].includes(reprise)) return erreur(400, 'INTENTION_INVALIDE')
       const octets = await lireOctets(request, OCTETS_MAX)
       if (!octets) return erreur(400, 'TAILLE_FICHIER_INVALIDE')
+      const composition = await deposerPdfLocal?.(stockage, {
+        documentId:id, fileId, version, operationId, octets, horloge, ...contexte,
+        expire:new Date(Date.parse(maintenant) + 10 * 60000).toISOString(),
+        reconcilierSeulement:reprise === 'lecture'
+      })
+      if (composition) return json(200, composition)
       return json(200, await deposerDocumentValide(stockage, {
         documentId: id, fileId, version, operationId, octets, valider: validerFichier, horloge,
         expiresAt: new Date(Date.parse(maintenant) + 10 * 60000).toISOString(),
@@ -287,6 +295,18 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (url.pathname === retourDepotDirect) return await traiterRetourDepot(request, url)
       const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
+      if (url.pathname === '/api/admin/notifications') {
+        if (url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
+        if (!['GET','POST'].includes(request.method)) return erreur(405,'METHODE_REFUSEE')
+        if (request.method === 'POST' && request.headers.get('origin') !== origine) return erreur(403,'ORIGINE_REFUSEE')
+        const contexte = await lireContexte(request.headers)
+        if (!contexte) return erreur(403,'ACCES_REFUSE')
+        if (request.method === 'GET') return json(200, await lireAlertesDocumentaires(await ouvrirStockage(), contexte))
+        const objet = await lireObjet(request, ['ids'])
+        if (!Array.isArray(objet?.ids) || !objet.ids.length || objet.ids.length > MAX_ALERTES ||
+            !objet.ids.every(cleAlerteValide)) return erreur(400,'INTENTION_INVALIDE')
+        return json(200, await marquerAlertesLues(await ouvrirStockage(),contexte,objet.ids,horloge()))
+      }
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
       if (url.pathname === '/api/admin/rubriques') return await administrerRubriques(request, url)
       if (url.pathname === api + '/stockage') {

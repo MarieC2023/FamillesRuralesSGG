@@ -17,7 +17,7 @@ function octets(files, ids) {
   return [...ids].reduce((total, id) => total + files[id].sizeBytes, 0)
 }
 
-export async function lireIndicateursStockage(stockage, { maintenant, autoriser }) {
+export async function lireIndicateursStockage(stockage, { maintenant, autoriser, autoriserMaintenance }) {
   const borne = exigerInstant(maintenant)
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const { files, documents, garbage } = catalogue
@@ -61,6 +61,9 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser 
   }
   return {
     releveAu: maintenant,
+    ...((await autoriserMaintenance?.()) === true ? {
+      suppressionsLogiquesEnAttente: Object.values(documents).filter(doc => doc.trash?.purgeAnticipee).length
+    } : {}),
     nettoyage: catalogue.maintenance.purge?.lastRun ? { status: catalogue.maintenance.purge.lastRun.status,
       at: catalogue.maintenance.purge.lastRun.at } : null,
     dernierSuccesNettoyage: catalogue.maintenance.purge?.lastSuccess ?? null,

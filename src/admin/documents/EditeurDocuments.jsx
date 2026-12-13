@@ -9,7 +9,7 @@ import OrdreDocuments from './OrdreDocuments.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import LignesDocuments from './LignesDocuments.jsx'
 import { correspondAuStatut, filtresDocuments } from './etatDocuments.js'
-import { EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER } from '../../../server/documents/referentiel.js'
+import { documentAdministratifPermanent, EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER } from '../../../server/documents/referentiel.js'
 
 const vide = { id: null, version: null, title: '', altText: '', category: '' }
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
@@ -28,6 +28,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const [message, setMessage] = useState('')
   const [operation, setOperation] = useState(null)
   const [programmer, setProgrammer] = useState(false)
+  const permanent = documentAdministratifPermanent(brouillon.slot)
   const [avecFin, setAvecFin] = useState(false)
   const [debut, setDebut] = useState('')
   const [heureDebut, setHeureDebut] = useState('00:00')
@@ -132,9 +133,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     if (!demande) {
       const publier = ['publier', 'programmer'].includes(action)
       const startAt = action === 'programmer' ? instantsParis(debut, heureDebut).at(-1)?.instant ?? null : null
-      const minuteFin = publier && avecFin ? instantsParis(fin, heureFin).at(-1)?.instant : null
+      const minuteFin = publier && !permanent && avecFin ? instantsParis(fin, heureFin).at(-1)?.instant : null
       const endAt = minuteFin ? new Date(Date.parse(minuteFin) + 60_000).toISOString() : null
-      if (action === 'programmer' && !startAt || publier && avecFin && (!endAt || startAt && endAt <= startAt)) {
+      if (action === 'programmer' && !startAt || publier && !permanent && avecFin && (!endAt || startAt && endAt <= startAt)) {
         setEtat('erreur')
         setMessage('Vérifiez les dates de publication en heure de Paris.')
         return
@@ -181,6 +182,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         setEtat(echec.statut === 409 ? 'conflit' : 'erreur')
         setMessage(echec.statut === 409 ? 'Ce document a changé. Votre saisie a été conservée.' :
           ({
+            DOCUMENT_PERMANENT_PROTEGE: 'Ce document permanent doit être remplacé pour rester disponible.',
             VISUEL_PUBLIC_REQUIS: 'Ce PDF est enregistré. Il faut des pages WebP validées pour remplacer le visuel en ligne.',
             TYPE_FICHIER_INVALIDE: 'Le contenu du fichier ne correspond pas à un format accepté.',
             STRUCTURE_FICHIER_INVALIDE: 'Le fichier ne peut pas être validé. Vérifiez qu’il est lisible et sans protection.',
@@ -333,9 +335,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                   <label>Date de début<input className="form-control" type="date" value={debut} onChange={event => setDebut(event.target.value)} /></label>
                   <label>Heure de début<input className="form-control" type="time" value={heureDebut} onChange={event => setHeureDebut(event.target.value)} /></label>
                 </div>}
-                <label className="d-block"><input type="checkbox" checked={avecFin}
-                  onChange={event => setAvecFin(event.target.checked)} /> Définir une date de fin</label>
-                {avecFin && <>
+                {!permanent && <label className="d-block"><input type="checkbox" checked={avecFin}
+                  onChange={event => setAvecFin(event.target.checked)} /> Définir une date de fin</label>}
+                {!permanent && avecFin && <>
                   <div className="d-flex flex-wrap gap-2">
                     <label>Date de fin<input className="form-control" type="date" value={fin} onChange={event => setFin(event.target.value)} /></label>
                     <label>Dernière minute visible<input className="form-control" type="time" value={heureFin} onChange={event => setHeureFin(event.target.value)} /></label>
@@ -358,11 +360,17 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
               Vérifier l’action
             </button> : [
               ['retirer', 'Retirer de la publication'], ['annuler_programmation', 'Annuler la programmation'],
-              ['mettre_corbeille', 'Placer en corbeille']
-            ].filter(([action]) => !brouillon.slot && (action === 'mettre_corbeille' ||
+              ['mettre_corbeille', 'Placer en corbeille'], ['retirer_urgence', 'Retirer en urgence']
+            ].filter(([action]) => !permanent && (action === 'mettre_corbeille' ||
               action === 'retirer' && (brouillon.publie || brouillon.programme)) ||
-              action === 'annuler_programmation' && brouillon.programme).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
-              disabled={occupe || incertain || etat === 'conflit'} onClick={() => agir(action)}>{libelle}</button>)}
+              action === 'annuler_programmation' && brouillon.programme ||
+              action === 'retirer_urgence' && permanent && (brouillon.publie || brouillon.programme)).map(([action, libelle]) => <button key={action} type="button" className="btn btn-outline-dark"
+              disabled={occupe || incertain || etat === 'conflit'} onClick={() => {
+                if (action !== 'retirer_urgence') agir(action)
+                else if (window.confirm('Retirer immédiatement ce document de toutes ses pages et annuler son remplacement programmé ?')) {
+                  agir(action, { confirmer:true })
+                }
+              }}>{libelle}</button>)}
           </div>}
           {brouillon.id && !brouillon.trashedAt && <div className="mt-3 d-flex flex-wrap gap-2">
             {brouillon.verificationARevoir && <button type="button" disabled={occupe || incertain || etat === 'conflit'}
