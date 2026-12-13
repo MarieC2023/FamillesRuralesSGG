@@ -38,6 +38,17 @@ Sur PostgreSQL 18 jetable, le dialecte candidat a exécuté le nominal avec annu
 
 **Arrêt immédiat** en cas de cible ou permission différente, négociation sans PLUS, erreur de signature ou de certificat, absence de preuve sur le pooler, dépassement du périmètre ou nettoyage indémontrable.
 
+### Fenêtre autorisée le 13 décembre 2026
+
+La responsable a vérifié indépendamment les deux hôtes de `familles-rurales-recette / recette / neondb` à Francfort. L’hôte direct correspond à l’empreinte embarquée. L’hôte pooler est le dérivé attendu. Les empreintes du script et du verrou ont été revérifiées. Un essai avec deux URI synthétiques hors cible a confirmé le refus local avant connexion.
+
+Les accès temporaires sont absents du processus Codex. Lancer `& 'D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1'` dans un terminal PowerShell local. Coller successivement les URI directe et pooler du rôle de service aux invites masquées. Conserver les paramètres `sslmode=verify-full&channel_binding=require`. Le lanceur vérifie les empreintes, transmet les URI uniquement au processus enfant et ne crée aucun fichier de secrets. Communiquer seulement les résultats expurgés. En cas d’arrêt, conserver le statut et le transport identifiable avant toute nouvelle décision.
+
+| Transport | État connecté | TLS et SCRAM-PLUS | Permissions, annulation et absence |
+| --- | --- | --- | --- |
+| Direct | En attente de la saisie locale | À vérifier | À vérifier |
+| Pooler | En attente de la saisie locale | À vérifier | À vérifier |
+
 ## Palier B sur une cible jetable
 
 Autorisation supplémentaire requise pour le provisionnement, l’application des migrations et le démontage d’une branche Neon jetable. Une instance PostgreSQL 18 locale convient pour la prévalidation, avec des preuves séparées. La cible A demeure réservée au palier A.
