@@ -1365,6 +1365,17 @@ La chaîne Linux existante référence `GLIBC_2.38` dans `pdftocairo`, `libpoppl
 
 Le moteur et les budgets Linux sont une dépendance du planning volumineux. Neon A qualifie la connexion et les droits en place. Neon B qualifie le schéma et l’authentification applicative. Blob volumineux qualifie l’origine privée, le dépôt et la finalisation. L’environnement commun nécessite ensuite un catalogue et une authentification persistants partagés. Chaque preuve locale et distante conserve sa portée et son autorisation.
 
+### Périmètres des prochaines qualifications
+
+- **Neon A.** Une seule fenêtre pour les deux transports du rôle de service après vérification indépendante des hôtes. Le passage et le nettoyage sont bornés dans [la fiche Neon](RECETTE-NEON-SOCLES.md#autorisation-proposée). L’observation du contexte précède les écritures. La migration 001 est déjà en place.
+- **Neon B.** Branche de recette jetable distincte, montages et permissions validés avant accès. Séparer l’autorisation de créer la cible, celle d’appliquer les migrations requises et celle de la retirer après preuve d’absence de données résiduelles. Le palier A ne couvre aucune de ces actions.
+- **Blob volumineux.** Relever l’identité du store indépendant, les plafonds et le nombre d’opérations. Commencer par un dépôt synthétique vers une Preview protégée et réserver le vrai planning à l’autorisation qui le nomme. La [procédure Blob](RECETTE-BLOB-VOLUMINEUX.md) traite l’origine privée, l’interruption, les notifications, les publications et le nettoyage. Le banc PostgreSQL contient des fichiers temporaires bornés. L’articulation avec Blob privé doit être qualifiée avant de choisir la répartition des octets et des métadonnées sur la cible.
+- **Vercel.** Proposer une Preview technique protégée avec un artefact Linux identifié par empreinte, sans accès Neon, Blob ni mail pendant la mesure du moteur. Contrôler le chargement natif, les notices, le poids non compressé, le temps froid et concurrent, la mémoire agrégée, les échecs bornés et le répertoire temporaire après arrêt. Prévoir un essai du Cron distinct avec la preuve d’accès, de rattrapage et des marges Hobby avant activation. Arrêter si les budgets ou l’isolation ne sont pas démontrables. La publication et le retrait de cette Preview feront l’objet d’actions explicitement autorisées.
+
+### Remise des invitations
+
+Le format numérique peut rester simple en remettant le lien à référence opaque et le code à usage unique par deux canaux nominatifs, dont un déjà authentifié ou en personne. Le lien ne contient que la référence. Le code est affiché une fois à la personne habilitée et sa rotation invalide la remise précédente. Le choix du mot de passe permanent se fait après validation côté serveur. Faire valider le canal disponible et la procédure de remise avant de raccorder le parcours. Le prototype HMAC et les protections testées ne remplacent pas cette décision métier.
+
 ## Corrections de la recette métier
 
 - La Direction a validé la direction graphique. Les travaux suivants portent sur les parcours. Le formulaire documentaire regroupe le choix du fichier, la prévisualisation privée, le brouillon, la publication immédiate et la programmation. Il réutilise les reçus du catalogue et les réservations existantes. L’état d’une étape incertaine préserve la même demande pour la reprise.
