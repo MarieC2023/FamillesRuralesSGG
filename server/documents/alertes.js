@@ -44,6 +44,19 @@ export function evenementsAlertes(catalogue, maintenant) {
   return candidats.filter(event => exigerInstant(event.at) >= borne - retention)
 }
 
+function conserverAlertes(evenements, lectures) {
+  const bornees = [...evenements].sort((a,b)=>a.at.localeCompare(b.at)).slice(-MAX_ALERTES)
+  const ids = new Set(bornees.map(ev=>ev.id))
+  return { evenements:bornees, lectures:lectures.filter(lecture=>ids.has(lecture.id)) }
+}
+
+export function consignerProgrammationDocumentaire(catalogue, { documentId, categorie, operationId, maintenant }) {
+  const precedentes = catalogue.notificationsMetier ?? vide()
+  const evenements = [...precedentes.evenements]
+  ajouter(evenements,'programmation',categorie,documentId,maintenant,operationId)
+  catalogue.notificationsMetier = conserverAlertes(evenements, precedentes.lectures)
+}
+
 export async function collecterAlertesDocumentaires(stockage, maintenant, supplement = []) {
   if (stockage.modeCatalogue !== 'v3') return 0
   let attendu
@@ -60,9 +73,7 @@ export async function collecterAlertesDocumentaires(stockage, maintenant, supple
       for (const ev of proposees) {
         if (!connues.has(ev.id)) { connues.set(ev.id,ev); nouvelles++ }
       }
-      const evenements = [...connues.values()].sort((a,b)=>a.at.localeCompare(b.at)).slice(-MAX_ALERTES)
-      const ids = new Set(evenements.map(ev=>ev.id))
-      const lectures = precedentes.lectures.filter(lecture=>ids.has(lecture.id))
+      const { evenements, lectures } = conserverAlertes(connues.values(), precedentes.lectures)
       if (nouvelles === 0 && evenements.length === precedentes.evenements.length) return { changement:false, resultat:{ nouvelles:0 } }
       catalogue.schemaVersion = 3
       catalogue.notificationsMetier = { evenements, lectures }

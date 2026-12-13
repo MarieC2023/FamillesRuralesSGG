@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { consignerProgrammationDocumentaire } from './alertes.js'
 import { declarationDepotDirectValide, ErreurDocumentaire, objet } from './catalogue.js'
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, documentAdministratifPermanent, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
@@ -228,6 +229,9 @@ export async function executerIntention(stockage, { commande, acteur, operationI
       const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant, stockage.modeCatalogue === 'v3')
       const resultat = { documentId, version: modifie.version }
       suivi.consigner(catalogue, { resultat, documentId, categorie: cible, maintenant })
+      if (stockage.modeCatalogue === 'v3' && action === 'publier' && modifie.next) {
+        consignerProgrammationDocumentaire(catalogue, { documentId, categorie:cible, operationId, maintenant })
+      }
       return { changement: true, resultat }
     },
     async avantEcriture() {

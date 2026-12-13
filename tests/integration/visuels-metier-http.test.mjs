@@ -59,7 +59,12 @@ test('un PDF sans visuel reste privé et le WebP programmé expire sans repli hi
   assert.deepEqual(await projection(), { etat:'historique' })
   assert.equal((await fetch(origine + '/api/documents/' + documentId)).status, 404)
   assert.equal((await depot(webp, 'image/webp', 2)).status, 200)
-  assert.equal((await publier(3)).status, 200)
+  const operation = { 'idempotency-key':randomUUID() }
+  const programmer = () => ecrire(base + '/actions',{ action:'publier', documentId, version:3, startAt, endAt },operation)
+  assert.equal((await programmer()).status, 200)
+  assert.equal((await programmer()).status, 200)
+  const notifications = await (await fetch(origine + alertes,{ headers:{ cookie } })).json()
+  assert.equal(notifications.filter(alerte=>alerte.type === 'programmation' && alerte.documentId === documentId).length,1)
   assert.deepEqual(await projection(), { etat:'historique' })
   const apercu = '/api/admin/apercu-visuel?visuel=' + categorie + '&date='
   assert.equal((await fetch(origine+apercu+startAt)).status,403)

@@ -9,7 +9,7 @@ const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas',
   'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge' }
 import './cadre-administration.css'
 
-export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, ouvrirAlerte, marquerLues, children }) {
+export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, ouvrirAlerte, marquerLues, rafraichirNotifications, children }) {
   const [menu, setMenu] = useState(false)
   const [panneau, setPanneau] = useState('')
   const bouton = useRef(null)
@@ -47,7 +47,10 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
       </div>
       <div className="gestion-commandes">
         <button id="bouton-gestion-notifications" aria-label="Notifications" aria-expanded={panneau === 'notifications'}
-          onClick={() => setPanneau(panneau === 'notifications' ? '' : 'notifications')}><Icone nom="cloche" />
+          onClick={() => {
+            if (panneau !== 'notifications') rafraichirNotifications()
+            setPanneau(panneau === 'notifications' ? '' : 'notifications')
+          }}><Icone nom="cloche" />
           {nonLues.length > 0 && <span aria-label={nonLues.length + ' non lues'}>{nonLues.length}</span>}</button>
         <button id="bouton-gestion-compte" className="gestion-avatar" aria-label="Mon compte" aria-expanded={panneau === 'compte'}
           onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>

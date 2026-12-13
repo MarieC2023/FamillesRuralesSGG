@@ -14,7 +14,8 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues })
     catch { setErreur(true) }
     finally { setAttente(false) }
   }
-  if (!alertes?.length) return null
+  if (alertes === null) return <p>Les notifications de publication sont indisponibles.</p>
+  if (!alertes.length) return <p>Aucune notification de publication.</p>
   return <section aria-label="Publications et échéances">
     {erreur && <p role="alert">Impossible de marquer ces notifications comme lues.</p>}
     {nonLues.length > 0 && <button type="button" disabled={attente} onClick={() => acquitter(nonLues.map(ev=>ev.id))}>

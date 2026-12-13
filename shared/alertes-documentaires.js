@@ -1,5 +1,6 @@
-export const typesAlertes = Object.freeze(['publication', 'echec_publication', 'expiration_7j', 'expiration_1j', 'expiration', 'visuel_absent'])
+export const typesAlertes = Object.freeze(['programmation', 'publication', 'echec_publication', 'expiration_7j', 'expiration_1j', 'expiration', 'visuel_absent'])
 export const messagesAlertes = Object.freeze({
+  programmation:'Programmation enregistrée',
   publication:'Publication programmée effectuée', echec_publication:'Publication refusée',
   expiration_7j:'Expiration dans les sept prochains jours', expiration_1j:'Expiration dans les prochaines 24 heures',
   expiration:'Publication expirée', visuel_absent:'Aucun visuel valide disponible'

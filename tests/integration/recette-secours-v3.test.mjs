@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { id } from '../documents/fixtures.mjs'
 import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
+import { consignerProgrammationDocumentaire } from '../../server/documents/alertes.js'
+import { password } from '../auth/fixture-integration.mjs'
 
 test('le build est servi avec le même catalogue V3 en lecture seule et sans finalisation', async t => {
   const origineV1 = await lancerRecetteLocale()
@@ -15,7 +17,9 @@ test('le build est servi avec le même catalogue V3 en lecture seule et sans fin
   catalogueRecupere.rubriques = { [id(402)]: { titre: 'Rubrique de secours', rang: 0, visible: true, debut: null, fin: null } }
   const doc = Object.values(catalogueRecupere.documents).find(d => d.category === 'loisirs.mercredis' && d.current)
   doc.emplacements = [id(402)]
-  const { hote, origine, releverCatalogue } = await lancerRecetteLocale({ modeCatalogue: 'lecture-seule', catalogueRecupere, cataloguePublic: true })
+  const documentId = Object.keys(catalogueRecupere.documents).find(id => catalogueRecupere.documents[id] === doc)
+  consignerProgrammationDocumentaire(catalogueRecupere,{ documentId, categorie:doc.category, operationId:id(409), maintenant:'2026-12-10T12:00:00Z' })
+  const { hote, origine, releverCatalogue, fixture } = await lancerRecetteLocale({ modeCatalogue: 'lecture-seule', catalogueRecupere, cataloguePublic: true })
   t.after(() => hote.close())
   const get = chemin => fetch(origine + chemin)
   const publicHtml = await get('/AccueilDeLoisirs')
@@ -33,5 +37,11 @@ test('le build est servi avec le même catalogue V3 en lecture seule et sans fin
     assert.equal((await fetch(origine + path, { method: 'POST' })).status, 503)
   }
   assert.equal((await get('/api/maintenance/quotidienne')).status, 404)
+  assert.equal((await fixture.appel('/sign-in/username',{ username:'test_compte',password })).code,200)
+  const cookie = [...fixture.cookies].map(([nom,valeur])=>nom+'='+valeur).join('; ')
+  const alertes = await fetch(origine+'/api/admin/notifications',{ headers:{ cookie } })
+  assert.equal(alertes.status,200)
+  assert.equal((await alertes.json())[0].type,'programmation')
+  assert.equal((await fetch(origine+'/api/admin/notifications',{ method:'POST', headers:{ cookie } })).status,503)
   assert.deepEqual(releverCatalogue(), catalogueRecupere)
 })

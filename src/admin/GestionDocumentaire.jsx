@@ -104,6 +104,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); changerVue(entree) }} role={libelleRole}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
     alertes={donnees?.alertes ?? null} ouvrirAlerte={ouvrirAlerte} marquerLues={marquerLues}
+    rafraichirNotifications={() => setRelecture(valeur => valeur + 1)}
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
     {vue === 'Utilisateurs' ? <section className="gestion-carte"><GestionComptes role={role} /></section> :

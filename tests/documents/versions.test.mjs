@@ -97,7 +97,9 @@ test('la version programmée démarre la conservation à son entrée en vigueur,
   assert.equal(etat.documentEvents.filter(event => event.action === 'recuperer_version').length, 1)
   assert.equal((await listerVersionsDocument(stockage, { ...options, maintenant: '2026-12-17T12:00:00Z' })).length, 0)
   assert(referencesFichiers(etat).has(id(101)))
-  assert.throws(() => validerCatalogue({ ...etat, schemaVersion: 2 }), { code: 'DOCUMENT_INVALIDE' })
+  const { notificationsMetier, ...sansNotifications } = etat
+  assert.equal(notificationsMetier.evenements[0].type, 'programmation')
+  assert.throws(() => validerCatalogue({ ...sansNotifications, schemaVersion: 2 }), { code: 'DOCUMENT_INVALIDE' })
 })
 
 test('plusieurs remplacements gardent leurs références jusqu’à leur propre échéance', async () => {
