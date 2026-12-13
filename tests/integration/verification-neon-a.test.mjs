@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { executerNeonA } from '../../scripts/recette/qualifier-neon-a.mjs'
+
+const racine = 'ep-dark-cell-bhdd8mor'
+const domaine = '.c-10.eu-central-1.aws.neon.tech'
+const motFictif = 'fixture%26locale'
+const uri = (pooler = false) => 'postgresql://fr_recette_service:' + motFictif + '@' +
+  racine + (pooler ? '-pooler' : '') + domaine + '/neondb?sslmode=verify-full&channel_binding=require'
+
+async function lancer({ mode = '--prevol-local', direct = uri(), pooler = uri(true), charger } = {}) {
+  const traces = []
+  const resultat = await executerNeonA({ mode, charger,
+    lireUri:transport => transport === 'DIRECT' ? direct : pooler,
+    journal:(...etape) => traces.push(etape.join(' '))
+  })
+  const texte = traces.join('\n')
+  for (const valeur of [motFictif, racine, 'postgresql://', 'DONNEE_FICTIVE_A_MASQUER']) {
+    assert(!texte.includes(valeur), 'Le diagnostic contient une donnée non autorisée')
+  }
+  return { resultat, traces, texte }
+}
+
+test('le prévol valide les deux URI synthétiques sans charger le pilote', async () => {
+  const resultat = await lancer({ charger:() => assert.fail('chargement du pilote en prévol') })
+  assert.equal(resultat.resultat,true)
+  assert(resultat.traces.includes('LOCAL PREFLIGHT TERMINE_SANS_CONNEXION'))
+  assert(!resultat.texte.includes('TENTATIVE'))
+})
+
+test('le prévol distingue les erreurs de saisie avant toute connexion', async () => {
+  const cas = [
+    ['', 'URI_ABSENTE'], ["psql '" + uri() + "'", 'URI_ENVELOPPE_COLLAGE'],
+    ['"' + uri() + '"', 'URI_ENVELOPPE_COLLAGE'], [uri() + '\r\n', 'URI_CARACTERE_BLANC_OU_CONTROLE'],
+    ['chaine-inexploitable', 'URI_FORMAT_INVALIDE'],
+    [uri().replace('postgresql:', 'postgres:'), 'URI_PROTOCOLE_INATTENDU'],
+    [uri().replace(motFictif, '%ZZ'), 'URI_ENCODAGE_ACCES_INVALIDE'],
+    [uri().replace(racine, 'autre-cible'), 'URI_CIBLE_INATTENDUE'],
+    [uri(true), 'URI_CIBLE_INATTENDUE'],
+    [uri().replace('fr_recette_service', 'autre-role'), 'URI_ROLE_OU_ACCES_INATTENDU'],
+    [uri().replace('/neondb', '/autre-base'), 'URI_BASE_PORT_OU_FRAGMENT_INATTENDU'],
+    [uri().replace('verify-full', 'require'), 'URI_PARAMETRES_TLS_OU_PLUS_INATTENDUS'],
+    [uri().replace('&channel_binding=require', '&sslmode=verify-full'), 'URI_PARAMETRES_TLS_OU_PLUS_INATTENDUS']
+  ]
+  for (const [direct, code] of cas) {
+    const resultat = await lancer({ mode:'--recette-approuvee', direct, charger:() => assert.fail('pilote chargé') })
+    assert.equal(resultat.resultat,false)
+    assert(resultat.traces.includes('DIRECT PREFLIGHT_URI ' + code), code)
+  }
+  const autre = await lancer({ mode:'--recette-approuvee', pooler:uri(), charger:() => assert.fail('pilote chargé') })
+  assert(autre.traces.includes('POOLER PREFLIGHT_URI URI_CIBLE_INATTENDUE'))
+})
+
+function clientFictif({ refuserPooler, erreurInsertion } = {}) {
+  const insertions = []
+  const suppressions = []
+  const ouverture = []
+  const residus = new Map()
+  const matrice = { lecture_schema:true, creation_schema:false, lire:true, ajouter:true,
+    supprimer:true, modifier:false, lire_utilisateur:true, supprimer_utilisateur:false }
+  const sql = (fragments, ...params) => ({
+    async execute(db) {
+      const phrase = fragments.join('?').trim()
+      if (phrase.includes('current_database()')) {
+        return { rows:[{ base:'neondb', role:'fr_recette_service', session:'fr_recette_service',
+          version:180000, schema_present:true, verification:320, attendu:320 }] }
+      }
+      if (phrase.includes('has_schema_privilege')) {
+        if (db.pooler && refuserPooler) {
+          if (refuserPooler !== 'MATRICE') throw Object.assign(Error('DONNEE_FICTIVE_A_MASQUER'), { code:refuserPooler })
+          return { rows:[{ ...matrice, creation_schema:true }] }
+        }
+        return { rows:[matrice] }
+      }
+      if (phrase.startsWith('SELECT id FROM')) return { rows:residus.has(params[0]) ? [{ id:params[0] }] : [] }
+      if (phrase.startsWith('INSERT INTO')) {
+        insertions.push(params)
+        if (erreurInsertion) {
+          residus.set(params[0],params[1])
+          throw Object.assign(Error('DONNEE_FICTIVE_A_MASQUER'), { code:'ECONNRESET' })
+        }
+        return { rows:[{ id:params[0], expiresAt:params[2] }] }
+      }
+      if (phrase.startsWith('DELETE FROM')) {
+        assert.equal(residus.get(params[0]),params[1])
+        suppressions.push(params)
+        residus.delete(params[0])
+        return { numAffectedRows:1n }
+      }
+      if (phrase.includes('bigint AS entier')) return { rows:[{ entier:'9223372036854775807', octets:Buffer.from([1,2]) }] }
+      if (phrase.includes('pg_backend_pid')) return { rows:[{ pid:11, verification:320, attendu:320 }] }
+      if (phrase.startsWith('SET LOCAL')) return {}
+      if (phrase.includes('AS valeur')) return { rows:[{ valeur:params[0] + 1 }] }
+      assert.fail('Requête imprévue dans le banc fictif')
+    }
+  })
+  return { insertions, suppressions, ouverture, residus, charger:async () => ({ sql,
+    ouvrir(options) {
+      assert.equal(options.password, 'fixture&locale')
+      assert.equal(options.channel_binding, 'require')
+      assert.equal(options.require_auth, 'scram-sha-256')
+      assert.equal(options.ssl.rejectUnauthorized, true)
+      assert.equal(options.ssl.servername, options.host)
+      assert.equal(typeof options.ssl.checkServerIdentity,'function')
+      const db = { pooler:options.host.includes('-pooler'), detruit:false,
+        transaction:() => ({ execute:travail => travail(db) }),
+        async destroy() { db.detruit = true } }
+      ouverture.push(db)
+      return db
+    }
+  }) }
+}
+
+test('un écart sur le second transport bloque tout INSERT', async () => {
+  const codes = [
+    ['MATRICE','MATRICE_PERMISSIONS_INATTENDUE'], ['ENOTFOUND','DNS_ECHEC'],
+    ['ERR_TLS_CERT_ALTNAME_INVALID','TLS_NOM_HOTE_REFUSE'], ['CERT_HAS_EXPIRED','TLS_CERTIFICAT_EXPIRE'],
+    ['CHANNEL_BINDING_REQUIRED','SCRAM_PLUS_REFUSE'], ['SASL_SIGNATURE_MISMATCH','SCRAM_SIGNATURE_REFUSEE'],
+    ['28P01','AUTH_IDENTIFIANTS_REFUSES']
+  ]
+  for (const [refuserPooler, code] of codes) {
+    const fournisseur = clientFictif({ refuserPooler })
+    const resultat = await lancer({ mode:'--recette-approuvee', charger:fournisseur.charger })
+    assert.equal(resultat.resultat,false)
+    assert(resultat.traces.includes('POOLER PREFLIGHT_CONNECTE ' + code))
+    assert(!resultat.texte.includes('INSERT_SYNTHETIQUE'))
+    assert.equal(fournisseur.insertions.length,0)
+    assert(fournisseur.ouverture.every(db => db.detruit))
+  }
+})
+
+test('le nominal effectue une insertion par transport et vérifie l’absence en connexion fraîche', async () => {
+  const fournisseur = clientFictif()
+  const resultat = await lancer({ mode:'--recette-approuvee', charger:fournisseur.charger })
+  assert.equal(resultat.resultat,true)
+  for (const transport of ['DIRECT','POOLER']) {
+    assert(resultat.traces.includes(transport + ' INSERT_SYNTHETIQUE TENTATIVE'))
+    assert(resultat.traces.includes(transport + ' ABSENCE_CONNEXION_FRAICHE OK'))
+    assert(resultat.traces.includes(transport + ' PASSAGE OK'))
+  }
+  assert.equal(fournisseur.insertions.length,2)
+  assert.equal(fournisseur.suppressions.length,0)
+  assert(fournisseur.ouverture.every(db => db.detruit))
+})
+
+test('une réponse perdue après l’insertion mène à un nettoyage borné sans passer au pooler', async () => {
+  const fournisseur = clientFictif({ erreurInsertion:true })
+  const resultat = await lancer({ mode:'--recette-approuvee', charger:fournisseur.charger })
+  assert.equal(resultat.resultat,false)
+  assert(resultat.traces.includes('DIRECT TRANSACTION_ANNULEE CONNEXION_INTERROMPUE'))
+  assert(resultat.traces.includes('DIRECT NETTOYAGE_FIXTURE_BORNE OK'))
+  assert(resultat.traces.includes('DIRECT ABSENCE_CONNEXION_FRAICHE ECRITURE_RESIDUELLE_NETTOYEE'))
+  assert.equal(fournisseur.insertions.length,1)
+  assert.equal(fournisseur.suppressions.length,1)
+  assert.equal(fournisseur.residus.size,0)
+})
