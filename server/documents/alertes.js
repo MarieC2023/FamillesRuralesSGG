@@ -46,7 +46,8 @@ export function evenementsAlertes(catalogue, maintenant) {
 
 export async function collecterAlertesDocumentaires(stockage, maintenant, supplement = []) {
   if (stockage.modeCatalogue !== 'v3') return 0
-  return modifierCatalogue(stockage, {
+  let attendu
+  const resultat = await modifierCatalogue(stockage, {
     maintenant,
     async preparer(catalogue) {
       const precedentes = catalogue.notificationsMetier ?? vide()
@@ -62,12 +63,20 @@ export async function collecterAlertesDocumentaires(stockage, maintenant, supple
       const evenements = [...connues.values()].sort((a,b)=>a.at.localeCompare(b.at)).slice(-MAX_ALERTES)
       const ids = new Set(evenements.map(ev=>ev.id))
       const lectures = precedentes.lectures.filter(lecture=>ids.has(lecture.id))
-      if (nouvelles === 0 && evenements.length === precedentes.evenements.length) return { changement:false, resultat:0 }
+      if (nouvelles === 0 && evenements.length === precedentes.evenements.length) return { changement:false, resultat:{ nouvelles:0 } }
       catalogue.schemaVersion = 3
       catalogue.notificationsMetier = { evenements, lectures }
-      return { changement:true, resultat:nouvelles }
+      attendu = { evenements, nouvelles }
+      return { changement:true, resultat:{ nouvelles } }
+    },
+    reconcilier(catalogue) {
+      const origine = catalogue.notificationsMetier?.evenements
+      if (origine?.length !== attendu.evenements.length) return null
+      return origine.every((ev, index) => ev.id === attendu.evenements[index].id && ev.at === attendu.evenements[index].at)
+        ? { nouvelles:attendu.nouvelles } : null
     }
   })
+  return resultat.nouvelles
 }
 
 export function alertePublicationRefusee({ documentId, categorie, operationId, maintenant }) {

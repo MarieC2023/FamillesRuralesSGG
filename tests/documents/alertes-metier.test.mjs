@@ -34,3 +34,59 @@ test('les alertes planifiées persistent sans session et les lectures restent pr
   assert((await lireAlertesDocumentaires(persistance,direction)).every(ev=>ev.lue))
   assert((await lireAlertesDocumentaires(persistance,autre)).every(ev=>!ev.lue))
 })
+
+test('deux instances concurrentes ne dupliquent ni la notification ni sa lecture', async () => {
+  const catalogue = documentaire()
+  catalogue.schemaVersion = 3
+  const doc = catalogue.documents[id(1)]
+  doc.current.altText = 'Menu de recette'
+  catalogue.files[doc.current.fileId].mediaType = 'image/webp'
+  const date = '2026-12-10T12:00:00Z'
+  doc.next = { ...doc.current, startAt:date }
+
+  const commun = portMemoire(catalogue)
+  function deuxInstancesEnConcurrence() {
+    const { promise, resolve } = Promise.withResolvers()
+    let premieresLectures = 0
+    const lireCatalogue = async options => {
+      const reponse = await commun.lireCatalogue(options)
+      if (++premieresLectures === 2) resolve()
+      await promise
+      return reponse
+    }
+    return [{ ...commun, modeCatalogue:'v3', lireCatalogue }, { ...commun, modeCatalogue:'v3', lireCatalogue }]
+  }
+
+  const collecte = await Promise.all(deuxInstancesEnConcurrence().map(port => collecterAlertesDocumentaires(port,date)))
+  assert.deepEqual(collecte.sort(),[0,1])
+  assert.equal(commun.lireEtat().notificationsMetier.evenements.length,1)
+  const { id: notification } = commun.lireEtat().notificationsMetier.evenements[0]
+  const contexte = { acteur, autoriserAlerte:async () => true }
+  await Promise.all(deuxInstancesEnConcurrence().map(port => marquerAlertesLues(port,contexte,[notification],date)))
+  assert.deepEqual(commun.lireEtat().notificationsMetier.lectures,[{ id:notification, acteur }])
+  assert.equal(commun.lireEtat().revision,catalogue.revision+2)
+  assert.equal(commun.traces.filter(trace=>trace === 'ecriture-conditionnelle').length,4)
+})
+
+test('une collecte incertaine confirme une ecriture observable sans rejouer la mutation', async () => {
+  const catalogue = documentaire()
+  catalogue.schemaVersion = 3
+  const doc = catalogue.documents[id(1)]
+  doc.current.altText = 'Menu de recette'
+  catalogue.files[doc.current.fileId].mediaType = 'image/webp'
+  const date = '2026-12-10T12:00:00Z'
+  doc.next = { ...doc.current, startAt:date }
+
+  const stockage = { ...portMemoire(catalogue), modeCatalogue:'v3' }
+  const autreInstance = { ...stockage }
+  stockage.injecter('avant')
+  await assert.rejects(collecterAlertesDocumentaires(stockage,date), { code:'ECRITURE_A_RECONCILIER' })
+  assert.equal(stockage.lireEtat().notificationsMetier,undefined)
+  assert.equal(stockage.traces.filter(trace=>trace === 'ecriture-conditionnelle').length,1)
+
+  stockage.injecter('apres')
+  assert.equal(await collecterAlertesDocumentaires(autreInstance,date),1)
+  assert.equal(await collecterAlertesDocumentaires(stockage,date),0)
+  assert.equal(stockage.lireEtat().notificationsMetier.evenements.length,1)
+  assert.equal(stockage.traces.filter(trace=>trace === 'ecriture-conditionnelle').length,2)
+})
