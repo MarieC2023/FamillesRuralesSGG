@@ -1257,6 +1257,25 @@ Un identifiant de compte accepte 3 à 30 lettres ASCII sans accent, chiffres, po
 
 La corbeille ordinaire n’affiche plus les documents dont la suppression logique a été confirmée. La purge physique demeure asynchrone et la fraîcheur de session reste exigée. Le suivi détaillé par objet reste à raccorder à la maintenance. Pour les notifications métier, proposer des événements aux bornes de visibilité, dédupliqués par document, version, échéance et type, et un état de lecture par destinataire soumis aux droits actuels. Les rappels à sept jours, un jour et à expiration restent à implémenter. Aucun fournisseur de notification n’est activé.
 
+## Rendu PDF réel et arbitrages métier
+
+Les travaux sont isolés dans `FamillesRurales-finalisation-pdf`, depuis `55acb97`. Les candidats 5193 à 5196 restent sur leurs versions de recette. Le parcours local de rendu utilise le PDF Windows déjà installé, après contrôle QPDF, puis sharp en WebP sans perte. La fonction de validation compare tous les pixels décodés au rendu de référence et le dossier rattache l’original et les pages en une seule écriture conditionnelle. Seules les pièces publiées sont diffusées. L’option `--rendu` reste réservée au banc Windows.
+
+| Fichier de recette | Dimensions | PDF | WebP | Temps local mesuré | Pic du processus de rendu | Pic Node |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Menu du 14 au 18 décembre | 2246 × 1588 | 896 572 octets | 1 956 216 octets | 6,27 s | 149 282 816 octets | 199 700 480 octets |
+| Allergènes du 14 au 18 décembre | 2245 × 1588 | 154 123 octets | 147 152 octets | 4,42 s | 135 802 880 octets | 171 679 744 octets |
+
+Les deux pics sont distincts et ne représentent pas une mesure simultanée de l’arbre de processus. L’égalité des pixels valide l’absence de perte à l’encodage WebP. Vérifier visuellement les étiquettes et symboles alimentaires sur le rendu de référence avant toute diffusion métier. Le planning fourni a quatre pages et 198 flux. Il passe la vérification structurelle QPDF mais dépasse le plafond applicatif de 32 flux. Préférer un nouveau PDF exporté par l’auteur ou une image WebP approuvée. Toute modification du budget requiert une qualification des volumes, du temps et de la mémoire, y compris les refus. Ne jamais lever le plafond pour un fichier particulier.
+
+Pour Vercel Hobby, préparer une qualification Linux avec un moteur PDF à version épinglée et une provenance et licence vérifiées. Garder la validation QPDF, les plafonds et la preuve de pixels. Mesurer le bundle, la mémoire cumuléе Node, moteur et QPDF et les délais sur une Preview dédiée. Le corps d’une fonction est limité à 4,5 Mo par défaut. Les originaux au-delà de la limite applicative de 4 Mo doivent conserver le chemin de dépôt direct privé et la validation à l’origine. [Limites Vercel](https://vercel.com/docs/functions/limitations)
+
+Les huit alias permanents conservent leur document jusqu’à l’activation du remplacement et refusent l’expiration programmée, le retrait ordinaire et la mise en corbeille. Le retrait d’urgence exige confirmation, annule un remplacement restant programmé et journalise l’opération séparément. Le coupon de vacances reste temporaire. Une session Direction valide peut supprimer définitivement un document ordinaire sans alias. Le contrôle de fraîcheur demeure pour Admin+ et pour les alias. La corbeille ordinaire masque les suppressions logiques acquises.
+
+Les notifications métier sont produites depuis le nettoyage documentaire quotidien et les refus de publication attestés. Elles persistent dans le catalogue V3 et distinguent la lecture par compte. Les droits sont recalculés à la lecture et à l’acquittement. Admin+ conserve les alertes techniques. Le catalogue V3 enrichi de notifications exige un lecteur de secours qui connaît ce champ. Pas de nouveau canal mail. Les rappels non urgents sautent la fenêtre manquée lors d’un rattrapage pour éviter plusieurs messages obsolètes.
+
+Le formulaire peut copier le code actuel sur un clic explicite et avertit de sa confidentialité. Le format huit chiffres / 48 h reste désactivé. Huit chiffres uniformes représentent environ 26,6 bits. Cinq essais limitent la probabilité par invitation à 5 sur 100 millions. Avant activation, vérifier transactionnellement un plafond persistant par invitation et un budget global contre des essais distribués, ainsi que la génération uniforme, l’empreinte à clé serveur, la rotation, l’expiration, la révocation et la consommation concurrente. Le référentiel NIST sur codes émis et temporisation est un repère de sécurité, sans validation automatique de la durée demandée. [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html)
+
 ## Corrections de la recette métier
 
 - La Direction a validé la direction graphique. Les travaux suivants portent sur les parcours. Le formulaire documentaire regroupe le choix du fichier, la prévisualisation privée, le brouillon, la publication immédiate et la programmation. Il réutilise les reçus du catalogue et les réservations existantes. L’état d’une étape incertaine préserve la même demande pour la reprise.
