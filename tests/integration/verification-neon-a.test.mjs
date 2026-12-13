@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { test } from 'node:test'
 import { executerNeonA } from '../../scripts/recette/qualifier-neon-a.mjs'
 
@@ -8,9 +9,9 @@ const motFictif = 'fixture%26locale'
 const uri = (pooler = false) => 'postgresql://fr_recette_service:' + motFictif + '@' +
   racine + (pooler ? '-pooler' : '') + domaine + '/neondb?sslmode=verify-full&channel_binding=require'
 
-async function lancer({ mode = '--prevol-local', direct = uri(), pooler = uri(true), charger } = {}) {
+async function lancer({ mode = '--prevol-local', direct = uri(), pooler = uri(true), preuveTransmission, charger } = {}) {
   const traces = []
-  const resultat = await executerNeonA({ mode, charger,
+  const resultat = await executerNeonA({ mode, charger, preuveTransmission,
     lireUri:transport => transport === 'DIRECT' ? direct : pooler,
     journal:(...etape) => traces.push(etape.join(' '))
   })
@@ -49,6 +50,73 @@ test('le prévol distingue les erreurs de saisie avant toute connexion', async (
   }
   const autre = await lancer({ mode:'--recette-approuvee', pooler:uri(), charger:() => assert.fail('pilote chargé') })
   assert(autre.traces.includes('POOLER PREFLIGHT_URI URI_CIBLE_INATTENDUE'))
+})
+
+test('le prévol expose seulement le premier point Unicode interdit et sa position exacte', async () => {
+  const valeurs = [
+    ['\ufeff', 'FEFF', 'BOM_OU_ESPACE_SANS_CHASSE_INSECABLE'],
+    [' ', '0020', 'ESPACE'],
+    ['\u00a0', '00A0', 'ESPACE_INSECABLE'],
+    ['\u202f', '202F', 'ESPACE_FINE_INSECABLE'],
+    ['\u200b', '200B', 'ESPACE_SANS_CHASSE'],
+    ['\u2060', '2060', 'FORMAT_INVISIBLE'],
+    ['\u{e0001}', 'E0001', 'FORMAT_INVISIBLE'],
+    ['\t', '0009', 'TABULATION'],
+    ['\r\n', '000D', 'RETOUR_CHARIOT'],
+    ['\n', '000A', 'SAUT_LIGNE'],
+    ['\u001b', '001B', 'CONTROLE'],
+    ['\u0085', '0085', 'CONTROLE'],
+    ['\u0000', '0000', 'NUL'],
+    ['\ud800', 'D800', 'SUBSTITUT_ISOLE']
+  ]
+  const base = uri().replace(motFictif, 'A\u{1f642}B' + motFictif)
+  const decoupage = base.indexOf(motFictif)
+  const position = [...base.slice(0,decoupage)].length + 1
+  for (const [caractere, unicode, nature] of valeurs) {
+    const direct = base.slice(0,decoupage) + caractere + base.slice(decoupage) + '\t'
+    const resultat = await lancer({ direct, charger:() => assert.fail('pilote chargé en prévol') })
+    assert.equal(resultat.resultat,false)
+    assert.deepEqual(resultat.traces.filter(ligne => ligne.includes('CARACTERE_RECU')),[
+      `DIRECT CARACTERE_RECU position=${position} unicode=U+${unicode} nature=${nature}`
+    ])
+    assert(resultat.traces.includes('DIRECT PREFLIGHT_URI URI_CARACTERE_BLANC_OU_CONTROLE'))
+  }
+  const entete = await lancer({ direct:'\ufeff' + uri() })
+  assert(entete.texte.includes('position=1 unicode=U+FEFF'))
+})
+
+test('les caractères encodés dans le mot de passe restent inchangés jusqu’au décodage URI', async () => {
+  const direct = uri().replace(motFictif, 'fixture%20%E2%80%8B%09%26%2520')
+  const resultat = await lancer({ direct })
+  assert.equal(resultat.resultat,true)
+  const preuve = await lancer({ mode:'--recette-approuvee', direct, charger:async () => ({
+    ouvrir(options) {
+      assert.equal(options.password, 'fixture \u200b\t&%20')
+      throw Object.assign(new Error('DONNEE_FICTIVE_A_MASQUER'), { code:'CONNECT_TIMEOUT' })
+    }
+  }) })
+  assert.equal(preuve.resultat,false)
+  assert(preuve.traces.includes('DIRECT PREFLIGHT_CONNECTE DELAI_CONNEXION'))
+})
+
+test('la comparaison de transmission reste hors réseau et ne révèle aucun condensat', async () => {
+  const cle = Buffer.alloc(32,21)
+  const empreinte = (valeur) => createHmac('sha256',cle).update(valeur,'utf16le').digest('base64')
+  const mode = '--diagnostic-direct-local'
+  for (const [statut, direct, source] of [
+    ['IDENTIQUE', uri(), uri()],
+    ['IDENTIQUE', uri() + '\u00a0', uri() + '\u00a0'],
+    ['DIFFERENTE', uri(), uri() + '\u00a0']
+  ]) {
+    const valeurCle = cle.toString('base64')
+    const valeurEmpreinte = empreinte(source)
+    const resultat = await lancer({ mode, direct, pooler:'ne doit pas être lu', charger:() => assert.fail('pilote chargé'),
+      preuveTransmission:{ cle:valeurCle, empreinte:valeurEmpreinte } })
+    assert(resultat.traces.includes('DIRECT TRANSMISSION ' + statut))
+    assert.equal(resultat.resultat, statut === 'IDENTIQUE' && direct === uri())
+    assert(!resultat.texte.includes(valeurCle) && !resultat.texte.includes(valeurEmpreinte) &&
+      !resultat.texte.includes('POOLER'))
+  }
 })
 
 function clientFictif({ refuserPooler, erreurInsertion } = {}) {

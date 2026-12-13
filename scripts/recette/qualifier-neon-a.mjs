@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { checkServerIdentity } from 'node:tls'
@@ -14,10 +14,32 @@ function exiger(condition, statut) {
   if (!condition) throw new RefusRecette(statut)
 }
 
-function optionsRecette(chaine, transport) {
+const nomsPointsInterdits = new Map([
+  [0x00,'NUL'], [0x09,'TABULATION'], [0x0a,'SAUT_LIGNE'], [0x0d,'RETOUR_CHARIOT'],
+  [0x20,'ESPACE'], [0xa0,'ESPACE_INSECABLE'], [0x200b,'ESPACE_SANS_CHASSE'],
+  [0x202f,'ESPACE_FINE_INSECABLE'], [0xfeff,'BOM_OU_ESPACE_SANS_CHASSE_INSECABLE']
+])
+
+function premierCaractereInterdit(chaine) {
+  let position = 0
+  for (const caractere of chaine) {
+    position++
+    if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(caractere)) continue
+    const point = caractere.codePointAt(0)
+    const nature = nomsPointsInterdits.get(point) ?? (/\p{Cc}/u.test(caractere) ? 'CONTROLE' :
+      /\p{Cf}/u.test(caractere) ? 'FORMAT_INVISIBLE' :
+      /\p{Cs}/u.test(caractere) ? 'SUBSTITUT_ISOLE' : 'ESPACE_UNICODE')
+    return `position=${position} unicode=U+${point.toString(16).toUpperCase().padStart(4,'0')} nature=${nature}`
+  }
+  return null
+}
+
+function optionsRecette(chaine, transport, signalerCaractere = () => {}) {
   exiger(chaine, 'URI_ABSENTE')
   exiger(!/^["']|["']$/.test(chaine) && !/^psql\b/i.test(chaine), 'URI_ENVELOPPE_COLLAGE')
-  exiger(!/[\s\u0000-\u001f\u007f]/u.test(chaine), 'URI_CARACTERE_BLANC_OU_CONTROLE')
+  const interdit = premierCaractereInterdit(chaine)
+  if (interdit) signalerCaractere(interdit)
+  exiger(!interdit, 'URI_CARACTERE_BLANC_OU_CONTROLE')
   let cible
   try { cible = new URL(chaine) } catch { throw new RefusRecette('URI_FORMAT_INVALIDE') }
   exiger(cible.protocol === 'postgresql:', 'URI_PROTOCOLE_INATTENDU')
@@ -69,7 +91,14 @@ async function chargerPilote() {
   return { sql, ouvrir:options => new Kysely({ dialect:new PostgresJSDialect({ postgres:postgres(options) }) }) }
 }
 
-export async function executerNeonA({ mode, lireUri, journal, charger = chargerPilote }) {
+function verifierTransmission(chaine, { cle, empreinte } = {}) {
+  if (!chaine || !cle || !empreinte) return 'INDEMONTRABLE'
+  const attendu = Buffer.from(empreinte,'base64')
+  const recu = createHmac('sha256',Buffer.from(cle,'base64')).update(chaine,'utf16le').digest()
+  return attendu.length === recu.length && timingSafeEqual(attendu, recu) ? 'IDENTIQUE' : 'DIFFERENTE'
+}
+
+export async function executerNeonA({ mode, lireUri, journal, preuveTransmission, charger = chargerPilote }) {
   async function etape(transport, phase, travail) {
     journal(transport, phase, 'DEBUT')
     try {
@@ -83,7 +112,7 @@ export async function executerNeonA({ mode, lireUri, journal, charger = chargerP
   }
 
   try {
-    exiger(mode === '--prevol-local' || mode === '--recette-approuvee', 'CAMPAGNE_NON_AUTORISEE')
+    exiger(['--prevol-local', '--diagnostic-direct-local', '--recette-approuvee'].includes(mode), 'CAMPAGNE_NON_AUTORISEE')
   } catch (erreur) {
     journal('LOCAL', 'MODE', diagnostic(erreur))
     return false
@@ -91,12 +120,21 @@ export async function executerNeonA({ mode, lireUri, journal, charger = chargerP
 
   try {
     const options = []
-    for (const transport of transports) {
-      options.push(await etape(transport, 'PREFLIGHT_URI', () => optionsRecette(lireUri(transport), transport)))
+    const comparaison = mode === '--diagnostic-direct-local'
+    let transmission
+    for (const transport of comparaison ? ['DIRECT'] : transports) {
+      const chaine = lireUri(transport)
+      if (comparaison) {
+        transmission = verifierTransmission(chaine, preuveTransmission)
+        journal(transport, 'TRANSMISSION', transmission)
+      }
+      const signaler = mode === '--recette-approuvee' ? undefined :
+        detail => journal(transport,'CARACTERE_RECU',detail)
+      options.push(await etape(transport, 'PREFLIGHT_URI', () => optionsRecette(chaine, transport, signaler)))
     }
-    if (mode === '--prevol-local') {
+    if (mode !== '--recette-approuvee') {
       journal('LOCAL', 'PREFLIGHT', 'TERMINE_SANS_CONNEXION')
-      return true
+      return !comparaison || transmission === 'IDENTIQUE'
     }
 
     const { sql, ouvrir } = await etape('LOCAL', 'CHARGER_PILOTE', charger)
@@ -259,6 +297,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const ok = await executerNeonA({
     mode:process.argv.length === 3 ? process.argv[2] : null,
     lireUri:transport => process.env['FR_RECETTE_PG_' + transport],
+    preuveTransmission:{ cle:process.env.FR_RECETTE_DIAG_CLE, empreinte:process.env.FR_RECETTE_DIAG_PREUVE },
     journal:(transport, phase, resultat) => console.log('NEON_A', transport, phase, resultat)
   })
   if (!ok) process.exitCode = 1
