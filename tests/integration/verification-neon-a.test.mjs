@@ -119,7 +119,8 @@ test('la comparaison de transmission reste hors réseau et ne révèle aucun con
   }
 })
 
-function clientFictif({ refuserPooler, erreurInsertion } = {}) {
+function clientFictif({ refuserPooler, erreurInsertion, controlesHistoriques = [] } = {}) {
+  let controles = 0
   const insertions = []
   const suppressions = []
   const ouverture = []
@@ -139,6 +140,13 @@ function clientFictif({ refuserPooler, erreurInsertion } = {}) {
           return { rows:[{ ...matrice, creation_schema:true }] }
         }
         return { rows:[matrice] }
+      }
+      if (phrase.startsWith('SELECT EXISTS')) {
+        assert.match(phrase,/identifier = 'recette-pg-' \|\| id::text/)
+        assert.match(phrase,/value = 'fixture'/)
+        const residu = controles < controlesHistoriques.length ? controlesHistoriques[controles] : false
+        controles++
+        return { rows:[{ residu }] }
       }
       if (phrase.startsWith('SELECT id FROM')) return { rows:residus.has(params[0]) ? [{ id:params[0] }] : [] }
       if (phrase.startsWith('INSERT INTO')) {
@@ -197,12 +205,38 @@ test('un écart sur le second transport bloque tout INSERT', async () => {
   }
 })
 
+test('un résidu historique ou un contrôle indémontrable arrête le passage sans écriture', async () => {
+  const essais = [
+    { controles:[true], etape:'DIRECT VERIFIER_RESIDU_ANTERIEUR', statut:'RESIDU_ANTERIEUR_DETECTE' },
+    { controles:[false,true], etape:'POOLER VERIFIER_RESIDU_ANTERIEUR', statut:'RESIDU_ANTERIEUR_DETECTE' },
+    { controles:[false,false,true], etape:'DIRECT RESIDU_JUSTE_AVANT_INSERT', statut:'RESIDU_ANTERIEUR_DETECTE' },
+    { controles:[null], etape:'DIRECT VERIFIER_RESIDU_ANTERIEUR', statut:'CONTROLE_RESIDU_INDEMONTRABLE' }
+  ]
+  for (const { controles, etape, statut } of essais) {
+    const fournisseur = clientFictif({ controlesHistoriques:controles })
+    const resultat = await lancer({ mode:'--recette-approuvee', charger:fournisseur.charger })
+    assert.equal(resultat.resultat,false)
+    assert(resultat.traces.includes(etape + ' ' + statut))
+    assert(!resultat.texte.includes('INSERT_SYNTHETIQUE'))
+    assert.equal(fournisseur.insertions.length,0)
+    assert.equal(fournisseur.suppressions.length,0)
+    assert(fournisseur.ouverture.every(db => db.detruit))
+  }
+})
+
 test('le nominal effectue une insertion par transport et vérifie l’absence en connexion fraîche', async () => {
   const fournisseur = clientFictif()
   const resultat = await lancer({ mode:'--recette-approuvee', charger:fournisseur.charger })
   assert.equal(resultat.resultat,true)
   for (const transport of ['DIRECT','POOLER']) {
-    assert(resultat.traces.includes(transport + ' INSERT_SYNTHETIQUE TENTATIVE'))
+    const lancement = resultat.traces.indexOf(transport + ' INSERT_SYNTHETIQUE TENTATIVE')
+    assert(lancement > 0)
+    for (const cible of ['DIRECT','POOLER']) {
+      const controle = resultat.traces.indexOf(cible + ' VERIFIER_RESIDU_ANTERIEUR OK')
+      assert(controle >= 0 && controle < lancement)
+    }
+    const controleFinal = resultat.traces.indexOf(transport + ' RESIDU_JUSTE_AVANT_INSERT OK')
+    assert(controleFinal >= 0 && controleFinal < lancement)
     assert(resultat.traces.includes(transport + ' ABSENCE_CONNEXION_FRAICHE OK'))
     assert(resultat.traces.includes(transport + ' PASSAGE OK'))
   }

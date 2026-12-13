@@ -168,11 +168,25 @@ export async function executerNeonA({ mode, lireUri, journal, preuveTransmission
         !droits.modifier && droits.lire_utilisateur && !droits.supprimer_utilisateur, 'MATRICE_PERMISSIONS_INATTENDUE')
     }
 
+    async function verifierAbsenceFixtureAnterieure(db) {
+      const { rows:[controle] } = await sql`
+        SELECT EXISTS (
+          SELECT 1 FROM app_auth.verification
+          WHERE identifier LIKE 'recette-pg-%'
+            AND identifier = 'recette-pg-' || id::text
+            AND value = 'fixture'
+        ) AS residu
+      `.execute(db)
+      exiger(typeof controle?.residu === 'boolean', 'CONTROLE_RESIDU_INDEMONTRABLE')
+      exiger(!controle.residu, 'RESIDU_ANTERIEUR_DETECTE')
+    }
+
     for (const [index, transport] of transports.entries()) {
       const configuration = options[index]
       await etape(transport, 'PREFLIGHT_CONNECTE', () => avecPool(configuration, async db => {
         journal(transport, 'CONNEXION_TLS_PLUS', 'TENTATIVE')
         await verifierContexte(db, configuration, () => journal(transport, 'CONNEXION_TLS_PLUS', 'OK'))
+        await etape(transport, 'VERIFIER_RESIDU_ANTERIEUR', () => verifierAbsenceFixtureAnterieure(db))
       }))
     }
 
@@ -204,6 +218,7 @@ export async function executerNeonA({ mode, lireUri, journal, preuveTransmission
                   contexte.session === configuration.username && contexte.version >= 180000 && contexte.version < 190000 &&
                   contexte.attendu !== null, 'CONTEXTE_SQL_INATTENDU')
                 if (contexte.verification !== contexte.attendu) journal(transport,'RESOLUTION_SCHEMA','QUALIFICATION_PALIER_B')
+                await etape(transport, 'RESIDU_JUSTE_AVANT_INSERT', () => verifierAbsenceFixtureAnterieure(trx))
                 const expiry = new Date(Date.now() + 120_000)
                 insertionTentee = true
                 journal(transport, 'INSERT_SYNTHETIQUE', 'TENTATIVE')

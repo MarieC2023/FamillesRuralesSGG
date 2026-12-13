@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $prototype = Join-Path ([System.IO.Path]::GetTempPath()) 'familles-rurales-prototypes-38c20f09/scram'
 $scriptNeon = Join-Path $PSScriptRoot 'qualifier-neon-a.mjs'
 $verrou = Join-Path $prototype 'package-lock.json'
-$empreinteScript = '61BC68EDFD8757AA0EE56BE1DA9975610D4AB2083E9EB63DB8496C6C0C1D3DAC'
+$empreinteScript = 'B71061758F3D7FF715FD22EAFF450631AF505096CA532ED24F47303A041DEA13'
 $empreinteVerrou = '87368F12459F79D40E44D201CC040D719E46549442FF8FB4061C7D3176FB3BA2'
 $enfant = $null
 $direct = $null
@@ -99,7 +99,7 @@ try {
     }
 
     $phase = 'SAISIE_DIRECTE'
-    $direct = Read-Host 'URI directe avec sslmode=verify-full et channel_binding=require' -AsSecureString
+    $direct = Read-Host 'URI directe avec sslmode=verify-full et channel_binding=require (coller par clic droit depuis CMD)' -AsSecureString
     if ($null -eq $direct -or $direct.Length -eq 0) { throw 'Saisie incomplete' }
 
     $valeurDirecte = Lire-SaisieMasquee $direct
@@ -135,7 +135,7 @@ try {
         }
     } else {
         $phase = 'SAISIE_POOLER'
-        $pooler = Read-Host 'URI pooler avec sslmode=verify-full et channel_binding=require' -AsSecureString
+        $pooler = Read-Host 'URI pooler avec sslmode=verify-full et channel_binding=require (coller par clic droit depuis CMD)' -AsSecureString
         if ($null -eq $pooler -or $pooler.Length -eq 0) { throw 'Saisie incomplete' }
         Verifier-TransmissionPossible 'DIRECT' $valeurDirecte
         $valeurPooler = Lire-SaisieMasquee $pooler
