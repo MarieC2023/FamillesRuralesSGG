@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { randomUUID, createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { ouvrirPoolPostgresLocal as ouvrir } from './ouvrir-pool-preparations-local.mjs'
@@ -30,6 +32,10 @@ test('reprise, concurrence, ordre, gel et purge avec deux pools PostgreSQL indé
   const etat = await b.enregistrerPiece(contexte,annexe)
   assert.deepEqual(etat.annexes,[annexe.id])
   assert.deepEqual(await a.lirePage(contexte,pdf.id,2),pdf.derives[1].octets)
+  const service = ouvrir('fr_recette_service')
+  t.after(() => service.end())
+  await assert.rejects(service.query('SELECT 1 FROM app_preparation.dossier'),{ code:'42501' })
+  await assert.rejects(second.query('SELECT 1 FROM app_auth.profil_securite'),{ code:'42501' })
   const autre = { ...contexte, scopeKey:'b'.repeat(64) }
   assert.deepEqual((await b.lire(autre)).fichiers,[])
   await assert.rejects(b.lirePage(autre,pdf.id,2),{ code:'DOCUMENT_INDISPONIBLE' })
@@ -44,7 +50,20 @@ test('reprise, concurrence, ordre, gel et purge avec deux pools PostgreSQL indé
   assert.equal(reponses.find(v=>v.status === 'rejected').reason.code,'CONFLIT_VERSION')
   await pool.end()
   premierFerme = true
-  const reprise = await b.lire(contexte)
+  const programme = `
+    import { ouvrirPoolPostgresLocal } from './tests/integration/ouvrir-pool-preparations-local.mjs'
+    import { creerPreparationsPostgres } from './server/documents/preparations-postgres.js'
+    const pool = ouvrirPoolPostgresLocal()
+    try {
+      const etat = await creerPreparationsPostgres(pool).lire(JSON.parse(process.argv[1]))
+      console.log(JSON.stringify(etat))
+    } finally { await pool.end() }
+  `
+  const { stdout } = await promisify(execFile)(process.execPath,[
+    '--input-type=module','-e',programme,JSON.stringify(contexte)
+  ],{ timeout:5000, maxBuffer:16_384, windowsHide:true })
+  const reprise = JSON.parse(stdout)
+  assert.deepEqual(await b.lire(contexte),reprise)
   assert.deepEqual(reprise.pages,demande.pages)
   assert.deepEqual(reprise.fichiers.map(f=>f.id),[pdf.id,annexe.id])
   const operation = { ...contexte, operationId:randomUUID() }

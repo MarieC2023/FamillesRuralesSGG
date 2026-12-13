@@ -42,7 +42,10 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
       await envoyer('Page.navigate', { url: origine + chemin })
       await attendre(() => evaluer('Boolean(document.querySelector("main h1") && document.querySelector("footer"))'), 'Page ' + nom)
       if (mode === 'candidat') await attendre(() => evaluer('!document.querySelector(".plannings [aria-busy=true]")'), 'Projection chargée')
-      await attendre(() => evaluer('Array.from(document.querySelectorAll("main img")).every(img => img.complete)'), 'Visuels chargés')
+      await evaluer('document.querySelectorAll("main img[loading=lazy], footer img[loading=lazy]").forEach(img => { img.loading = "eager" })')
+      await attendre(() => evaluer(`Array.from(document.querySelectorAll('main img, footer img'))
+        .filter(img => img.src.startsWith('data:') || new URL(img.src).origin === location.origin)
+        .every(img => img.complete && img.naturalWidth > 0)`), mode + ' ' + nom + ' visuels locaux chargés')
       const empreinte = await evaluer(`(() => {
         const main = document.querySelector('main');
         const racines = [main, document.querySelector('footer')];
@@ -50,7 +53,9 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
           texte: racines.map(e => e.innerText),
           titres: Array.from(main.querySelectorAll('h1,h2,h3')).map(e => e.textContent.trim()),
           images: racines.flatMap(e => Array.from(e.querySelectorAll('img')).map(img =>
-            [new URL(img.src).pathname, img.alt, img.naturalWidth, img.naturalHeight])),
+            [new URL(img.src).pathname, img.alt,
+              new URL(img.src).origin === location.origin ? img.naturalWidth : null,
+              new URL(img.src).origin === location.origin ? img.naturalHeight : null])),
           liens: racines.flatMap(e => Array.from(e.querySelectorAll('a[href]')).map(a =>
             [a.getAttribute('href'), a.textContent.trim(), a.hasAttribute('download')])),
           nav: Array.from(document.querySelectorAll('nav a[href]')).filter(a => a.getAttribute('href') !== '/administration')

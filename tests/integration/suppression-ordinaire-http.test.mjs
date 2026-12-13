@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
-import { password } from '../auth/fixture-integration.mjs'
+import { codeFictif, password } from '../auth/fixture-integration.mjs'
 
 test('une session Direction valide ancienne peut confirmer la suppression irréversible d’un document ordinaire', async t => {
   const { hote, origine, fixture, releverCatalogue } = await lancerRecetteLocale({ modeCatalogue:'v3', pdfHistoriques:true })
@@ -34,4 +34,34 @@ test('une session Direction valide ancienne peut confirmer la suppression irrév
   assert.equal(releverCatalogue().documents[documentId].trash.purgeAnticipee,true)
   const stockage = await (await fetch(origine+base+'/stockage',{ headers:{ cookie } })).json()
   assert(!Object.hasOwn(stockage,'suppressionsLogiquesEnAttente'))
+})
+
+test('Admin+ confirme le TOTP puis reprend la même suppression définitive dans la corbeille', async t => {
+  const { hote, origine, fixture, releverCatalogue } = await lancerRecetteLocale({ role:'SUPER_ADMIN', modeCatalogue:'v3' })
+  t.after(() => hote.close())
+  assert.equal((await fixture.appel('/sign-in/username',{ username:'test_compte',password })).corps.etape,'enrollement')
+  const { totpURI } = (await fixture.appel('/two-factor/enable',{ password })).corps
+  assert.equal((await fixture.appel('/two-factor/verify-totp',{ code:codeFictif(totpURI) })).code,200)
+  const session = fixture.data.session.at(-1)
+  const cookie = [...fixture.cookies].map(([nom,valeur])=>nom+'='+valeur).join('; ')
+  const base = '/api/admin/documents'
+  const documentId = randomUUID()
+  const ecrire = (chemin,body,operationId=randomUUID()) => fetch(origine+chemin,{
+    method:'POST', headers:{ origin:origine,cookie,'content-type':'application/json','idempotency-key':operationId },
+    body:JSON.stringify(body)
+  })
+  assert.equal((await ecrire(base,{ documentId,category:'restauration.menus',slot:null,title:'Brouillon de recette' })).status,201)
+  assert.equal((await ecrire(base+'/actions',{ documentId,version:1,action:'mettre_corbeille' })).status,200)
+  session.createdAt = new Date(Date.now()-120_000)
+  fixture.preuves.get(session.id).totp_verifie_le = new Date(Date.now()-90_000)
+  const supprimer = { documentId,version:2,action:'supprimer_definitivement',confirmer:true }
+  const operationId = randomUUID()
+  const refus = await ecrire(base+'/actions',supprimer,operationId)
+  assert.equal(refus.status,403)
+  assert.equal((await refus.json()).erreur,'PREUVE_COMPTE_ANCIENNE')
+  assert.equal(releverCatalogue().documents[documentId].version,2)
+  assert.equal((await fixture.appel('/reauthentifier',{ password,code:codeFictif(totpURI) })).code,200)
+  assert.equal((await ecrire(base+'/actions',supprimer,operationId)).status,200)
+  assert.equal((await ecrire(base+'/actions',supprimer,operationId)).status,200)
+  assert.equal(releverCatalogue().documents[documentId].version,3)
 })
