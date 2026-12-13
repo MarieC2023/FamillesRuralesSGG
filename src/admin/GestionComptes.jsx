@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ActionPrincipale } from '@/components/partials/Buttons'
+import { identifiantCanonique } from '../../shared/identifiant-compte.js'
 import { appelComptes, messageAuth } from './client.js'
 
 export default function GestionComptes({ role }) {
@@ -38,7 +39,19 @@ export default function GestionComptes({ role }) {
     evenement.preventDefault()
     const formulaire = evenement.currentTarget
     const valeurs = new FormData(formulaire)
-    agir('', { identifiant: valeurs.get('identifiant'), nom: valeurs.get('nom'), role: valeurs.get('role') })
+    const identifiant = identifiantCanonique(valeurs.get('identifiant'))
+    if (!identifiant) {
+      setMessage('L’identifiant doit comporter 3 à 30 lettres, chiffres, points ou tirets bas. Les espaces internes et les accents sont refusés.')
+      formulaire.querySelector('#identifiant-compte')?.focus()
+      return
+    }
+    const nom = valeurs.get('nom').trim()
+    if (!nom) {
+      setMessage('Renseignez le nom du titulaire.')
+      formulaire.querySelector('#nom-compte')?.focus()
+      return
+    }
+    agir('', { identifiant, nom, role: valeurs.get('role') })
   }
 
   return (
@@ -58,7 +71,9 @@ export default function GestionComptes({ role }) {
           <label className="form-label" htmlFor="nom-compte">Nom</label>
           <input className="form-control mb-2" id="nom-compte" name="nom" required maxLength={120} />
           <label className="form-label" htmlFor="identifiant-compte">Identifiant</label>
-          <input className="form-control mb-2" id="identifiant-compte" name="identifiant" required maxLength={30} />
+          <input className="form-control mb-1" id="identifiant-compte" name="identifiant" required maxLength={30}
+            autoCapitalize="none" spellCheck={false} aria-describedby="aide-identifiant" />
+          <p id="aide-identifiant" className="small">3 à 30 lettres sans accent, chiffres, points ou tirets bas. Aucun espace interne.</p>
           <label className="form-label" htmlFor="role-compte">Profil</label>
           <select className="form-select mb-2" id="role-compte" name="role">
             <option value="MANAGER">Responsable restauration</option>
