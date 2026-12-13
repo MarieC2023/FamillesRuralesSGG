@@ -61,7 +61,7 @@ Le prévol local se lance avec `powershell.exe -NoProfile -File "D:\Marie\Famill
 
 Le nouveau prévol exécuté par la responsable a signalé `DIRECT PREFLIGHT_URI URI_CARACTERE_BLANC_OU_CONTROLE`. L’exécution a donc bloqué à la validation de la valeur reçue par Node, avant chargement du pilote. Ce premier message ne donne ni le point de code exact ni son origine. La présence d’un BOM, d’un blanc Unicode ou d’un contrôle reste à départager sur la saisie concernée.
 
-Depuis CMD, lancer `powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1" -ComparerCollageDirect`. À l’unique invite masquée, copier puis coller uniquement l’URI directe. Garder cette copie dans le presse-papiers jusqu’à la fin du contrôle. Ce mode est exclusif du mode connecté. Il ne demande pas l’URI pooler et ne peut pas charger le pilote.
+Depuis CMD, lancer `powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1" -ComparerCollageDirect`. À l’unique invite masquée sous CMD, coller l’URI directe uniquement par clic droit. Garder cette copie dans le presse-papiers jusqu’à la fin du contrôle. Ce mode est exclusif du mode connecté. Il ne demande pas l’URI pooler et ne peut pas charger le pilote.
 
 - `PRESSE_PAPIERS_CARACTERE` indique le premier point interdit dans le texte brut lu sur demande. `PRESSE_PAPIERS IDENTIQUE` indique que ce texte correspond exactement à la réponse de l’invite. Un presse-papiers différent peut aussi avoir changé après le collage.
 - `SAISIE_MASQUEE` examine la chaîne telle que restituée depuis le SecureString. `RECUPERATION_ANCIENNE` compare cette valeur à la conversion PSCredential utilisée auparavant.
@@ -70,6 +70,22 @@ Depuis CMD, lancer `powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qu
 Les entrées synthétiques ont vérifié BOM, espace insécable, tabulation, CRLF, contrôles et format invisible supplémentaire. La vraie invite masquée CMD d’une console isolée a conservé l’espace insécable synthétique jusqu’à Node. Les comparaisons du presse-papiers ont utilisé un double sans lire le presse-papiers de la responsable. Le validateur refuse les séparateurs et contrôles bruts sans modifier l’URI. Une donnée intentionnellement encodée par pourcentage est conservée et décodée comme auparavant.
 
 Si le caractère est déjà dans la copie, reprendre la copie native de Neon. Si le presse-papiers lu est propre mais la saisie diffère à presse-papiers constant, changer de console, puis réessayer uniquement le mode local. Éviter la suppression globale de caractères et ne pas recopier une ligne de commande ou de configuration complète.
+
+### Reprise connectée autorisée après correction du collage
+
+La responsable a constaté que Ctrl+V introduisait `U+0016` dans l’invite masquée depuis CMD. Le collage par clic droit a corrigé la saisie. Les deux URI ont passé le prévol hors réseau avec `sslmode=verify-full&channel_binding=require`. La responsable a renouvelé l’autorisation du palier A, avec contrôle d’un éventuel résidu de la première tentative avant toute nouvelle écriture.
+
+Après vérification de la cible et des permissions, chaque transport interroge uniquement `app_auth.verification` et cherche la signature exacte de l’ancienne fixture. L’identifiant doit correspondre à `recette-pg-` suivi de l’UUID de la ligne, et la valeur doit être `fixture`. Une ligne expirée reste détectable. La lecture retourne un booléen et n’affiche aucun identifiant ni aucune valeur. Les deux transports doivent réussir avant le premier INSERT et chacun refait ce contrôle dans la transaction avant son propre INSERT.
+
+Si le lanceur affiche `RESIDU_ANTERIEUR_DETECTE` ou `CONTROLE_RESIDU_INDEMONTRABLE`, le passage s’arrête. Ne pas supprimer l’ancien résidu, ne pas rejouer le passage et transmettre les statuts expurgés. Le nettoyage de secours déjà autorisé reste limité à la paire exacte d’une fixture créée par le passage actuel. La qualification locale PostgreSQL 18 a détecté une ancienne fixture expirée sans la modifier. Trois lignes hors signature ont été conservées lors des deux passages nominaux locaux. Aucune fixture nouvelle n’est restée.
+
+Depuis CMD, exécuter une seule fois :
+
+```cmd
+powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-qualification-technique\scripts\recette\lancer-neon-a.ps1" -QualificationConnectee
+```
+
+Coller par clic droit l’URI directe, puis l’URI pooler, dans les invites masquées. Attendre les statuts séparés de chaque transport. En cas d’arrêt, communiquer uniquement les lignes `NEON_A`, sans URI ni capture d’accès.
 
 ## Palier B sur une cible jetable
 
