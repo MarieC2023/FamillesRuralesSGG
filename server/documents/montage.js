@@ -97,7 +97,7 @@ function projection(id, doc, revisions, maintenant) {
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, deposerPdfLocal, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
@@ -295,6 +295,68 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (url.pathname === retourDepotDirect) return await traiterRetourDepot(request, url)
       const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
+      const composition = /^\/api\/admin\/documents\/([^/]+)\/composer-local(?:\/([^/]+)\/(\d+))?$/.exec(url.pathname)
+      if (composition) {
+        if (!compositionLocale || !uuidValide(composition[1]) || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
+        if (request.method !== 'GET' && request.headers.get('origin') !== origine) return erreur(403,'ORIGINE_REFUSEE')
+        const contexte = await lireContexte(request.headers)
+        if (!contexte) return erreur(403,'ACCES_REFUSE')
+        const version = Number(request.method === 'GET' ? url.searchParams.get('version') : request.headers.get('x-document-version'))
+        if (!versionValide(version)) return erreur(400,'INTENTION_INVALIDE')
+        const stockage = await ouvrirStockage()
+        const options = { ...contexte, documentId:composition[1], version, horloge,
+          expire:new Date(Date.parse(horloge())+10*60_000).toISOString() }
+        if (request.method === 'GET' && uuidValide(composition[2]) && url.searchParams.size === 1) {
+          const image = await compositionLocale.lire(stockage,options,composition[2],Number(composition[3]))
+          return new Response(image,{ headers:{ ...prive,'Content-Type':'image/webp' } })
+        }
+        if (request.method !== 'POST' || composition[2] || url.search) return erreur(405,'METHODE_REFUSEE')
+        const usage = request.headers.get('x-usage-fichier')
+        const id = request.headers.get('x-document-file-id')
+        if (usage !== null) {
+          if (!['visuel','annexe'].includes(usage) || !uuidValide(id)) return erreur(400,'INTENTION_INVALIDE')
+          const octets = await lireOctets(request,OCTETS_MAX)
+          if (!octets) return erreur(400,'TAILLE_FICHIER_INVALIDE')
+          return json(200, await compositionLocale.preparer(stockage,options,{ id,octets,usage }))
+        }
+        const operationId = request.headers.get('idempotency-key')
+        const corps = await lireObjet(request,['fichiers','pages','annexes'])
+        if (!uuidValide(operationId) || !corps) return erreur(400,'INTENTION_INVALIDE')
+        return json(200, await compositionLocale.terminer(stockage,{ ...options,operationId },corps))
+      }
+      if (compositionLocale && ['/api/admin/apercu-visuel','/api/admin/apercu-alias'].includes(url.pathname)) {
+        const date = url.searchParams.get('date')
+        if (request.method !== 'GET' || !instantValide(date) || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
+        const contexte = await lireContexte(request.headers)
+        if (!contexte) return erreur(403,'ACCES_REFUSE')
+        if (url.pathname.endsWith('/apercu-alias')) {
+          const nom = url.searchParams.get('fichier')
+          if (url.searchParams.size !== 2 || !Object.values(EMPLACEMENTS).includes(nom)) return erreur(404,'INTROUVABLE')
+          const autorise = () => contexte.autoriser({ categorie:'administratif' })
+          if (!await autorise()) return erreur(404,'INTROUVABLE')
+          const reponse = await creerPointEntreeDocuments({ origine, ouvrirStockage, horloge:()=>date })(
+            new Request(origine+'/docs/'+nom)
+          )
+          if (!await autorise()) {
+            await reponse.body?.cancel()
+            return erreur(404,'INTROUVABLE')
+          }
+          return reponse
+        }
+        const categorie = url.searchParams.get('visuel')
+        const documentId = url.searchParams.get('brouillon')
+        if (!categoriesVisuelles.includes(categorie) || url.searchParams.size !== (documentId ? 3 : 2) ||
+            documentId && !uuidValide(documentId) || !await contexte.autoriser({ categorie })) return erreur(404,'INTROUVABLE')
+        const stockage = await ouvrirStockage()
+        const { catalogue } = await lireCatalogueOrigine(stockage)
+        const projection = projeterVisuel(catalogue,categorie,date,{ prive:true })
+        const doc = documentId && catalogue.documents[documentId]
+        if (doc?.category !== categorie || !doc.draft?.fileId || doc.trash) return json(200,projection)
+        const apercu = await previsualiserDocument(stockage,{ documentId,version:doc.version,vue:'draft',...contexte })
+        if (!apercu.mediaType?.startsWith('image/')) return json(200,projection)
+        const base = '/api/admin/documents/'+documentId+'/previsualisation?version='+doc.version+'&vue=draft&fichier=1'
+        return json(200,{ etat:'publie',images:apercu.dossier?.pages.map(page=>page.href) ?? [base],annexes:apercu.dossier?.annexes ?? [] })
+      }
       if (url.pathname === '/api/admin/notifications') {
         if (url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
         if (!['GET','POST'].includes(request.method)) return erreur(405,'METHODE_REFUSEE')

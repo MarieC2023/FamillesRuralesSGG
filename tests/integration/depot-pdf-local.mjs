@@ -2,74 +2,98 @@ import { createHash } from 'node:crypto'
 import { ErreurDocumentaire } from '../../server/documents/catalogue.js'
 import { composerDossierValide } from '../../server/documents/composer-dossier.js'
 import { reserverDepot } from '../../server/documents/operations.js'
-import { cheminFichier } from '../../server/documents/referentiel.js'
+import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { lireCatalogueOrigine } from '../../server/documents/stockage.js'
 import { categoriesVisuelles } from '../../server/documents/visuels-publics.js'
 
 const PDF = 'application/pdf'
 const WEBP = 'image/webp'
-const plafonds = { fichiers:1, fichiersDirects:5, pagesPdf:4, octetsDossier:20_000_000,
-  octetsParType:{ [PDF]:4_000_000, [WEBP]:4_000_000 } }
-const empreinte = octets => createHash('sha256').update(octets).digest('hex')
+const plafonds = { fichiers:6, fichiersDirects:20, pagesPdf:4, octetsDossier:24_000_000,
+  octetsParType:Object.fromEntries([PDF, WEBP, 'image/png','image/jpeg',TYPE_DOCX].map(type=>[type,4_000_000])) }
+export const empreinteRendu = octets => createHash('sha256').update(octets).digest('hex')
 
-function identifiantPage(operation, numero) {
-  const h = empreinte(operation + '/page/' + numero)
+function identifiantPage(operation, fichier, numero) {
+  const h = empreinteRendu(operation + '/' + fichier + '/' + numero)
   return [h.slice(0,8),h.slice(8,12),'4'+h.slice(13,16),'8'+h.slice(17,20),h.slice(20,32)].join('-')
 }
 
-export function creerDepotPdfLocal(qualifier) {
-  return async (stockage, { documentId, fileId, version, operationId, octets, horloge,
-    reconcilierSeulement, expire, ...contexte }) => {
-    if (!octets.subarray(0,5).equals(Buffer.from('%PDF-'))) return null
-    const { catalogue } = await lireCatalogueOrigine(stockage)
-    const document = catalogue.documents[documentId]
-    const categorie = document?.category
-    if (!categoriesVisuelles.includes(categorie) || document.slot) return null
-    if (!await contexte.autoriser({ categorie, action:'composer_dossier', documentId })) {
-      throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
-    }
-    const recu = catalogue.recentOperations.find(operation => operation.id === operationId)
-    if (!recu && document.version !== version) throw new ErreurDocumentaire('CONFLIT_VERSION')
-    if (!recu && (document.trash || !document.draft)) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
+export async function verifierBrouillonLocal(stockage, { documentId, version, operationId, autoriser }) {
+  const { catalogue } = await lireCatalogueOrigine(stockage)
+  const document = catalogue.documents[documentId]
+  const categorie = document?.category
+  if (!categoriesVisuelles.includes(categorie) || document.slot) return null
+  if (!await autoriser({ categorie, action:'composer_dossier', documentId })) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
+  const recu = catalogue.recentOperations.find(operation => operation.id === operationId)
+  if (recu && recu.result.documentId !== documentId) throw new ErreurDocumentaire('CLE_OPERATION_DEJA_UTILISEE')
+  if (!recu && document.version !== version) throw new ErreurDocumentaire('CONFLIT_VERSION')
+  if (!recu && (document.trash || !document.draft)) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
+  return { categorie, recu }
+}
 
-    // Le seul paquet accepté provient du fichier original validé et du moteur de rendu local.
+export async function rattacherRendusLocaux(stockage, { documentId, version, operationId, horloge,
+  reconcilierSeulement, expire, ...contexte }, { sources, selection, annexes }) {
+  const { categorie,recu } = await verifierBrouillonLocal(stockage,{ documentId,version,operationId,...contexte }) ?? {}
+  if (!categorie) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
+  const uniques = new Map()
+  const identites = new Map()
+  for (const source of sources) {
+    const cle = source.type + '/' + source.sha256
+    if (!uniques.has(cle)) uniques.set(cle,source)
+    identites.set(source.id, uniques.get(cle))
+  }
+  const objets = new Map([...uniques.values()].map(({ id, octets, type }) => [id, { id, octets, type }]))
+  const sourcesParId = new Map(sources.map(source=>[source.id,source]))
+  const pages = selection.map(({ fichier, numero }) => {
+    const origine = identites.get(fichier)
+    const page = sourcesParId.get(fichier)?.derives.find(derive=>derive.numero===numero)
+    if (!origine || !page) throw new ErreurDocumentaire('COMPOSITION_DOSSIER_INVALIDE')
+    const apercu = identifiantPage(operationId,origine.id,numero)
+    objets.set(apercu,{ id:apercu, octets:page.octets,type:WEBP })
+    return { fichier:origine.id, numero, apercu, sha256Original:origine.sha256, sha256Apercu:empreinteRendu(page.octets) }
+  })
+  const annexesUniques = [...new Set(annexes.map(id=>identites.get(id)?.id))]
+  if (annexesUniques.includes(undefined) || new Set(pages.map(page=>page.fichier+'/'+page.numero)).size !== pages.length) {
+    throw new ErreurDocumentaire('COMPOSITION_DOSSIER_INVALIDE')
+  }
+  if (uniques.size > plafonds.fichiers || objets.size > plafonds.fichiersDirects ||
+      [...objets.values()].reduce((total,objet) => total + objet.octets.length,0) > plafonds.octetsDossier) {
+    throw new ErreurDocumentaire('TAILLE_DOSSIER_INVALIDE')
+  }
+  const depotsVerifies = []
+  for (const objet of objets.values()) {
+    const chemin = cheminFichier(documentId, objet.id)
+    const attendu = { mediaType:objet.type, sizeBytes:objet.octets.length, sha256:empreinteRendu(objet.octets) }
+    if (!recu) {
+      await reserverDepot(stockage, { ...contexte, documentId, fileId:objet.id, version, operationId:objet.id,
+        maintenant:horloge(), expiresAt:expire, direct:attendu,
+        limitesDirectes:{ fichiers:plafonds.fichiersDirects, octets:plafonds.octetsDossier } })
+    }
+    let meta = await stockage.verifierDepot(chemin, attendu)
+    if (!meta && !recu && !reconcilierSeulement) {
+      try { await stockage.deposerFichier(chemin, objet.octets, objet.type) }
+      catch (echec) {
+        if (!['ECRITURE_INCERTAINE','OBJET_EXISTANT'].includes(echec.code)) throw echec
+      }
+      meta = await stockage.verifierDepot(chemin, attendu)
+    }
+    if (!meta) throw new ErreurDocumentaire('DEPOT_A_RECONCILIER')
+    depotsVerifies.push({ id:objet.id, meta:{ ...meta, documentId, pathname:chemin } })
+  }
+  return composerDossierValide(stockage, {
+    documentId, categorie, version, annexes:annexesUniques, originauxPublics:[],
+    fichiersVerifies:[...uniques.values()].map(({ id,nom,sha256,octets,type,nombrePages }) =>
+      ({ id,nom,sha256,taille:octets.length,mediaType:type,nombrePages })),
+    pages:pages.map(({ fichier,numero,apercu })=>({ fichier,numero,apercu })),
+    apercusVerifies:pages, depotsVerifies
+  }, { ...contexte, operationId, maintenant:horloge(), plafonds, usages:{ affichage:true,annexes:true,docx:true } })
+}
+
+export function creerDepotPdfLocal(qualifier) {
+  return async (stockage, { octets, fileId, ...options }) => {
+    if (!octets.subarray(0,5).equals(Buffer.from('%PDF-')) || !await verifierBrouillonLocal(stockage,options)) return null
     const qualification = await qualifier(octets)
-    const pages = qualification.derives.map(({ numero, octets }) =>
-      ({ numero, id:identifiantPage(operationId,numero), octets, type:WEBP }))
-    const objets = [{ id:fileId, octets, type:PDF }, ...pages]
-    if (new Set(objets.map(objet => objet.id)).size !== objets.length ||
-        objets.reduce((total,objet) => total + objet.octets.length,0) > plafonds.octetsDossier) {
-      throw new ErreurDocumentaire('TAILLE_DOSSIER_INVALIDE')
-    }
-    const depotsVerifies = []
-    for (const objet of objets) {
-      const chemin = cheminFichier(documentId, objet.id)
-      const attendu = { mediaType:objet.type, sizeBytes:objet.octets.length, sha256:empreinte(objet.octets) }
-      if (!recu) {
-        const maintenant = horloge()
-        await reserverDepot(stockage, { ...contexte, documentId, fileId:objet.id, version, operationId:objet.id,
-          maintenant, expiresAt:expire, direct:attendu, limitesDirectes:{ fichiers:5, octets:plafonds.octetsDossier } })
-      }
-      let meta = await stockage.verifierDepot(chemin, attendu)
-      if (!meta && !recu && !reconcilierSeulement) {
-        try {
-          await stockage.deposerFichier(chemin, objet.octets, objet.type)
-        } catch (echec) {
-          if (!['ECRITURE_INCERTAINE','OBJET_EXISTANT'].includes(echec.code)) throw echec
-        }
-        meta = await stockage.verifierDepot(chemin, attendu)
-      }
-      if (!meta) throw new ErreurDocumentaire('DEPOT_A_RECONCILIER')
-      depotsVerifies.push({ id:objet.id, meta:{ ...meta, documentId, pathname:chemin } })
-    }
-    return composerDossierValide(stockage, {
-      documentId, categorie, version, annexes:[], originauxPublics:[],
-      fichiersVerifies:[{ id:fileId, nom:'document.pdf', sha256:qualification.sha256,
-        taille:octets.length, mediaType:PDF, nombrePages:qualification.nombrePages }],
-      pages:pages.map(({ numero, id }) => ({ fichier:fileId, numero, apercu:id })),
-      apercusVerifies:pages.map(({ numero, id, octets }) => ({ fichier:fileId, numero, apercu:id,
-        sha256Original:qualification.sha256, sha256Apercu:empreinte(octets) })),
-      depotsVerifies
-    }, { ...contexte, operationId, maintenant:horloge(), plafonds, usages:{ affichage:true } })
+    const sources = [{ ...qualification,id:fileId,nom:'document.pdf',octets }]
+    const selection = qualification.derives.map(({ numero })=>({ fichier:fileId,numero }))
+    return rattacherRendusLocaux(stockage,options,{ sources,selection,annexes:[] })
   }
 }

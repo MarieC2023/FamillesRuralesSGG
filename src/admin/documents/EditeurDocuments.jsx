@@ -3,6 +3,8 @@ import { pagesAdministratives } from '../../../shared/emplacements-administratif
 import './documents.css'
 import { instantsParis } from '../../../server/documents/dates.js'
 import PlanningCarrousel from '@/components/partials/PlanningCarrousel'
+import ApercuPage from './ApercuPage.jsx'
+import CompositionLocale from './CompositionLocale.jsx'
 import { titresVisuels } from '../../../shared/visuels-documentaires.js'
 import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
 import OrdreDocuments from './OrdreDocuments.jsx'
@@ -22,6 +24,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const [mode, setMode] = useState(documentInitial || ajout || initialCategorie ? 'edition' : 'liste')
   const [brouillon, setBrouillon] = useState(documentInitial ?? { ...vide, category: initialCategorie })
   const [apercu, setApercu] = useState(null)
+  const [composition, setComposition] = useState(false)
+  const preparationComposition = useRef(null)
   const [pdfLocal, setPdfLocal] = useState(null)
   const [anciennesVersions, setAnciennesVersions] = useState(null)
   const [etat, setEtat] = useState('chargement')
@@ -77,6 +81,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   }
 
   function ouvrir(document = { ...vide, category: initialCategorie }) {
+    setComposition(false)
+    preparationComposition.current = null
     retirerFichier()
     setActionEnAttente(null)
     setMode('edition')
@@ -200,6 +206,43 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     }
   }
 
+  async function ouvrirComposition() {
+    if (!brouillon.title.trim()) {
+      setMessage('Renseignez le titre avant d’ajouter des pages.')
+      setEtat('erreur')
+      return
+    }
+    setEtat('enregistrement')
+    setMessage('')
+    try {
+      preparationComposition.current ??= source.creerOperation(brouillon)
+      const document = await source.enregistrer(brouillon,preparationComposition.current)
+      preparationComposition.current = null
+      actualiser(document)
+      setApercu(null)
+      setEtat('pret')
+      setComposition(true)
+    } catch (echec) {
+      if (echec.statut >= 400 && echec.statut < 500) preparationComposition.current = null
+      setMessage('Le formulaire n’a pas pu être préparé. Vérifiez le titre et réessayez.')
+      setEtat('erreur')
+    }
+  }
+
+  async function confirmerComposition(document) {
+    actualiser(document)
+    setComposition(false)
+    setEtat('previsualisation')
+    try {
+      setApercu(await source.previsualiser(document))
+      setMessage('Les pages et annexes sont enregistrées en brouillon.')
+      setEtat('pret')
+    } catch {
+      setMessage('Le brouillon est enregistré. Réessayez son aperçu.')
+      setEtat('erreur')
+    }
+  }
+
   function actualiser(document) {
     setBrouillon(document)
     setDocuments(anciens => [...anciens.filter(ancien => ancien.id !== document.id).map(ancien =>
@@ -302,7 +345,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
             <ul>{pagesAdministratives.flatMap(page => page.liens.filter(lien => lien.slot === brouillon.slot)
               .map(lien => <li key={page.route}>{page.titre} · {lien.label}</li>))}</ul>
           </section>}
-          <form onSubmit={enregistrer}>
+          {composition && <CompositionLocale document={brouillon} source={source} confirmer={confirmerComposition}
+            fermer={() => setComposition(false)} />}
+          <form hidden={composition} onSubmit={enregistrer}>
             <fieldset disabled={occupe || incertain || Boolean(brouillon.trashedAt)}>
               <label className="form-label" htmlFor="document-titre">Titre</label>
               <input ref={titre} className="form-control mb-3" id="document-titre" required value={brouillon.title}
@@ -322,6 +367,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                 </select>
               </>}
               {brouillon.avecFichier && <p>Un fichier est déjà enregistré. Choisissez un fichier uniquement pour le remplacer.</p>}
+              {Object.hasOwn(titresVisuels,brouillon.category) && !brouillon.slot &&
+                document.querySelector('meta[name="composition-locale"][content="active"]') &&
+                <div className="mb-3"><button type="button" onClick={ouvrirComposition}>Préparer plusieurs pages et annexes</button></div>}
               <label htmlFor="document-fichier" className="form-label">Fichier à ajouter ou à remplacer</label>
               <input ref={fichierInput} id="document-fichier" className="form-control mb-2"
                 type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={choisirFichier} />
@@ -355,7 +403,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
             {etat === 'conflit' && <button type="button" onClick={() => recharger(true)}>Recharger la version</button>}
             {operation && <button type="submit" disabled={occupe}>Vérifier la même demande</button>}
           </form>
-          {brouillon.id && source.publier && <div className="d-flex flex-wrap gap-2 mt-4">
+          {!composition && brouillon.id && source.publier && <div className="d-flex flex-wrap gap-2 mt-4">
             {actionEnAttente ? <button type="button" className="btn btn-outline-dark" disabled={occupe} onClick={() => agir()}>
               Vérifier l’action
             </button> : [
@@ -372,7 +420,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                 }
               }}>{libelle}</button>)}
           </div>}
-          {brouillon.id && !brouillon.trashedAt && <div className="mt-3 d-flex flex-wrap gap-2">
+          {!composition && brouillon.id && !brouillon.trashedAt && <div className="mt-3 d-flex flex-wrap gap-2">
             {brouillon.verificationARevoir && <button type="button" disabled={occupe || incertain || etat === 'conflit'}
               onClick={() => agir('confirmer_validite')}>Confirmer la validité</button>}
             {source.versions && <button type="button" disabled={occupe || incertain || etat === 'conflit'} onClick={async () => {
@@ -389,6 +437,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                 }
               }}>Récupérer en brouillon</button></li>)}</ul> : <p>Aucune ancienne version récupérable.</p>}
           </section>}
+          {!composition && brouillon.id && brouillon.avecFichier && Object.hasOwn(titresVisuels,brouillon.category) &&
+            <ApercuPage brouillon={brouillon.id} chemin={brouillon.category.startsWith('restauration.') ? '/RestaurantScolaire' : '/AccueilDeLoisirs'} />}
           {apercu?.href && <section className="atelier-documents-apercu mt-4" aria-label="Aperçu privé">
             <h3>Aperçu de la publication</h3>
             {Object.hasOwn(titresVisuels, apercu.category) && apercu.mediaType?.startsWith('image/') &&

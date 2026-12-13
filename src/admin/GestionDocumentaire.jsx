@@ -117,8 +117,8 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
           ({ echec: 'Échec', partiel: 'Partiel', termine: 'Terminé' }[donnees.espace.nettoyage.status] ?? 'Indisponible') :
           'Dernier passage non renseigné.'}</p>
         {donnees && <ul aria-label="État des contrôles techniques">
-          {alertesMaintenance(donnees).map(({ message, niveau }) => <li key={message}>
-            <strong>{niveau}</strong> · {message}
+          {alertesMaintenance(donnees).map(({ message, niveau, action }) => <li key={message}>
+            <strong>{niveau}</strong> · {message}{action && <p className="mb-1">{action}</p>}
           </li>)}
         </ul>}
         <p>Les données d’exécution Neon et les notifications par mail restent à raccorder.</p>
@@ -128,7 +128,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
           <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
         {['Centre de loisirs', 'Restauration scolaire'].includes(vue) && !documentInitial && !ajout && espaceLoisirs === 'Documents' &&
-          <ContenusPage categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
+          <ContenusPage chemin={vue === 'Centre de loisirs' ? '/AccueilDeLoisirs' : '/RestaurantScolaire'} categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
             avancé={vue === 'Centre de loisirs' && <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>} />}
         {vue === 'Documents administratifs' && !documentInitial && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?

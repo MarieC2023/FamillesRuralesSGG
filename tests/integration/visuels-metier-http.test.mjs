@@ -12,7 +12,7 @@ test('un PDF sans visuel reste privé et le WebP programmé expire sans repli hi
   const endAt = '2026-12-10T14:00:00Z'
   const webp = await readFile(new URL('../../src/assets/menu/menu.webp', import.meta.url))
   const pdf = Buffer.from(pdfVierge(2))
-  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue:'v3', pdfHistoriques:true, exigerVisuel:true,
+  const { hote, origine } = await lancerRecetteLocale({ modeCatalogue:'v3', pdfHistoriques:true, exigerVisuel:true, compositionLocale:{},
     horloge: () => maintenant,
     validateurFichier: octets => ({ octets, mediaType: Buffer.from(octets).equals(pdf) ? 'application/pdf' : 'image/webp' })
   })
@@ -61,6 +61,21 @@ test('un PDF sans visuel reste privé et le WebP programmé expire sans repli hi
   assert.equal((await depot(webp, 'image/webp', 2)).status, 200)
   assert.equal((await publier(3)).status, 200)
   assert.deepEqual(await projection(), { etat:'historique' })
+  const apercu = '/api/admin/apercu-visuel?visuel=' + categorie + '&date='
+  assert.equal((await fetch(origine+apercu+startAt)).status,403)
+  const prive = async date => {
+    const reponse = await fetch(origine+apercu+date,{ headers:{ cookie } })
+    assert.equal(reponse.status,200)
+    return reponse.json()
+  }
+  assert.deepEqual(await prive(maintenant),{ etat:'historique' })
+  const future = await prive(startAt)
+  assert.equal(future.etat,'publie')
+  assert.match(future.images[0],/\/previsualisation\?version=\d+&vue=next&fichier=1$/)
+  assert.equal((await fetch(origine+future.images[0])).status,403)
+  const futurWebp = await fetch(origine+future.images[0],{ headers:{ cookie } })
+  assert.deepEqual(Buffer.from(await futurWebp.arrayBuffer()),webp)
+  assert.deepEqual(await prive(endAt),{ etat:'masque' })
   maintenant = startAt
   assert.deepEqual(await projection(), { etat:'publie', images:['/api/documents/' + documentId] })
   maintenant = '2026-12-10T13:59:59Z'

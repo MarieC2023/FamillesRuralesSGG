@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { creerPortsValidationLocale } from './ports-validation-locale.mjs'
-import { creerValidateurDocumentaire } from '../../server/documents/validation-contenu.js'
+import { creerValidateurDocumentaire, identifierTypeFichier } from '../../server/documents/validation-contenu.js'
 import { TYPE_DOCX } from '../../server/documents/referentiel.js'
 
 const PDF = 'application/pdf'
@@ -28,9 +28,26 @@ export async function ouvrirQualificationPdf() {
   const valider = creerValidateurDocumentaire(creerPortsValidationLocale({ sharp, qpdf, python:'python', relevés:{} }), limites)
   const empreinte = donnees => createHash('sha256').update(donnees).digest('hex')
 
-  return async octets => {
+  return async (octets, usage = 'pdf') => {
     const debut = performance.now()
-    const original = await valider(octets, { mediaType:PDF })
+    const type = identifierTypeFichier(octets)
+    const original = await valider(octets, { mediaType:type })
+    if (usage === 'annexe') {
+      if (![PDF, TYPE_DOCX].includes(type)) throw Object.assign(Error('TYPE_FICHIER_INVALIDE'), { code:'TYPE_FICHIER_INVALIDE' })
+      return { type, nombrePages:original.nombrePages, derives:[], sha256:empreinte(octets) }
+    }
+    if (usage === 'pdf' && type !== PDF || type === TYPE_DOCX) {
+      throw Object.assign(Error('TYPE_FICHIER_INVALIDE'), { code:'TYPE_FICHIER_INVALIDE' })
+    }
+    if (type !== PDF) {
+      const webp = type === WEBP ? octets : await sharp(octets, { limitInputPixels:pixels })
+        .toColourspace('srgb').ensureAlpha().webp({ lossless:true, exact:true }).toBuffer()
+      const verification = await valider(webp, { mediaType:WEBP })
+      if (verification.preuve.pages[0] !== original.preuve.pages[0]) {
+        throw Object.assign(Error('APERCU_NON_VERIFIE'), { code:'APERCU_NON_VERIFIE' })
+      }
+      return { type, nombrePages:null, derives:[{ numero:1, octets:webp }], sha256:empreinte(octets) }
+    }
     const temporaire = resolve(tmpdir())
     const dossier = resolve(await mkdtemp(join(temporaire, 'fr-rendu-pdf-')))
     if (dirname(dossier) !== temporaire || !basename(dossier).startsWith('fr-rendu-pdf-')) throw Error('DOSSIER_HORS_PERIMETRE')
@@ -57,7 +74,7 @@ export async function ouvrirQualificationPdf() {
         const preuve = await valider(webp, { mediaType:WEBP })
         derives.push({ numero:i, octets:webp, largeur:info.width, hauteur:info.height, empreinte:preuve.preuve.pages[0] })
       }
-      return { nombrePages:pages, derives, sha256:empreinte(octets),
+      return { type, nombrePages:pages, derives, sha256:empreinte(octets),
         mesures:{ millisecondes:Math.round(performance.now()-debut), renduPicOctets:picOctets,
           nodePicOctets:process.resourceUsage().maxRSS * 1024 } }
     } finally { await rm(dossier, { recursive:true, force:true }) }

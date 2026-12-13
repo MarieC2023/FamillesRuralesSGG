@@ -41,11 +41,11 @@ function comparerDocuments(a, b) {
   return a.id === b.id ? 0 : a.id < b.id ? -1 : 1
 }
 
-export function projeterVisuel(catalogue, categorie, maintenant) {
+export function projeterVisuel(catalogue, categorie, maintenant, { prive = false } = {}) {
   if (!categoriesVisuelles.includes(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
-  const publications = listerPublications(catalogue, categorie, maintenant)
-  const images = publications.flatMap(({ id, dossier, mediaType }) => dossier?.pages.length ? dossier.pages.map(p => p.href) :
-    mediaType.startsWith('image/') ? ['/api/documents/' + id] : [])
+  const publications = listerPublications(catalogue, categorie, maintenant, { prive })
+  const images = publications.flatMap(({ id, dossier, mediaType, href }) => dossier?.pages.length ? dossier.pages.map(p => p.href) :
+    mediaType.startsWith('image/') ? [href ?? '/api/documents/' + id] : [])
   if (images.length) {
     const annexes = publications.flatMap(({ dossier }) => dossier?.pages.length ? dossier.annexes : [])
     return { etat: 'publie', images, ...(annexes.length ? { annexes } : {}) }
@@ -55,9 +55,9 @@ export function projeterVisuel(catalogue, categorie, maintenant) {
   return { etat: remplace ? 'masque' : 'historique' }
 }
 
-export function listerPublications(catalogue, categorie, maintenant) {
+export function listerPublications(catalogue, categorie, maintenant, { prive = false } = {}) {
   if (!categorieConnue(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
-  return publicationsSelectionnees(catalogue, maintenant, document => document.category === categorie && !document.emplacements)
+  return publicationsSelectionnees(catalogue, maintenant, document => document.category === categorie && !document.emplacements, prive)
 }
 
 export function projeterEmplacement(catalogue, emplacement, maintenant, { prive = false } = {}) {

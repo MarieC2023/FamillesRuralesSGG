@@ -77,6 +77,14 @@ export const sourceDocuments = {
       objet: { version: document.version, categorie: document.category, sources, pages, annexes, originauxPublics }
     }).then(relire)
   },
+  preparerPiece(document, { id, fichier, usage }) {
+    return appeler('/'+document.id+'/composer-local',{ method:'POST', corps:fichier,
+      headers:{ 'x-document-version':document.version,'x-document-file-id':id,'x-usage-fichier':usage } })
+  },
+  enregistrerComposition(document, commande, operation) {
+    return appeler('/'+document.id+'/composer-local',{ method:'POST', objet:commande, operation,
+      headers:{ 'x-document-version':document.version } }).then(relire)
+  },
   deposer(document, fichier, operation, reprendre) {
     return appeler('/' + document.id + '/fichier', {
       method: 'POST', corps: fichier, operation,

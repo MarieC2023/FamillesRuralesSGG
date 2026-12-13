@@ -2,16 +2,18 @@ import PlanningCarrousel from '@/components/partials/PlanningCarrousel'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { titresVisuels } from '../../../shared/visuels-documentaires.js'
 import { visuelsHistoriques } from './visuelsHistoriques.js'
+import ApercuPage from './ApercuPage.jsx'
 import LignesDocuments from './LignesDocuments.jsx'
 
 const date = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium' })
 
-export default function ContenusPage({ categories, documents, visuels, ajouter, ouvrir, avancé }) {
+export default function ContenusPage({ categories, documents, visuels, ajouter, ouvrir, avancé, chemin }) {
   return <>
     <div className="d-flex flex-wrap gap-2 mb-3">
       <ActionPrincipale onClick={() => ajouter('')}>Ajouter un document</ActionPrincipale>
       {avancé}
     </div>
+    <ApercuPage chemin={chemin} />
     <div className="gestion-cartes">
       {Object.entries(categories).map(([categorie, libelle]) => {
         const visuel = visuels?.[categorie]

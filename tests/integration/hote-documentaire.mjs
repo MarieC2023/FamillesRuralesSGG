@@ -9,7 +9,7 @@ const types = Object.freeze({ '.html': 'text/html; charset=utf-8', '.js': 'text/
   '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' })
 
-export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = false }) {
+export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = false, compositionLocale = false }) {
   const dist = resolve(racine)
   return createServer(async (entrant, sortant) => {
     try {
@@ -46,8 +46,9 @@ export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = 
       if (!type) return sortant.writeHead(404).end()
       const entree = await stat(fichier).catch(() => null)
       if (!entree?.isFile()) return sortant.writeHead(404).end()
-      if (cataloguePublic && fichier === resolve(dist, 'index.html')) {
-        const html = (await readFile(fichier, 'utf8')).replace('</head>', '<meta name="catalogue-public" content="actif"></head>')
+      if ((cataloguePublic || compositionLocale) && fichier === resolve(dist, 'index.html')) {
+        const html = (await readFile(fichier, 'utf8')).replace('</head>', (cataloguePublic ? '<meta name="catalogue-public" content="actif">' : '') +
+          (compositionLocale ? '<meta name="composition-locale" content="active">' : '') + '</head>')
         sortant.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(html), 'X-Content-Type-Options': 'nosniff' })
         return sortant.end(entrant.method === 'HEAD' ? undefined : html)
       }
