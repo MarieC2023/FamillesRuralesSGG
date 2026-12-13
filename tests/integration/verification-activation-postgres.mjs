@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
-import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { betterAuth } from 'better-auth'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
@@ -8,6 +13,7 @@ import { creerPointEntreeAuth } from '../../server/auth/http.js'
 import { activerAvecCode, emettreActivation, revoquerActivation } from '../../server/auth/activation-code.js'
 import { dansTransaction } from '../../server/auth/transaction.js'
 import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
+import { creerPortSqlPostgresJs } from '../../scripts/auth/runtime-postgres-js.js'
 
 async function inviter(pool, role = 'MANAGER') {
   const id = randomUUID()
@@ -98,8 +104,7 @@ test('activation persistante, rotation, concurrence et consommation atomique', a
   assert.equal((await tentative(deuxieme,'192.0.2.15',{ reference },chiffres)).etat,'invalide')
 })
 
-test('les routes émettent, renouvellent et consomment une invitation sans ouvrir de session', async t => {
-  const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth:true })
+async function exercerInvitationHttp(t, pool, baseBetterAuth = pool) {
   t.after(() => pool.end())
 
   const direction = await inviter(pool,'ADMIN')
@@ -113,7 +118,9 @@ test('les routes émettent, renouvellent et consomment une invitation sans ouvri
 
   const config = { origine:ORIGINE_RECETTE, limiteSecret:randomBytes(32), cleActivation:randomBytes(32),
     maxCompteurs:4096, fraicheurSecondes:60, recuperationIp:{ max:5, secondes:60 } }
-  const auth = betterAuth(optionsBetterAuth({ pool, origine:ORIGINE_RECETTE, authSecret:randomBytes(32).toString('hex') }))
+  const auth = betterAuth(optionsBetterAuth({
+    pool:baseBetterAuth, origine:ORIGINE_RECETTE, authSecret:randomBytes(32).toString('hex')
+  }))
   const handler = creerPointEntreeAuth({ APP_ENV:'recette', VERCEL_ENV:'preview',
     VERCEL_GIT_COMMIT_REF:'develop', VERCEL_REGION:'fra1' }, () => ({ auth, pool, config }))
   function post(path, corps, cookie = '', origin = ORIGINE_RECETTE) {
@@ -160,6 +167,31 @@ test('les routes émettent, renouvellent et consomment une invitation sans ouvri
   assert(!('invitation' in recuperation))
   assert.equal(recuperation.validiteSecondes,1800)
   assert.equal((await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })).status,200)
+}
+
+test('les routes émettent, renouvellent et consomment une invitation sans ouvrir de session', t =>
+  exercerInvitationHttp(t, ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth:true })))
+
+test('le dialecte Postgres.js et Kysely candidat exécute le même parcours HTTP en boucle locale', {
+  skip:process.env.FR_DIALECTE_POSTGRES_JS_LOCAL !== '1'
+}, async t => {
+  const prototype = join(tmpdir(), 'familles-rurales-prototypes-38c20f09', 'scram')
+  const verrou = await readFile(join(prototype, 'package-lock.json'))
+  assert.equal(createHash('sha256').update(verrou).digest('hex'),
+    '87368f12459f79d40e44d201cc040d719e46549442ff8fb4061c7d3176fb3ba2')
+  const resolution = createRequire(join(prototype, 'package.json'))
+  const charger = nom => import(pathToFileURL(resolution.resolve(nom)).href)
+  const [{ default:postgres }, { PostgresJSDialect }] =
+    await Promise.all(['postgres', 'kysely-postgres-js'].map(charger))
+  const port = Number(process.env.FR_PREPARATIONS_PG_PORT)
+  const password = process.env.FR_PREPARATIONS_PG_FIXTURE
+  assert(Number.isInteger(port) && port > 1024 && port <= 65535)
+  assert(password)
+  const pilote = postgres({ host:'127.0.0.1', port, database:'neondb', username:'fr_recette_service',
+    password, ssl:false, max:2, connect_timeout:3, prepare:false, debug:false })
+  const pool = creerPortSqlPostgresJs(pilote)
+  const dialect = new PostgresJSDialect({ postgres:pilote })
+  await exercerInvitationHttp(t,pool,{ dialect, type:'postgres', transaction:true })
 })
 
 test('le plafond global couvre des références et des origines distinctes', async t => {
