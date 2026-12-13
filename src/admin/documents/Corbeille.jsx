@@ -2,14 +2,30 @@ import { useState } from 'react'
 import { CATEGORIES_DOCUMENTAIRES } from '../../../shared/categories-documentaires.js'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { sourceDocuments } from './clientDocuments.js'
+import ConfirmationIdentite from '../ConfirmationIdentite.jsx'
+import { appelAuth, messageAuth } from '../client.js'
 
 const dates = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris' })
 
-export default function Corbeille({ documents, direction, actualiser }) {
+export default function Corbeille({ documents, direction, role, actualiser }) {
   const [demande, setDemande] = useState(null)
   const [attente, setAttente] = useState(false)
   const [message, setMessage] = useState('')
   const [erreur, setErreur] = useState(false)
+  const [confirmation, setConfirmation] = useState(false)
+
+  async function confirmerIdentite(corps) {
+    setAttente(true)
+    setMessage('')
+    try {
+      await appelAuth('/reauthentifier', { corps })
+      setConfirmation(false)
+      await agir()
+    } catch (echec) {
+      setErreur(true)
+      setMessage(messageAuth(echec))
+    } finally { setAttente(false) }
+  }
 
   async function agir() {
     setAttente(true)
@@ -24,6 +40,10 @@ export default function Corbeille({ documents, direction, actualiser }) {
       actualiser()
     } catch (echec) {
       setErreur(true)
+      if (echec.code === 'PREUVE_COMPTE_ANCIENNE') {
+        setConfirmation(true)
+        return
+      }
       if (echec.statut >= 400 && echec.statut < 500) setDemande(null)
       if (echec.statut === 409) actualiser()
       setMessage(echec.statut === 404 && definitive ?
@@ -40,11 +60,13 @@ export default function Corbeille({ documents, direction, actualiser }) {
       <p>{demande.document.title}</p>
       <p>{demande.definitive ? 'Le document ne pourra plus être restauré.' : demande.document.publicationRetablie ?
         'La publication pourra redevenir visible immédiatement.' : 'La restauration ne remettra pas le document en ligne.'}</p>
-      <div className="d-flex flex-wrap gap-2">
+      {!confirmation && <div className="d-flex flex-wrap gap-2">
         <ActionPrincipale disabled={attente} onClick={agir}>{erreur ? 'Vérifier la même demande' : 'Confirmer'}</ActionPrincipale>
         {!erreur && <button type="button" disabled={attente} onClick={() => setDemande(null)}>Annuler</button>}
-      </div>
+      </div>}
     </section>}
+    {confirmation && <ConfirmationIdentite role={role} attente={attente} confirmer={confirmerIdentite}
+      annuler={() => { setConfirmation(false); setDemande(null); setErreur(false); setMessage('') }} />}
     {!documents.length ? <p>La corbeille est vide.</p> : <ul className="gestion-liste">
       {documents.map(document => <li key={document.id}>
         <div><strong>{document.title}</strong><p>{CATEGORIES_DOCUMENTAIRES[document.category]}</p>

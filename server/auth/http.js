@@ -3,15 +3,15 @@ import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { environnementRecette, ORIGINE_RECETTE } from './configuration.js'
 import { COOKIE_DEFI, COOKIE_SESSION, cookiesReponse, expirerCookieAuth, expirerCookiesAuth, headersPourBetterAuth, lireCookie, lireCookieEmis, sessionEmiseEnHeaders } from './cookies.js'
 import { identifiantCanonique, MAX_CORPS_OCTETS, motDePasseValide } from './limites.js'
-import { lireIpVercel, POLITIQUE_CONNEXION, reserverTentative } from './limitation.js'
+import { cleCompteur, lireIpVercel, POLITIQUE_CONNEXION, reserverTentative } from './limitation.js'
 import { accesMetier } from './permissions.js'
 import {
   attesterMotDePasse, attesterTotp, enregistrerDefi, executerEnrollementExclusif, lireAcces, lireDefi, lirePreuveSession,
-  lireSessionBetterAuth, profilParIdentifiant, supprimerDefi, supprimerSessionSansPreuve
+  lireSessionBetterAuth, profilParIdentifiant, renouvelerPreuve, supprimerDefi, supprimerSessionSansPreuve
 } from './sessions.js'
 import {
   agirSurCompte, changerMotDePasse, consommerRecuperation, creerCompte, estJetonRecuperation,
-  estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes, PreuveCompteAncienne
+  ConflitCompte, estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes, PreuveCompteAncienne
 } from './comptes.js'
 
 function json(etat, statut = 200, cookies = [], autresEntetes = {}) {
@@ -218,6 +218,55 @@ async function modifierMotDePasse(runtime, request) {
     ? json({ ok: true }, 200, expirerCookiesAuth()) : refus()
 }
 
+async function reauthentifier(runtime, request) {
+  const corps = await lireObjet(request, ['password', 'code'])
+  if (!motDePasseValide(corps?.password)) return saisieInvalide()
+  const headers = headersPourBetterAuth(request.headers)
+  const session = await lireSessionBetterAuth(runtime.auth, headers)
+  const preuve = session && await lirePreuveSession(runtime.pool, session)
+  if (!accesMetier(preuve)) return json({ erreur:'SESSION_INDISPONIBLE' }, 403)
+  const adminPlus = preuve.role === 'SUPER_ADMIN'
+  if (adminPlus ? typeof corps.code !== 'string' || !/^[0-9]{6}$/.test(corps.code) : corps.code !== undefined) return saisieInvalide()
+  const ip = lireIpVercel(request.headers)
+  if (!ip) return indisponible()
+  const compte = await lireMotDePasseActuel(runtime.pool, session)
+  if (!compte) return identifiantsInvalides()
+
+  const criteres = [
+    { dimension:'connexion_ip', valeur:ip, ...POLITIQUE_CONNEXION.ip },
+    { dimension:'connexion_identifiant', valeur:compte.username, ...POLITIQUE_CONNEXION.identifiant }
+  ]
+  if (adminPlus) {
+    const totp = politiqueTOTP(runtime.config, ip, preuve.user_id)
+    if (!totp) return indisponible()
+    criteres.push(...totp)
+  }
+  const admettre = await reserverTentative(runtime.pool, runtime.config, criteres)
+  if (!admettre.admis) return limite(admettre.attente)
+  if (!await verifyPassword({ hash:compte.password, password:corps.password })) return identifiantsInvalides()
+
+  let empreinteTotp
+  if (adminPlus) {
+    const cookie = lireCookie(headers, COOKIE_SESSION)
+    if (!cookie) return refus()
+    const facteur = await versBetterAuth(runtime, new Request(new URL('/api/auth/two-factor/verify-totp', request.url), {
+      method:'POST', headers:{ cookie:COOKIE_SESSION + '=' + cookie, origin:runtime.config.origine }
+    }), { code:corps.code })
+    if (!facteur.ok) return facteur.status >= 500 ? indisponible() : identifiantsInvalides()
+    // La vérification d'une session active ne doit pas créer de nouvelle session.
+    const cookieEmis = sessionEmiseEnHeaders(facteur, runtime.config.origine)
+    if (cookieEmis) {
+      const sessionEmise = await lireSessionBetterAuth(runtime.auth, cookieEmis)
+      if (sessionEmise?.id !== session.id) await supprimerSessionSansPreuve(runtime.pool, sessionEmise)
+      return refus()
+    }
+    empreinteTotp = cleCompteur(runtime.config.limiteSecret, 'reauthentification_totp', preuve.user_id + ':' + corps.code)
+  }
+
+  return await renouvelerPreuve(runtime.pool, preuve, session, { hash:compte.password, empreinteTotp })
+    ? json({ ok:true }) : identifiantsInvalides()
+}
+
 async function consommerAcces(runtime, request) {
   const corps = await lireObjet(request, ['jeton', 'password'])
   if (!estJetonRecuperation(corps?.jeton) || !motDePasseValide(corps.password)) return saisieInvalide()
@@ -264,15 +313,16 @@ async function comptes(runtime, request, action, id) {
     return resultat ? json(resultat, 201) : refus()
   }
   let role
+  const corps = await lireObjet(request, action === 'modifier' ? ['role', 'etat', 'revision'] : ['revision'])
+  if (!corps || corps.revision !== undefined && (!Number.isSafeInteger(corps.revision) || corps.revision < 0)) return saisieInvalide()
   if (action === 'modifier') {
-    const corps = await lireObjet(request, ['role', 'etat'])
     if (corps?.etat === 'desactive' && !Object.hasOwn(corps, 'role')) action = 'desactiver'
     else if (['ADMIN', 'MANAGER'].includes(corps?.role) && !Object.hasOwn(corps, 'etat')) {
       action = 'role'
       role = corps.role
     } else return saisieInvalide()
-  } else if (!await lireObjet(request, [])) return saisieInvalide()
-  const resultat = await agirSurCompte(runtime.pool, session, runtime.config.fraicheurSecondes, action, id, role)
+  }
+  const resultat = await agirSurCompte(runtime.pool, session, runtime.config.fraicheurSecondes, action, id, role, corps.revision)
   return resultat ? json(resultat) : refus()
 }
 
@@ -281,6 +331,7 @@ const routes = new Map([
   ['/api/auth/get-session', ['GET', sessionPublique]],
   ['/api/auth/sign-out', ['POST', deconnexion]],
   ['/api/auth/mot-de-passe/modifier', ['POST', modifierMotDePasse]],
+  ['/api/auth/reauthentifier', ['POST', reauthentifier]],
   ['/api/auth/two-factor/enable', ['POST', commencerEnrollement]],
   ['/api/auth/two-factor/verify-totp', ['POST', verifierFacteur]],
   ['/api/auth/recuperation/consommer', ['POST', consommerAcces]]
@@ -332,6 +383,7 @@ export function creerPointEntreeAuth(env, chargerRuntime) {
       return await executer(chargerRuntime(), request)
     } catch (erreur) {
       if (erreur instanceof CorpsRefuse) return json({ erreur: erreur.message }, erreur.statut)
+      if (erreur instanceof ConflitCompte) return json({ erreur:'CONFLIT' }, 409)
       if (erreur instanceof PreuveCompteAncienne) return json({ erreur:'PREUVE_COMPTE_ANCIENNE' }, 403)
       if (url.pathname === ROUTE_COMPTES && methode === 'POST' && erreur?.code === '23505') {
         return json({ erreur: 'CONFLIT' }, 409)

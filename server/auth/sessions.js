@@ -48,7 +48,7 @@ export async function lireSessionBetterAuth(auth, headers) {
 export async function lirePreuveSession(executeur, session, { verrouiller = false } = {}) {
   const { rows: [preuve] } = await executeur.query(`
     SELECT s.id AS session_id, s."createdAt" AS session_creee_le,
-           p.user_id, p.role, p.etat, p.enrollement_requis, p.revision_acces, a.usage,
+           p.user_id, p.role, p.etat, p.enrollement_requis, p.revision_acces, a.usage, a.mot_de_passe_verifie_le,
            CASE WHEN a.totp_verifie_le >= s."createdAt" AND a.totp_verifie_le <= clock_timestamp()
              AND u."twoFactorEnabled" = true AND EXISTS (
              SELECT 1 FROM app_auth."twoFactor" t WHERE t."userId" = u.id AND t.verified = true
@@ -72,7 +72,8 @@ export async function lireAcces({ auth, pool, headers }) {
 
 export function sessionFraiche(preuve, secondes, maintenant = Date.now()) {
   if (!accesMetier(preuve) || !secondes) return false
-  const preuveLe = preuve.role === ROLES.SUPER_ADMIN ? preuve.totp_verifie_le : preuve.session_creee_le
+  const preuveLe = preuve.role === ROLES.SUPER_ADMIN ? preuve.totp_verifie_le :
+    preuve.mot_de_passe_verifie_le ?? preuve.session_creee_le
   const date = new Date(preuveLe).getTime()
   return preuveLe != null && date <= maintenant && maintenant < date + secondes * 1000
 }
@@ -84,6 +85,44 @@ async function verrouillerProfil(client, instantane) {
   `, [instantane.user_id])
   return profilActif(profil) && profil.revision_acces === instantane.revision_acces &&
     profil.role === instantane.role ? profil : null
+}
+
+export async function renouvelerPreuve(pool, instantane, session, { hash, empreinteTotp }) {
+  return dansTransaction(pool, async client => {
+    const profil = await verrouillerProfil(client, instantane)
+    if (!profil || (profil.role === ROLES.SUPER_ADMIN) !== Boolean(empreinteTotp)) return false
+    const preuve = await lirePreuveSession(client, session, { verrouiller:true })
+    if (!accesMetier(preuve) || preuve.user_id !== profil.user_id) return false
+    const { rows:[credential] } = await client.query(`
+      SELECT 1 FROM app_auth.account
+      WHERE "userId" = $1 AND "providerId" = 'credential' AND password = $2
+    `, [profil.user_id, hash])
+    if (!credential) return false
+    if (empreinteTotp) {
+      await client.query(`
+        DELETE FROM app_auth.reauthentification_totp WHERE (utilisateur_id, empreinte) IN (
+          SELECT utilisateur_id, empreinte FROM app_auth.reauthentification_totp
+          WHERE expiration <= clock_timestamp() ORDER BY expiration LIMIT 32
+        )
+      `)
+      const insertion = await client.query(`
+        INSERT INTO app_auth.reauthentification_totp (utilisateur_id, empreinte, expiration)
+        VALUES ($1, $2, clock_timestamp() + interval '2 minutes')
+        ON CONFLICT DO NOTHING
+      `, [profil.user_id, empreinteTotp])
+      if (insertion.rowCount !== 1) return false
+    }
+    const maj = await client.query(`
+      WITH date AS (SELECT clock_timestamp() AS maintenant)
+      UPDATE app_auth.preuve_session p SET mot_de_passe_verifie_le = date.maintenant,
+        totp_verifie_le = CASE WHEN $3::boolean THEN date.maintenant ELSE p.totp_verifie_le END
+      FROM date, app_auth.session s WHERE p.session_id = $1 AND s.id = p.session_id
+        AND p.revision_acces = $2 AND p.usage = 'metier'
+        AND date.maintenant < least(s."expiresAt", s."createdAt" + interval '8 hours')
+    `, [session.id, profil.revision_acces, Boolean(empreinteTotp)])
+    if (maj.rowCount !== 1) throw new Error('PREUVE_SESSION_NON_RENOUVELEE')
+    return true
+  })
 }
 
 async function inscrirePreuve(client, profil, session, usage, avecTotp) {

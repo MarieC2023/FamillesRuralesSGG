@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { identifiantCanonique } from '../../shared/identifiant-compte.js'
-import { appelComptes, messageAuth } from './client.js'
+import { appelAuth, appelComptes, messageAuth } from './client.js'
+import ConfirmationIdentite from './ConfirmationIdentite.jsx'
 
 export default function GestionComptes({ role }) {
   const [comptes, setComptes] = useState(null)
@@ -10,6 +11,8 @@ export default function GestionComptes({ role }) {
   const [enCours, setEnCours] = useState(false)
   const [demande, setDemande] = useState(null)
   const [invitation, setInvitation] = useState(false)
+  const [confirmation, setConfirmation] = useState(null)
+  const verrou = enCours || Boolean(confirmation)
 
   useEffect(() => {
     const controleur = new AbortController()
@@ -29,10 +32,25 @@ export default function GestionComptes({ role }) {
       setDemande(null)
       setComptes((await appelComptes()).comptes)
     } catch (erreur) {
-      setMessage(messageAuth(erreur))
+      if (erreur.code === 'PREUVE_COMPTE_ANCIENNE') setConfirmation({ chemin, corps, method })
+      else setMessage(messageAuth(erreur))
     } finally {
       setEnCours(false)
     }
+  }
+
+  async function confirmerIdentite(corps) {
+    if (!confirmation || enCours) return
+    setEnCours(true)
+    setMessage('')
+    try {
+      await appelAuth('/reauthentifier', { corps })
+      const { chemin, corps:action, method } = confirmation
+      setConfirmation(null)
+      await agir(chemin, action, method)
+    } catch (erreur) {
+      setMessage(messageAuth(erreur))
+    } finally { setEnCours(false) }
   }
 
   function creer(evenement) {
@@ -56,7 +74,7 @@ export default function GestionComptes({ role }) {
 
   return (
     <section>
-      {!invitation && <ActionPrincipale onClick={() => setInvitation(true)} disabled={enCours}>Inviter un utilisateur</ActionPrincipale>}
+      {!invitation && <ActionPrincipale onClick={() => setInvitation(true)} disabled={verrou}>Inviter un utilisateur</ActionPrincipale>}
       {message && <p role="alert" className="fr-admin-erreur">{message}</p>}
       {jeton && (
         <div className="fr-admin-revelation">
@@ -76,7 +94,7 @@ export default function GestionComptes({ role }) {
         </div>
       )}
       {invitation && <form className="gestion-carte mt-3" onSubmit={creer}>
-        <fieldset disabled={enCours}>
+        <fieldset disabled={verrou}>
           <legend>Inviter un compte</legend>
           <label className="form-label" htmlFor="nom-compte">Nom</label>
           <input className="form-control mb-2" id="nom-compte" name="nom" required maxLength={120} />
@@ -94,6 +112,9 @@ export default function GestionComptes({ role }) {
         </fieldset>
       </form>}
 
+      {confirmation && <ConfirmationIdentite role={role} attente={enCours} confirmer={confirmerIdentite}
+        annuler={() => { setConfirmation(null); setMessage('') }} />}
+
       {comptes?.length === 0 && <p>Aucun compte à afficher.</p>}
       {!comptes && !message && <p role="status">Chargement des comptes…</p>}
       {comptes?.map(compte => (
@@ -103,12 +124,12 @@ export default function GestionComptes({ role }) {
             <span className="gestion-badge">{{ actif: 'Actif', invite: 'Invitation en attente', desactive: 'Désactivé' }[compte.etat] ?? compte.etat}</span></p>
           {compte.etat !== 'desactive' && (
             <div className="d-flex flex-wrap gap-2">
-              <button type="button" className="btn btn-outline-dark" disabled={enCours}
+              <button type="button" className="btn btn-outline-dark" disabled={verrou}
                 onClick={() => setDemande({ compte, action: 'recuperation' })}>Émettre un code</button>
-              <button type="button" className="btn btn-outline-dark" disabled={enCours}
+              <button type="button" className="btn btn-outline-dark" disabled={verrou}
                 onClick={() => setDemande({ compte, action: 'desactiver' })}>Désactiver</button>
               {role === 'SUPER_ADMIN' && (
-                <button type="button" className="btn btn-outline-dark" disabled={enCours}
+                <button type="button" className="btn btn-outline-dark" disabled={verrou}
                   onClick={() => setDemande({ compte, action: 'role' })}>Changer le profil</button>
               )}
             </div>
@@ -118,13 +139,13 @@ export default function GestionComptes({ role }) {
       {demande && (
         <section className="fr-admin-revelation" aria-label="Confirmation du changement">
           <p>Confirmer l’action pour {demande.compte.nom} ?</p>
-          <button type="button" disabled={enCours} className="btn btn-dark me-2" onClick={() => {
-            const id = demande.compte.id
-            if (demande.action === 'recuperation') agir(`/${id}/recuperation`, {})
-            else if (demande.action === 'desactiver') agir(`/${id}`, { etat: 'desactive' }, 'PATCH')
-            else agir(`/${id}`, { role: demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN' }, 'PATCH')
+          <button type="button" disabled={verrou} className="btn btn-dark me-2" onClick={() => {
+            const { id, revision } = demande.compte
+            if (demande.action === 'recuperation') agir(`/${id}/recuperation`, { revision })
+            else if (demande.action === 'desactiver') agir(`/${id}`, { etat: 'desactive', revision }, 'PATCH')
+            else agir(`/${id}`, { role: demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN', revision }, 'PATCH')
           }}>Confirmer</button>
-          <button type="button" disabled={enCours} className="btn btn-link" onClick={() => setDemande(null)}>Annuler</button>
+          <button type="button" disabled={verrou} className="btn btn-link" onClick={() => setDemande(null)}>Annuler</button>
         </section>
       )}
     </section>

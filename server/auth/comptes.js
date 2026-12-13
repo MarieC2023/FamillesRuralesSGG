@@ -64,6 +64,7 @@ async function adminDisponible(client, id = null) {
 }
 
 export class PreuveCompteAncienne extends Error {}
+export class ConflitCompte extends Error {}
 
 async function auteurActuel(client, session, secondes, peutRecevoirDiagnostic) {
   const preuve = await lirePreuveSession(client, session, { verrouiller: true })
@@ -80,7 +81,7 @@ export async function listerComptes(pool, session) {
     if (!accesMetier(acteur) || acteur.role === ROLES.MANAGER) return null
     const roles = acteur.role === ROLES.SUPER_ADMIN ? [ROLES.ADMIN, ROLES.MANAGER] : [ROLES.MANAGER]
     const { rows } = await client.query(`
-      SELECT p.user_id AS id, u.username AS identifiant, u.name AS nom, p.role, p.etat
+      SELECT p.user_id AS id, u.username AS identifiant, u.name AS nom, p.role, p.etat, p.revision_acces AS revision
       FROM app_auth.profil_securite p JOIN app_auth."user" u ON u.id = p.user_id
       WHERE p.role = ANY($1::text[]) ORDER BY u.username LIMIT 100
     `, [roles])
@@ -110,13 +111,14 @@ export async function creerCompte(pool, session, secondes, compte) {
   })
 }
 
-export async function agirSurCompte(pool, session, secondes, action, id, role) {
+export async function agirSurCompte(pool, session, secondes, action, id, role, revision) {
   return dansTransaction(pool, async client => {
     const profils = await verrouillerProfils(client, [session.userId, id])
     const cible = profils.find(profil => profil.user_id === id)
     const acteur = await auteurActuel(client, session, secondes, preuve =>
       (action !== 'role' || preuve.role === ROLES.SUPER_ADMIN) && peutGererCompte(preuve, cible))
     if (!peutGererCompte(acteur, cible)) return null
+    if (revision !== undefined && cible.revision_acces !== revision) throw new ConflitCompte()
 
     if (action === 'emettre') {
       if (!['actif', 'invite'].includes(cible.etat)) return null

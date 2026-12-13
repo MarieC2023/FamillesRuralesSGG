@@ -125,7 +125,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       </section> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
-          <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} actualiser={() => setRelecture(relecture + 1)} />) :
+          <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
         {['Centre de loisirs', 'Restauration scolaire'].includes(vue) && !documentInitial && !ajout && espaceLoisirs === 'Documents' &&
           <ContenusPage chemin={vue === 'Centre de loisirs' ? '/AccueilDeLoisirs' : '/RestaurantScolaire'} categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}

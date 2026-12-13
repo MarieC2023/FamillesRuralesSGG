@@ -32,6 +32,7 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
   const jetons = new Map()
   const preuves = new Map()
   const defis = new Map()
+  const confirmationsTotp = new Set()
   const traces = []
   const compteurs = new Map()
   const journal = []
@@ -45,7 +46,7 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
     traces.push(texte)
     if (texte === 'BEGIN' || texte === 'COMMIT' || texte === 'ROLLBACK' || texte.startsWith('SET LOCAL') ||
         texte.includes('pg_advisory_xact_lock') || texte.startsWith('DELETE FROM app_auth.compteur_connexion')) return lignes()
-    if (texte.includes('clock_timestamp() AS maintenant')) return lignes({ maintenant: new Date() })
+    if (texte.startsWith('SELECT pg_catalog.clock_timestamp() AS maintenant')) return lignes({ maintenant: new Date() })
     if (texte.startsWith('SELECT tentatives')) {
       const dates = compteurs.get(cle(params))
       return dates ? lignes({ tentatives: dates }) : lignes()
@@ -111,6 +112,23 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
     if (texte.startsWith('SELECT a.password, u.username')) {
       const compte = data.account.find(ligne => ligne.userId === params[0] && ligne.providerId === 'credential')
       return compte ? lignes({ password: compte.password, username: data.user[0].username }) : lignes()
+    }
+    if (texte.startsWith('SELECT 1 FROM app_auth.account')) {
+      return lignes(...data.account.filter(ligne => ligne.userId === params[0] && ligne.password === params[1]))
+    }
+    if (texte.startsWith('DELETE FROM app_auth.reauthentification_totp')) return lignes()
+    if (texte.startsWith('INSERT INTO app_auth.reauthentification_totp')) {
+      const cle = params[0] + ':' + params[1].toString('hex')
+      if (confirmationsTotp.has(cle)) return lignes()
+      confirmationsTotp.add(cle)
+      return { rowCount:1, rows:[] }
+    }
+    if (texte.includes('UPDATE app_auth.preuve_session p SET mot_de_passe_verifie_le')) {
+      const preuve = preuves.get(params[0])
+      if (preuve?.revision_acces !== params[1]) return lignes()
+      preuve.mot_de_passe_verifie_le = new Date()
+      if (params[2]) preuve.totp_verifie_le = preuve.mot_de_passe_verifie_le
+      return { rowCount:1, rows:[] }
     }
     if (texte.startsWith('UPDATE app_auth.account SET password = $3')) {
       const compte = data.account.find(ligne => ligne.userId === params[0] && ligne.password === params[1])
@@ -195,7 +213,7 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
       return lignes(...data.user.flatMap(compte => {
         const profil = profils.get(compte.id)
         return roles.includes(profil?.role) ? [{
-          id: compte.id, nom: compte.name, identifiant: compte.username, role: profil.role, etat: profil.etat
+          id: compte.id, nom: compte.name, identifiant: compte.username, role: profil.role, etat: profil.etat, revision:profil.revision_acces
         }] : []
       }))
     }

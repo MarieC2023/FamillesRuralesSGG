@@ -75,6 +75,15 @@ export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrir
         })
         return json(200, resultat)
       } catch (echec) {
+        if (echec instanceof ErreurDocumentaire && echec.code === 'DOCUMENT_INDISPONIBLE' &&
+            commande.action === 'supprimer_definitivement' && contexte.confirmationDocumentNecessaire) {
+          const { catalogue } = await lireCatalogueOrigine(stockage)
+          const document = catalogue.documents[commande.documentId]
+          if (document?.trash && document.version === commande.version &&
+            await contexte.confirmationDocumentNecessaire({ categorie:document.category, slot:document.slot })) {
+            return json(403, { erreur:'PREUVE_COMPTE_ANCIENNE' })
+          }
+        }
         if (echec instanceof ErreurDocumentaire && echec.code === 'VISUEL_PUBLIC_REQUIS') {
           // Un refus métier confirmé peut être signalé, sans confondre une réponse réseau perdue avec un échec.
           try {
