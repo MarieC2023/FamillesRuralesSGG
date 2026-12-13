@@ -3,6 +3,8 @@ import { alertesMaintenance } from './maintenance.js'
 import CadreAdministration from './CadreAdministration.jsx'
 import GestionComptes from './GestionComptes.jsx'
 import DocumentsAdministratifs from './documents/DocumentsAdministratifs.jsx'
+import ContenusPage from './documents/ContenusPage.jsx'
+import { titresVisuels } from '../../shared/visuels-documentaires.js'
 import EditeurDocuments from './documents/EditeurDocuments.jsx'
 import EcranRubriques from './documents/EcranRubriques.jsx'
 import Corbeille from './documents/Corbeille.jsx'
@@ -19,6 +21,7 @@ const prefixeVue = { 'Restauration scolaire': 'restauration.', 'Centre de loisir
 
 export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, surDeconnexion, erreurSession }) {
   const [donnees, setDonnees] = useState(null)
+  const [visuels, setVisuels] = useState(null)
   const [filtre, setFiltre] = useState('')
   const [tous, setTous] = useState(false)
   const [ajout, setAjout] = useState(false)
@@ -44,21 +47,40 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     return () => { actif = false }
   }, [role, vue, relecture])
 
+  useEffect(() => {
+    const controleur = new AbortController()
+    const categories = Object.keys(titresVisuels).filter(id => role !== 'MANAGER' || id.startsWith('restauration.'))
+    Promise.all(categories.map(async categorie => [categorie,
+      await sourceDocuments.visuel(categorie, controleur.signal).catch(() => ({ etat: 'indisponible' }))]))
+      .then(resultats => { if (!controleur.signal.aborted) setVisuels(Object.fromEntries(resultats)) })
+    return () => controleur.abort()
+  }, [role, vue, relecture])
+
+  function ajouter(categorie) {
+    setDocumentInitial(null)
+    setCategorieInitiale(categorie)
+    setAjout(true)
+  }
+
   const documents = donnees?.documents ?? []
   const actifs = documents.filter(doc => !doc.trashedAt)
-  const affiches = actifs.filter(doc => correspondAuStatut(doc, filtre))
+  const historiques = Object.entries(visuels ?? {}).filter(([, visuel]) => visuel.etat === 'historique')
+    .map(([category]) => ({ id: 'historique-' + category, category, title: titresVisuels[category], historique: true, publie: true }))
+  const suivis = [...actifs, ...historiques]
+  const affiches = suivis.filter(doc => correspondAuStatut(doc, filtre))
   const corbeille = bilanCorbeille(documents)
   const notifications = actifs.filter(doc => doc.verificationARevoir)
   function ouvrirDocument(doc) {
     const entree = Object.keys(prefixeVue).find(nom => doc.category.startsWith(prefixeVue[nom]))
     if (!entrees.includes(entree)) return
     setCategorieInitiale('')
-    setAjout(false)
+    setAjout(Boolean(doc.historique))
+    if (doc.historique) setCategorieInitiale(doc.category)
     setEspaceLoisirs('Documents')
-    setDocumentInitial(doc)
+    setDocumentInitial(doc.historique ? null : doc)
     changerVue(entree)
   }
-  const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' recensés dans le catalogue · mesure partielle, quota fournisseur indisponible' :
+  const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' de documents gérés' :
     'Mesure indisponible'
 
   return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); changerVue(entree) }} role={libelleRole}
@@ -82,36 +104,42 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       </section> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
-          <Corbeille documents={documents.filter(doc => doc.trashedAt)} direction={role !== 'MANAGER'} actualiser={() => setRelecture(relecture + 1)} />) :
+          <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
-        {vue === 'Centre de loisirs' && role !== 'MANAGER' && <nav className="d-flex flex-wrap gap-2 mb-3" aria-label="Centre de loisirs">
-          {['Documents', 'Rubriques', 'Prévisualisation du site'].map(espace => <button key={espace} type="button"
-            aria-pressed={espaceLoisirs === espace} onClick={() => setEspaceLoisirs(espace)}>{espace}</button>)}
-        </nav>}
+        {['Centre de loisirs', 'Restauration scolaire'].includes(vue) && !documentInitial && !ajout && espaceLoisirs === 'Documents' &&
+          <ContenusPage categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
+            avancé={vue === 'Centre de loisirs' && <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>} />}
         {vue === 'Documents administratifs' && !documentInitial && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
           <p role="alert">Les documents administratifs sont indisponibles.</p> :
           <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />)}
-        {(vue !== 'Documents administratifs' || documentInitial) &&
-          (vue !== 'Centre de loisirs' || espaceLoisirs === 'Documents') && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
+        {(documentInitial || ajout) && espaceLoisirs === 'Documents' && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
           categories={documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
             { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
           initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial}
-          retour={vue === 'Documents administratifs' ? () => { setDocumentInitial(null); setRelecture(valeur => valeur + 1) } : undefined} />}
+          retour={() => { setDocumentInitial(null); setAjout(false); setRelecture(valeur => valeur + 1) }} />}
         {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
-          <EcranRubriques key={espaceLoisirs} previsualisation={espaceLoisirs === 'Prévisualisation du site'} />}
+          <><button type="button" className="mb-3" onClick={() => setEspaceLoisirs('Documents')}>Retour aux contenus du site</button>
+            <EcranRubriques key={espaceLoisirs} previsualisation={false} /></>}
       </> :
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :
       <>
         <div className="gestion-compteurs" aria-label="Publications par statut">{filtresDocuments.map(([cle, libelle, icone]) =>
           <button type="button" key={cle} data-statut={cle} aria-pressed={filtre === cle}
-            onClick={() => { setFiltre(filtre === cle ? '' : cle); setTous(false) }}><Icone nom={icone} /> {libelle}<strong>{actifs.filter(doc => correspondAuStatut(doc, cle)).length}</strong></button>
+            onClick={() => { setFiltre(filtre === cle ? '' : cle); setTous(false) }}><Icone nom={icone} /> {libelle}<strong>{suivis.filter(doc => correspondAuStatut(doc, cle)).length}</strong></button>
         )}</div>
         <div className="gestion-cartes">
           <section className="gestion-carte">
             <h2>{vuesStatut[filtre].titre}</h2>
-            <LignesDocuments documents={tous ? affiches : affiches.slice(0, 5)} ouvrir={ouvrirDocument} vide={vuesStatut[filtre].vide} />
+            {!affiches.length && <p>{vuesStatut[filtre].vide}</p>}
+            {Object.entries(prefixeVue).map(([espace, prefixe]) => {
+              const lignes = (tous ? affiches : affiches.slice(0, 5)).filter(doc => doc.category.startsWith(prefixe))
+              return lignes.length > 0 && <section key={espace} className="mb-3">
+                <h3 className="h5">{espace}</h3>
+                <LignesDocuments documents={lignes} ouvrir={ouvrirDocument} />
+              </section>
+            })}
             {affiches.length > 5 && <button type="button" aria-expanded={tous} onClick={() => setTous(!tous)}>
               {tous ? 'Afficher le résumé' : 'Afficher les ' + affiches.length + ' résultats'}</button>}
           </section>

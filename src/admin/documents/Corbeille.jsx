@@ -20,7 +20,7 @@ export default function Corbeille({ documents, direction, actualiser }) {
         ...(definitive ? { action: 'supprimer_definitivement', confirmer: true } : { action: 'restaurer' }) }, demande.operation)
       setDemande(null)
       setErreur(false)
-      setMessage(definitive ? 'La demande de suppression a été enregistrée.' : 'Le document a été restauré.')
+      setMessage(definitive ? 'Le document a été supprimé de la corbeille. Il ne peut plus être restauré.' : 'Le document a été restauré.')
       actualiser()
     } catch (echec) {
       setErreur(true)

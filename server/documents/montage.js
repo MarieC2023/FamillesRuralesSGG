@@ -33,7 +33,7 @@ const erreursMetier = new Map([
   ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
-  ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
+  ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
   ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
   ['RETOUR_DEPOT_REFUSE', 403], ['DEPOT_INCOMPLET', 409], ['OBJET_MODIFIE', 409], ['APERCU_NON_VERIFIE', 422],
@@ -84,7 +84,7 @@ function projection(id, doc, revisions, maintenant) {
     publie: Boolean(publication), expire: Boolean(fin && !doc.trash && !doc.withdrawnAt && !publication &&
       Date.parse(fin) <= Date.parse(maintenant)), dateFin: publication?.endAt ?? fin ?? null,
     brouillonDistinct: Boolean(doc.draft && !(publication && isDeepStrictEqual(doc.draft, contenuBrouillon(publication)))),
-    trashedAt: doc.trash?.trashedAt ?? null,
+    trashedAt: doc.trash?.trashedAt ?? null, suppressionConfirmee: doc.trash?.purgeAnticipee === true,
     recuperable: corbeilleRestaurable(doc, maintenant),
     recuperableJusqua: doc.trash && new Date(Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS).toISOString(),
     joursRecuperationRestants: doc.trash && Math.max(0, Math.ceil((Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS - Date.parse(maintenant)) / JOUR_MS)),
@@ -95,9 +95,9 @@ function projection(id, doc, revisions, maintenant) {
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, lectureSeule = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
-  const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge })
+  const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
   const cron = creerCronDocumentaire({
     origine, secret: secretCron, horloge,
@@ -273,7 +273,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     const champs = await lireObjet(request, id ? ['title', 'altText', 'version'] : ['documentId', 'title', 'altText', 'category', 'slot'])
     if (!champs) return erreur(400, 'INTENTION_INVALIDE')
     const commande = { ...champs, action: id ? 'modifier' : 'creer', documentId: id ?? champs.documentId }
-    return json(id ? 200 : 201, await executerIntention(stockage, { ...contexte, commande, operationId, maintenant }))
+    return json(id ? 200 : 201, await executerIntention(stockage, { ...contexte, commande, operationId, maintenant, exigerVisuel }))
   }
 
   return async request => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 import './documents.css'
-import { instantParDefautParis } from '../../../server/documents/dates.js'
+import { instantsParis } from '../../../server/documents/dates.js'
 import PlanningCarrousel from '@/components/partials/PlanningCarrousel'
 import { titresVisuels } from '../../../shared/visuels-documentaires.js'
 import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
@@ -27,8 +27,12 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const [etat, setEtat] = useState('chargement')
   const [message, setMessage] = useState('')
   const [operation, setOperation] = useState(null)
+  const [programmer, setProgrammer] = useState(false)
+  const [avecFin, setAvecFin] = useState(false)
   const [debut, setDebut] = useState('')
+  const [heureDebut, setHeureDebut] = useState('00:00')
   const [fin, setFin] = useState('')
+  const [heureFin, setHeureFin] = useState('23:59')
   const fichierInput = useRef(null)
   const [depot, setDepot] = useState(null)
   const [actionEnAttente, setActionEnAttente] = useState(null)
@@ -75,8 +79,12 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     retirerFichier()
     setActionEnAttente(null)
     setMode('edition')
+    setProgrammer(false)
+    setAvecFin(false)
     setDebut('')
+    setHeureDebut('00:00')
     setFin('')
+    setHeureFin('23:59')
     setBrouillon({ ...document })
     setAnciennesVersions(null)
     setApercu(null)
@@ -122,9 +130,11 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     if (occupe || actionEnAttente) return
     let demande = operation
     if (!demande) {
-      const startAt = action === 'programmer' && debut ? instantParDefautParis(...debut.split('T')) : null
-      const endAt = fin ? instantParDefautParis(...fin.split('T')) : null
-      if (action === 'programmer' && !startAt || fin && (!endAt || startAt && endAt <= startAt)) {
+      const publier = ['publier', 'programmer'].includes(action)
+      const startAt = action === 'programmer' ? instantsParis(debut, heureDebut).at(-1)?.instant ?? null : null
+      const minuteFin = publier && avecFin ? instantsParis(fin, heureFin).at(-1)?.instant : null
+      const endAt = minuteFin ? new Date(Date.parse(minuteFin) + 60_000).toISOString() : null
+      if (action === 'programmer' && !startAt || publier && avecFin && (!endAt || startAt && endAt <= startAt)) {
         setEtat('erreur')
         setMessage('Vérifiez les dates de publication en heure de Paris.')
         return
@@ -171,6 +181,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         setEtat(echec.statut === 409 ? 'conflit' : 'erreur')
         setMessage(echec.statut === 409 ? 'Ce document a changé. Votre saisie a été conservée.' :
           ({
+            VISUEL_PUBLIC_REQUIS: 'Ce PDF est enregistré. Il faut des pages WebP validées pour remplacer le visuel en ligne.',
             TYPE_FICHIER_INVALIDE: 'Le contenu du fichier ne correspond pas à un format accepté.',
             STRUCTURE_FICHIER_INVALIDE: 'Le fichier ne peut pas être validé. Vérifiez qu’il est lisible et sans protection.',
             NOMBRE_PAGES_INVALIDE: 'Le PDF ne respecte pas la limite de pages.',
@@ -282,7 +293,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
       </section>}
       {mode === 'edition' && <section aria-labelledby="titre-edition">
           <button type="button" disabled={occupe || incertain} onClick={retour ?? (() => setMode('liste'))}>Retour aux documents</button>
-          <h2 id="titre-edition">{brouillon.id ? 'Modifier le brouillon' : 'Créer un brouillon'}</h2>
+          <h2 id="titre-edition">{brouillon.programme ? 'Modifier la publication programmée' : brouillon.publie ? 'Modifier le document en ligne' :
+              brouillon.expire ? 'Modifier le document expiré' : brouillon.id ? 'Modifier le brouillon' : 'Ajouter un document'}</h2>
           {brouillon.slot && <section aria-label="Emplacements publics">
             <h3 className="h5">Emplacements mis à jour avec ce document</h3>
             <ul>{pagesAdministratives.flatMap(page => page.liens.filter(lien => lien.slot === brouillon.slot)
@@ -307,20 +319,35 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
                   {Object.entries(EMPLACEMENTS).map(([id, nom]) => <option value={id} key={id}>{nom}</option>)}
                 </select>
               </>}
+              {brouillon.avecFichier && <p>Un fichier est déjà enregistré. Choisissez un fichier uniquement pour le remplacer.</p>}
               <label htmlFor="document-fichier" className="form-label">Fichier à ajouter ou à remplacer</label>
               <input ref={fichierInput} id="document-fichier" className="form-control mb-2"
                 type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={choisirFichier} />
               {depot?.fichier && <p>{depot.fichier.name} · {(depot.fichier.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Mo
                 {' '}<button type="button" onClick={retirerFichier}>Retirer le fichier choisi</button></p>}
-              <label className="form-label" htmlFor="publication-debut">Début de la programmation (Paris)</label>
-              <input className="form-control mb-2" id="publication-debut" type="datetime-local" value={debut} onChange={event => setDebut(event.target.value)} />
-              <label className="form-label" htmlFor="publication-fin">Fin facultative (Paris)</label>
-              <input className="form-control mb-2" id="publication-fin" type="datetime-local" value={fin} onChange={event => setFin(event.target.value)} />
+              <fieldset className="mb-3">
+                <legend className="h6">Publication · Heure de Paris</legend>
+                <label className="d-block"><input type="checkbox" checked={programmer}
+                  onChange={event => setProgrammer(event.target.checked)} /> Programmer la publication</label>
+                {programmer && <div className="d-flex flex-wrap gap-2">
+                  <label>Date de début<input className="form-control" type="date" value={debut} onChange={event => setDebut(event.target.value)} /></label>
+                  <label>Heure de début<input className="form-control" type="time" value={heureDebut} onChange={event => setHeureDebut(event.target.value)} /></label>
+                </div>}
+                <label className="d-block"><input type="checkbox" checked={avecFin}
+                  onChange={event => setAvecFin(event.target.checked)} /> Définir une date de fin</label>
+                {avecFin && <>
+                  <div className="d-flex flex-wrap gap-2">
+                    <label>Date de fin<input className="form-control" type="date" value={fin} onChange={event => setFin(event.target.value)} /></label>
+                    <label>Dernière minute visible<input className="form-control" type="time" value={heureFin} onChange={event => setHeureFin(event.target.value)} /></label>
+                  </div>
+                  <p className="small">Le document reste visible pendant toute la minute sélectionnée.</p>
+                </>}
+              </fieldset>
               <div className="d-flex flex-wrap gap-2">
                 <ActionPrincipale type="submit" value="brouillon" disabled={etat === 'conflit'}>Enregistrer en brouillon</ActionPrincipale>
                 <button type="submit" value="apercu" disabled={etat === 'conflit' || !(depot?.fichier || brouillon.avecFichier)}>Prévisualiser</button>
-                <button type="submit" value="publier" disabled={etat === 'conflit' || !(depot?.fichier || brouillon.avecFichier)}>Publier maintenant</button>
-                <button type="submit" value="programmer" disabled={etat === 'conflit' || !debut || !(depot?.fichier || brouillon.avecFichier)}>Programmer la publication</button>
+                {programmer ? <button type="submit" value="programmer" disabled={etat === 'conflit' || !debut || !(depot?.fichier || brouillon.avecFichier)}>Programmer la publication</button> :
+                  <button type="submit" value="publier" disabled={etat === 'conflit' || !(depot?.fichier || brouillon.avecFichier)}>Publier maintenant</button>}
               </div>
             </fieldset>
             {etat === 'conflit' && <button type="button" onClick={() => recharger(true)}>Recharger la version</button>}

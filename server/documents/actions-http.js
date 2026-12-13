@@ -8,7 +8,7 @@ const STATUTS = new Map([
   ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['CORBEILLE_EXPIREE', 409],
   ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409],
-  ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
+  ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
   ['VERSION_INDISPONIBLE', 404], ['BROUILLON_A_CONFIRMER', 409],
   ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
   ['ECRITURE_A_RECONCILIER', 503]
@@ -48,7 +48,7 @@ async function lireCommande(request) {
 }
 
 // Le montage Vercel et la fabrique de stockage sont absents des routes publiques.
-export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge = () => new Date().toISOString() }) {
+export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   return async request => {
     const url = new URL(request.url)
     if (url.origin !== origine || url.pathname !== '/api/admin/documents/actions' || url.search) return json(404, { erreur: 'INTROUVABLE' })
@@ -68,7 +68,7 @@ export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrir
       if (!contexte) return json(403, { erreur: 'ACCES_REFUSE' })
       const stockage = await ouvrirStockage()
       const resultat = await executerIntention(stockage, {
-        ...contexte, commande, operationId, maintenant: horloge()
+        ...contexte, commande, operationId, maintenant: horloge(), exigerVisuel
       })
       return json(200, resultat)
     } catch (erreur) {

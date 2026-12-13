@@ -5,7 +5,7 @@ import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { categorieConnue, emplacementValide, JOUR_MS, cheminFichier, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication, publierReferences } from './regles.js'
-import { memoriserVisuel } from './visuels-publics.js'
+import { categoriesVisuelles, imagesPublication, memoriserVisuel } from './visuels-publics.js'
 import { contenuBrouillon, remplacerPublication, versionsRecuperables } from './versions.js'
 
 function exiger(condition, code) {
@@ -191,7 +191,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
   return document
 }
 
-export async function executerIntention(stockage, { commande, acteur, operationId, maintenant, autoriser, scopeKey }) {
+export async function executerIntention(stockage, { commande, acteur, operationId, maintenant, autoriser, scopeKey, exigerVisuel = false }) {
   const instant = exigerInstant(maintenant)
   exiger(uuidValide(acteur) && uuidValide(operationId) && typeof autoriser === 'function', 'AUTORISATION_REQUISE')
   const intention = intentionNormalisee(commande, scopeKey)
@@ -214,6 +214,9 @@ export async function executerIntention(stockage, { commande, acteur, operationI
       if (precedent) return { changement: false, resultat: precedent }
 
       cible = document?.category ?? intention.category
+      if (exigerVisuel && action === 'publier' && categoriesVisuelles.includes(cible) && document?.draft?.fileId) {
+        exiger(imagesPublication(catalogue, documentId, document.draft).length > 0, 'VISUEL_PUBLIC_REQUIS')
+      }
       const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant, stockage.modeCatalogue === 'v3')
       const resultat = { documentId, version: modifie.version }
       suivi.consigner(catalogue, { resultat, documentId, categorie: cible, maintenant })

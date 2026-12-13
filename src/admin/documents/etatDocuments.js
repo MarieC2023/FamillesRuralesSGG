@@ -16,7 +16,7 @@ export function correspondAuStatut(document, statut) {
 }
 
 export function bilanCorbeille(documents) {
-  const corbeille = documents.filter(document => document.trashedAt)
+  const corbeille = documents.filter(document => document.trashedAt && !document.suppressionConfirmee)
   const recuperables = corbeille.filter(document => document.recuperable).length
   return { recuperables, enAttente: corbeille.length - recuperables }
 }

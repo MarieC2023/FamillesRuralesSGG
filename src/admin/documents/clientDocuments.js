@@ -1,8 +1,8 @@
 const racine = '/api/admin/documents'
 
-async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {}, base = racine } = {}) {
+async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {}, base = racine, signal } = {}) {
   const reponse = await fetch(base + chemin, {
-    method, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+    method, signal, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
     headers: { ...headers, ...(objet ? { 'content-type': 'application/json' } : {}),
       ...(operation ? { 'idempotency-key': operation.id } : {}) },
     body: objet ? JSON.stringify(objet) : corps
@@ -30,6 +30,7 @@ export const sourceRubriques = {
 export const sourceDocuments = {
   creerOperation,
   lister: () => appeler(),
+  visuel: (categorie, signal) => appeler('?visuel=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   stockage: () => appeler('/stockage'),
   versions: document => appeler('/' + document.id + '/versions'),
   journal: () => appeler('', { base: '/api/admin/journal' }),

@@ -129,14 +129,16 @@ test('modale sur deux pages réelles et administration avec session serveur loca
     }
   }
   if (!fichiersReels) await evaluer('document.querySelector("button[value=brouillon]").click()')
-  await attendre(() => evaluer('document.querySelector("#titre-edition")?.textContent === "Modifier le brouillon"'), 'Brouillon créé avec les API locales')
+  const titreEdition = fichiersReels ? 'Modifier le document en ligne' : 'Modifier le brouillon'
+  await attendre(() => evaluer('document.querySelector("#titre-edition")?.textContent === ' + JSON.stringify(titreEdition)), 'État du formulaire après enregistrement')
   await capturer('edition-document')
   const menuMobile = await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')
   if (menuMobile) await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
   await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent.trim() === "Centre de loisirs" && b.getClientRects().length)'), 'Navigation loisirs visible')
   await evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).find(b => b.textContent.trim() === "Centre de loisirs").click()')
-  await attendre(() => evaluer('Array.from(document.querySelectorAll("nav button")).some(b => b.textContent.trim() === "Rubriques")'), 'Espaces du centre de loisirs')
-  await evaluer('Array.from(document.querySelectorAll("nav button")).find(b => b.textContent.trim() === "Rubriques").click()')
+  await attendre(() => evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).some(b => b.textContent.trim() === "Options avancées des rubriques")'), 'Contenus du centre de loisirs')
+  await capturer('contenus-loisirs')
+  await evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).find(b => b.textContent.trim() === "Options avancées des rubriques").click()')
   await attendre(() => evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).some(b => b.textContent === "Ajouter une rubrique")'), 'Liste des rubriques')
   await evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).find(b => b.textContent === "Ajouter une rubrique").click()')
   await attendre(() => evaluer('Boolean(document.querySelector("#rubrique-titre"))'), 'Éditeur des rubriques')
