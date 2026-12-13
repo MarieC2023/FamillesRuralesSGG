@@ -1,0 +1,26 @@
+# Suivi des validations fonctionnelles
+
+Ce registre s’ouvre lorsque les phases techniques et la base locale commune sont livrées. La référence publique reste `e81cfd7`. Les preuves techniques déjà acquises figurent dans la [ROADMAP](ROADMAP.md). Leur présence ne tient pas lieu de validation manuelle.
+
+La recette complète se fait d’abord avec Admin+. Les comptes Direction et Responsable restauration servent ensuite à vérifier les permissions effectives dans le même environnement. Les trois sessions utilisent des comptes distincts et les mêmes données persistantes. Une réinitialisation de la recette exige une demande explicite.
+
+Pour chaque vue, ajouter le SHA du candidat, la date, la décision de la responsable, les critères vérifiés, les captures de référence, les tests et les limites acceptées. Conserver les notes d’écart entre les validations. Lorsqu’un composant commun change, indiquer les vues touchées et rejouer les contrôles des vues déjà validées avant de soumettre la correction.
+
+| Ordre | Vue | Critère principal | Décision manuelle |
+| ---: | --- | --- | --- |
+| 1 | Connexion et compte | Connexion par identifiant, TOTP Admin+, expiration et reprise d’une action | À recetter |
+| 2 | Structure de l’administration | Navigation, clavier, responsive et zoom réel à 200 % | À recetter |
+| 3 | Tableau de bord | Compteurs, filtres, regroupements et accès rapides | À recetter |
+| 4 | Restaurant scolaire | Remplacement du menu et des allergènes, projection des états, fermetures | À recetter |
+| 5 | Centre de loisirs | Emplacements métier, ordre des pages, carrousels et agrandissement | À recetter |
+| 6 | Documents administratifs | Quatre blocs, titre publié, source partagée, coupon temporaire PDF ou DOCX | À recetter |
+| 7 | Éditeur commun | Brouillon, aperçu public, programmation en heure de Paris et expiration | À recetter |
+| 8 | Corbeille | Restauration et disparition après suppression logique confirmée | À recetter |
+| 9 | Utilisateurs | Invitation, désactivation, périmètre et confirmation ciblée | À recetter |
+| 10 | Notifications | Événements réels, lien ouvrable et compteur après lecture | À recetter |
+| 11 | Maintenance Admin+ | État, gravité et action proposée avec preuves disponibles | À recetter |
+| 12 | Direction | Gestion de la structure et refus des fonctions techniques réservées | À recetter |
+| 13 | Responsable restauration | Lecture, édition et refus hors catégories de restauration | À recetter |
+| 14 | Site public global | Huit routes, visuels, seize liens, neuf PDF et remplacements volontaires | À recetter |
+
+Exécuter séparément la conservation des contenus historiques sur un état initial et la propagation des changements volontaires. Comparer les documents historiques octet pour octet. Après une publication, contrôler le titre et le fichier de la version en cours, puis leur restauration. Un brouillon doit rester privé et un remplacement programmé doit prendre effet à son instant prévu.

@@ -4,6 +4,8 @@ Dossier de préparation. Le parcours local utilise le SDK 2.4.0 et un double de 
 
 ## Ressources et prérequis
 
+Inclure le planning métier de 15 236 341 octets et quatre pages uniquement dans une autorisation explicite de la campagne volumineuse. Vérifier le store privé, la durée de réservation, la quarantaine et le nettoyage. Le banc Linux a rendu les quatre pages et produit 4 257 194 octets de WebP sans perte. Ces chiffres servent à borner le passage futur. La qualification du moteur, de l’ABI et de la validation dans le runtime cible reste un préalable à la publication du vrai planning.
+
 Les fonctions Vercel ont une limite par défaut de 4,5 Mo pour le corps de la requête et de la réponse. La bêta de requêtes à 20 Mio exige une configuration Performance à 4 Go dont ce projet ne dépend pas. Conserver le dépôt direct privé et la lecture privée par plages bornées. Vérifier séparément la limite par objet, le cumul de la composition, le temps de validation et le pic mémoire du groupe de processus sous le profil Hobby. [Limites Vercel Functions](https://vercel.com/docs/functions/limitations) · [Conditions de la bêta](https://vercel.com/docs/errors/function_payload_too_large)
 
 - Preview protégée dédiée à la recette, store Blob privé dans l’UE, catalogue de recette isolé et fixtures synthétiques. Vérifier l’Unique Store ID dans Storage indépendamment de la configuration de la Preview, et consigner la concordance avec le registre du code. Garder le registre vide tant que cette validation manque.

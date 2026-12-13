@@ -156,6 +156,14 @@ Codex sollicite la responsable technique dans les situations suivantes.
 - Un commit, push, merge, déploiement ou une autre opération soumise à autorisation par les règles Git et Vercel est nécessaire.
 - Le grand point en cours est terminé.
 
+### Clôture technique et recette progressive
+
+Terminer d’abord les travaux locaux et les qualifications connectées autorisées séparément, puis réunir les corrections fonctionnelles dans une base de recette unique. Cette base doit proposer une seule URL, trois comptes nominatifs de test et les mêmes données persistantes pour les trois profils. Garder les candidats et branches historiques jusqu’à validation de leur remplacement.
+
+La responsable effectue la recette fonctionnelle depuis Admin+. Direction et Responsable restauration servent ensuite à contrôler les droits effectifs côté serveur. Corriger la vue en cours dans le périmètre convenu, rejouer ses tests et ceux des vues qui partagent les composants modifiés, puis attendre la validation explicite de la responsable avant de fixer un commit de référence et de passer à la suivante. Tenir à jour le [registre des validations fonctionnelles](RECETTE-FONCTIONNELLE.md). La recette globale dans l’environnement cible précède la préparation de la mise en production.
+
+Comparer les huit routes publiques, les seize téléchargements et les neuf PDF historiques sur une base initiale. Vérifier séparément les changements explicites de titre ou de fichier publiés depuis l’administration, leurs échéances et leur restauration. Préserver les textes fixes, visuels, composants, pied de page, interactions et responsive existants. Un brouillon et une programmation avant échéance restent privés.
+
 ### Traçabilité et compte rendu
 
 Codex tient au fil du travail un relevé des actions, des commandes, des requêtes, des résultats et des décisions. Il produit un compte rendu structuré à la fin de chaque grand point. En cas d'arrêt nécessitant une intervention, il rend compte du travail réalisé et du point de reprise.

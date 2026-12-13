@@ -70,6 +70,24 @@ Une restauration complète s’exerce hors interface sur une cible isolée. Vér
 - **Alerte technique différée.** Sur la cible de test, vérifier `prochaine_le`, `tentative`, `bail_expire_le` et `remis_le` dans la file privée. Un résultat incertain doit être recherché par l’identifiant stable auprès du transport avant toute relance, pour éviter un doublon. Le code finit après cinq résultats enregistrés. Examiner le dernier état avant d’autoriser une reprise manuelle. Seul un transport fictif est qualifié.
 - **Publication, stockage et purges.** Conserver la version et la clé d’opération en cas de réponse perdue. Relire le catalogue à l’origine et comparer les derniers succès de PostgreSQL et du stockage avant d’intervenir. Une panne de l’un ne justifie aucune suppression manuelle dans l’autre.
 
+### Comparaison des transports d’alerte
+
+Relevé documentaire du 13 décembre 2026. Vérifier les conditions du compte et les quotas au moment d’une décision. Le candidat conserve son transport fictif. La délivrabilité et la disponibilité des fournisseurs restent à qualifier.
+
+| Fournisseur | Gratuité annoncée | Effet sur une remise incertaine |
+| --- | --- | --- |
+| Resend | 3 000 messages par mois, avec un plafond de 100 par jour | Clé d’idempotence documentée pendant 24 h. Une reprise au passage suivant du Cron peut dépasser cette fenêtre. [Tarifs](https://resend.com/pricing) · [Idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys) |
+| Brevo | 300 messages par jour. Au-delà, les transactionnels sont mis en attente jusqu’à la limite annoncée de la file | Fenêtre de 30 minutes pour la clé du mécanisme batch documenté. La file fournisseur complique le diagnostic entre accepté, remis et en attente. [Limites](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan) · [Idempotence batch](https://developers.brevo.com/docs/heterogenous-versions-batch-emails) |
+| Mailjet | 6 000 messages par mois, avec un plafond de 200 par jour | API et webhooks disponibles. Le scénario de réponse perdue doit faire l’objet d’une preuve avant activation du rejeu. [Tarifs et fonctionnalités](https://www.mailjet.com/pricing/) |
+
+Resend est le premier candidat à examiner pour une reprise dans la fenêtre documentée. Au-delà de la fenêtre d’idempotence, conserver l’état incertain et réconcilier la remise avant toute nouvelle émission. Vérifier la gestion du domaine d’envoi, les droits sur les clés, la rétention des états, les conditions de gratuité et les destinataires avant une recette autorisée.
+
+### Exercice PostgreSQL de secours
+
+Sur la cible PostgreSQL 18 jetable du 13 décembre, les schémas issus des migrations 001 à 007 ont été sauvegardés avec `pg_dump -Fc`, puis restaurés avec `pg_restore --exit-on-error` dans une base de secours distincte. Un contrôle en lecture seule a retrouvé la désactivation, la révision d’accès, le manifeste de préparation, l’état d’alerte remise et les droits attendus. La sauvegarde était limitée aux données fictives. Les alias et retraits sont exercés séparément avec un catalogue V3 et un hôte en lecture seule.
+
+Pour une restauration réelle, vérifier la cible et l’empreinte de la sauvegarde, garder les mutations fermées, sélectionner un lecteur compatible avec tous les événements V3 présents, puis contrôler les retraits, révocations et publications depuis la date de sauvegarde. Fermer les anciennes sessions et écarter les préparations dont l’autorisation n’est plus démontrable. Une copie de contrôle n’autorise pas une bascule.
+
 ## Transmettre la maintenance
 
 Transférer les accès nominatifs aux consoles, au coffre, au moniteur et au domaine si présent, selon le processus de l’association. Inventorier titulaires, responsables et destinataires d’alertes. Transmettre séparément les procédures et les facteurs de secours. Vérifier le nouvel accès avant de révoquer celui du titulaire sortant ; vérifier ensuite lecture du dépôt, alertes, publication de test et restauration isolée. Consigner la date et les preuves, sans jamais archiver les secrets dans ce guide.
