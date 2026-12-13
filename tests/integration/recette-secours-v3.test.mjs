@@ -9,6 +9,9 @@ test('le build est servi avec le même catalogue V3 en lecture seule et sans fin
   t.after(() => origineV1.hote.close())
   const catalogueRecupere = origineV1.releverCatalogue()
   catalogueRecupere.schemaVersion = 3
+  catalogueRecupere.visuelsPublics = { 'restauration.menus': true }
+  Object.values(catalogueRecupere.documents).find(d => d.category === 'restauration.menus').withdrawnAt = '2026-12-10T12:00:00Z'
+  Object.values(catalogueRecupere.documents).find(d => d.category === 'restauration.allergenes').current = null
   catalogueRecupere.rubriques = { [id(402)]: { titre: 'Rubrique de secours', rang: 0, visible: true, debut: null, fin: null } }
   const doc = Object.values(catalogueRecupere.documents).find(d => d.category === 'loisirs.mercredis' && d.current)
   doc.emplacements = [id(402)]
@@ -18,6 +21,11 @@ test('le build est servi avec le même catalogue V3 en lecture seule et sans fin
   const publicHtml = await get('/AccueilDeLoisirs')
   assert.equal(publicHtml.status, 200)
   assert.match(await publicHtml.text(), /name="catalogue-public" content="actif"/)
+  const etatMenu = await get('/api/documents?visuel=restauration.menus')
+  assert.equal(etatMenu.status, 200)
+  assert.deepEqual(await etatMenu.json(), { etat: 'masque' })
+  const etatAllergenes = await get('/api/documents?visuel=restauration.allergenes')
+  assert.deepEqual(await etatAllergenes.json(), { etat: 'historique' })
   const projection = await (await get('/api/documents?emplacement=loisirs')).json()
   assert.equal(projection.rubriques[0].titre, 'Rubrique de secours')
   for (const nom of Object.values(EMPLACEMENTS)) assert.equal((await get('/docs/' + nom)).status, 200, nom)
