@@ -1,0 +1,138 @@
+import { spawn } from 'node:child_process'
+import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { contenuPdfInterdit } from './ports-validation-locale.mjs'
+
+const [entree, essai] = process.argv.slice(2)
+if (process.platform !== 'linux' || !entree || ![undefined, 'flux', 'volume', 'temps'].includes(essai)) {
+  throw Error('QUALIFICATION_LINUX_ARGUMENTS')
+}
+
+const fichier = resolve(entree)
+const limites = {
+  source:16_000_000, pages:4, objets:256,
+  flux:essai === 'flux' ? 22_000_000 : 32_000_000,
+  volume:essai === 'volume' ? 22_000_000 : 128_000_000,
+  pixels:24_000_000, dimension:6000
+}
+const bornesQpdf = ['--global', '--parser-max-nesting=64', '--parser-max-container-size=5000', '--max-stream-filters=8', '--']
+const debut = performance.now()
+const echeance = debut + (essai === 'temps' ? 1 : 50_000)
+
+function exiger(condition, code) {
+  if (!condition) throw Error(code)
+}
+
+function executer(programme, args, { maximum = 65_536, capturer = false, attendu = 0, budget = 'BUDGET_SORTIE' } = {}) {
+  const restant = Math.min(echeance - performance.now(), 25_000)
+  exiger(restant > 0, 'BUDGET_DUREE')
+  return new Promise((ok, non) => {
+    const enfant = spawn(programme,args,{ stdio:['ignore','pipe','ignore'] })
+    const blocs = []
+    let octets = 0
+    let arret
+    function interrompre(code) {
+      arret ??= code
+      enfant.kill('SIGKILL')
+    }
+    const horloge = setTimeout(() => interrompre('BUDGET_DUREE'), restant)
+    enfant.stdout.on('data', bloc => {
+      if (arret) return
+      octets += bloc.length
+      if (octets > maximum) interrompre(budget)
+      else if (capturer) blocs.push(bloc)
+    })
+    enfant.once('error', () => {
+      clearTimeout(horloge)
+      non(Error('OUTIL_INDISPONIBLE'))
+    })
+    enfant.once('close', code => {
+      clearTimeout(horloge)
+      if (arret || code !== attendu) non(Error(arret ?? 'DOCUMENT_REFUSE'))
+      else ok({ octets, texte:capturer ? Buffer.concat(blocs).toString('utf8') : null })
+    })
+  })
+}
+
+async function mesurer() {
+  const source = await stat(fichier)
+  exiger(source.isFile() && source.size > 0 && source.size <= limites.source, 'BUDGET_SOURCE')
+  const qpdf = (args, options) => executer('qpdf',[...bornesQpdf, ...args, fichier],options)
+  await qpdf(['--is-encrypted'],{ attendu:2 })
+  const json = await qpdf(['--json', '--json-stream-data=none'],{ maximum:2_000_000, capturer:true })
+  const arbre = JSON.parse(json.texte)
+  exiger(Array.isArray(arbre.pages) && arbre.pages.length > 0 && arbre.pages.length <= limites.pages &&
+    !contenuPdfInterdit(arbre), 'PROFIL_PDF_REFUSE')
+  const flux = Object.entries(arbre.qpdf?.[1] ?? {}).filter(([, entree]) => entree.stream)
+  exiger(flux.length <= limites.objets, 'BUDGET_OBJETS')
+  let cumule = 0
+  let maxFlux = 0
+  for (const [objet] of flux) {
+    const ordre = /^obj:(\d+) (\d+) R$/.exec(objet)
+    exiger(ordre, 'PROFIL_PDF_REFUSE')
+    const restant = limites.volume - cumule
+    const donnees = await qpdf(['--show-object=' + ordre[1] + ',' + ordre[2], '--filtered-stream-data', '--decode-level=all'],
+      { maximum:Math.min(restant, limites.flux), budget:restant < limites.flux ? 'BUDGET_VOLUME' : 'BUDGET_FLUX' })
+    cumule += donnees.octets
+    maxFlux = Math.max(maxFlux, donnees.octets)
+  }
+  await qpdf(['--check'])
+  const finValidation = performance.now()
+  const informations = await executer('pdfinfo',['-f','1','-l',String(arbre.pages.length),fichier],{ capturer:true })
+  const dimensions = [...informations.texte.matchAll(/^Page\s+\d+\s+size:\s+(\d+(?:\.\d+)?)\s+x\s+(\d+(?:\.\d+)?) pts/gm)]
+  exiger(dimensions.length === arbre.pages.length, 'PROFIL_PDF_REFUSE')
+  let pixels = 0
+  for (const [, largeur, hauteur] of dimensions) {
+    const l = Math.ceil(Number(largeur)*2)
+    const h = Math.ceil(Number(hauteur)*2)
+    exiger(l > 0 && h > 0 && l <= limites.dimension && h <= limites.dimension, 'BUDGET_PIXELS')
+    pixels += l*h
+  }
+  exiger(pixels <= limites.pixels, 'BUDGET_PIXELS')
+
+  const racine = resolve(tmpdir())
+  const dossier = await mkdtemp(join(racine, 'fr-mesure-pdf-'))
+  exiger(dirname(dossier) === racine, 'DOSSIER_HORS_PERIMETRE')
+  try {
+    const sorties = []
+    let pixelsReels = 0
+    for (let numero = 1; numero <= arbre.pages.length; numero++) {
+      const prefixe = join(dossier, 'page-' + numero)
+      const png = prefixe + '.png'
+      const webp = prefixe + '.webp'
+      const debutPage = performance.now()
+      await executer('pdftocairo',['-f',String(numero),'-l',String(numero),'-r','144','-singlefile','-png',fichier,prefixe])
+      const arretRendu = performance.now()
+      const image = await open(png)
+      const entete = Buffer.alloc(24)
+      try {
+        const { bytesRead } = await image.read(entete)
+        exiger(bytesRead === entete.length && entete.toString('ascii', 12, 16) === 'IHDR', 'RENDU_REFUSE')
+      } finally { await image.close() }
+      const largeur = entete.readUInt32BE(16)
+      const hauteur = entete.readUInt32BE(20)
+      pixelsReels += largeur * hauteur
+      exiger(largeur > 0 && hauteur > 0 && largeur <= limites.dimension && hauteur <= limites.dimension &&
+        pixelsReels <= limites.pixels, 'BUDGET_PIXELS')
+      await executer('cwebp',['-quiet','-lossless','-exact',png,'-o',webp])
+      sorties.push({ numero, largeur, hauteur, octets:(await stat(webp)).size,
+        renduMs:Math.round(arretRendu-debutPage), webpMs:Math.round(performance.now()-arretRendu) })
+      await rm(png)
+      await rm(webp)
+    }
+    let picCgroupOctets
+    for (const cible of ['/sys/fs/cgroup/memory.peak', '/sys/fs/cgroup/memory/memory.max_usage_in_bytes']) {
+      const releve = await readFile(cible,'utf8').catch(() => null)
+      if (releve && /^\d+$/.test(releve.trim())) { picCgroupOctets = Number(releve.trim()); break }
+    }
+    console.log(JSON.stringify({ originauxOctets:source.size, objets:flux.length, cumule, maxFlux, sorties,
+      validationMs:Math.round(finValidation-debut), totalMs:Math.round(performance.now()-debut), picCgroupOctets }))
+  } finally { await rm(dossier,{ recursive:true, force:true }) }
+}
+
+await mesurer().catch(erreur => {
+  const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
+  console.error(code)
+  process.exitCode = 1
+})

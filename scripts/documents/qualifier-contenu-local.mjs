@@ -110,7 +110,7 @@ const exif = await sharp(logo).jpeg().withExif({ IFD0: { Artist: 'SYNTHETIQUE' }
 await mesurer('JPEG avec métadonnées exclues du profil local', exif, JPEG, 'STRUCTURE_FICHIER_INVALIDE')
 
 const fabriquerDocx = String.raw`
-import base64, io, json, struct, zipfile, zlib
+import base64, io, json, struct, sys, zipfile, zlib
 ct = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
 rel = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
 doc = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Formulaire synthétique</w:t></w:r></w:p></w:body></w:document>'
@@ -135,6 +135,11 @@ def archive(modifications):
 print(json.dumps({
     'bon': archive({}),
     'logo': archive(logo(image())),
+    'logoJpeg': archive({
+        'word/media/logo.jpg': base64.b64decode(sys.argv[1]),
+        '[Content_Types].xml': ct.replace('><Override', '><Default Extension="jpg" ContentType="image/jpeg"/><Override'),
+        'word/_rels/document.xml.rels': rel.replace('officeDocument" Target="word/document.xml', 'image" Target="media/logo.jpg')
+    }),
     'logoCrc': archive(logo(image()[:-1] + b'X')),
     'logoDonnees': archive(logo(image(donnees=b'\0' * 50))),
     'logoPixels': archive(logo(image(largeur=1000001))),
@@ -150,7 +155,8 @@ print(json.dumps({
     'chemin': archive({'../fixture.xml': '<fixture/>'})
 }))
 `
-const generation = spawnSync(python, ['-I', '-c', fabriquerDocx], { timeout: 5000, maxBuffer: 64_000, windowsHide: true })
+const jpegDocx = await sharp(logo).jpeg().toBuffer()
+const generation = spawnSync(python, ['-I', '-c', fabriquerDocx, jpegDocx.toString('base64')], { timeout: 5000, maxBuffer: 64_000, windowsHide: true })
 assert.equal(generation.status, 0)
 const docx = Object.fromEntries(Object.entries(JSON.parse(generation.stdout.toString('utf8')))
   .map(([nom, b64]) => [nom, Buffer.from(b64, 'base64')]))
@@ -159,7 +165,7 @@ await mesurer('DOCX avec logo PNG interne', docx.logo, TYPE_DOCX)
 await mesurer('DOCX tronqué', docx.bon.subarray(0, -12), TYPE_DOCX, 'STRUCTURE_FICHIER_INVALIDE', 'DOCX_CONTENEUR_INVALIDE')
 for (const [nom, code] of [
   ['externe', 'DOCX_RELATION_INTERDITE'], ['macro', 'DOCX_PROFIL_REFUSE'], ['xml', 'DOCX_CONTENEUR_INVALIDE'],
-  ['logoCrc', 'DOCX_IMAGE_INVALIDE'], ['logoDonnees', 'DOCX_IMAGE_INVALIDE'], ['logoPixels', 'DOCX_BUDGET'],
+  ['logoJpeg', 'DOCX_PROFIL_REFUSE'], ['logoCrc', 'DOCX_IMAGE_INVALIDE'], ['logoDonnees', 'DOCX_IMAGE_INVALIDE'], ['logoPixels', 'DOCX_BUDGET'],
   ['logoMetadonnees', 'DOCX_IMAGE_INVALIDE'], ['logoNonLie', 'DOCX_RELATION_INVALIDE'], ['logoMime', 'DOCX_TYPE_INVALIDE'],
   ['dtd', 'DOCX_XML_INTERDIT'], ['ratio', 'DOCX_BUDGET'], ['chemin', 'DOCX_CONTENEUR_INVALIDE']
 ]) await mesurer('DOCX ' + nom, docx[nom], TYPE_DOCX, 'STRUCTURE_FICHIER_INVALIDE', code)

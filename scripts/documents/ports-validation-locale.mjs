@@ -15,10 +15,10 @@ const contenusPdfInterdits = new Set([
   '/Rendition', '/Movie', '/Sound', '/RichMediaExecute', '/GoTo3DView'
 ])
 
-function contenuInterdit(valeur, profondeur = 0) {
+export function contenuPdfInterdit(valeur, profondeur = 0) {
   if (profondeur > 64 || contenusPdfInterdits.has(valeur)) return true
   return valeur !== null && typeof valeur === 'object' &&
-    Object.entries(valeur).some(([cle, enfant]) => contenusPdfInterdits.has(cle) || contenuInterdit(enfant, profondeur + 1))
+    Object.entries(valeur).some(([cle, enfant]) => contenusPdfInterdits.has(cle) || contenuPdfInterdit(enfant, profondeur + 1))
 }
 
 function commande(programme, args, options = {}) {
@@ -47,7 +47,7 @@ export function creerPortsValidationLocale({ sharp, qpdf, python, relevés }) {
         const json = executer(['--json', '--json-stream-data=none'])
         if (json.status !== 0) return { conforme: false }
         const arbre = JSON.parse(json.stdout.toString('utf8'))
-        if (!Array.isArray(arbre.pages) || contenuInterdit(arbre)) return { conforme: false }
+        if (!Array.isArray(arbre.pages) || contenuPdfInterdit(arbre)) return { conforme: false }
         if (arbre.pages.length > pagesPdf) return { conforme: true, pages: arbre.pages.length }
         const flux = Object.entries(arbre.qpdf?.[1] ?? {}).filter(([, entree]) => entree.stream)
         if (flux.length > 32) return { conforme: false }
