@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -133,7 +135,10 @@ async function mesurer() {
       exiger(largeur > 0 && hauteur > 0 && largeur <= limites.dimension && hauteur <= limites.dimension &&
         pixelsReels <= limites.pixels, 'BUDGET_PIXELS')
       await executer('cwebp',['-quiet','-lossless','-exact',png,'-o',webp])
+      const empreinte = createHash('sha256')
+      for await (const bloc of createReadStream(webp)) empreinte.update(bloc)
       sorties.push({ numero, largeur, hauteur, octets:(await stat(webp)).size,
+        sha256:empreinte.digest('hex'),
         renduMs:Math.round(arretRendu-debutPage), webpMs:Math.round(performance.now()-arretRendu) })
       await rm(png)
       await rm(webp)

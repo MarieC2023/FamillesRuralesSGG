@@ -1,4 +1,5 @@
 """Assemble un banc PDF synthétique sur l'image AL2023 locale. Sortie hors dépôt."""
+import argparse
 import hashlib
 import json
 import os
@@ -7,11 +8,15 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tarfile
 import zipfile
 
 QPDF_SHA = "03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781"
+WEBP_SHA = "1c5ffab71efecefa0e3c23516c3a3a1dccb45cc310ae1095c6f14ae268e38067"
+NOTICES_WEBP = {
+    'COPYING': '5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf',
+    'PATENTS': 'cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c',
+}
 FIXTURES = ("annexe-synthetique.pdf", "pages-distinctes.pdf", "programme-synthetique-152.pdf")
 GLIBC = re.compile(r"(?:ld-linux-x86-64|lib(?:c|m|pthread|dl|rt|resolv|util))\.so\.\d+$")
 
@@ -36,7 +41,8 @@ def bibliotheques(programme, lib):
                               capture_output=True, env={"LD_LIBRARY_PATH": str(lib)}, check=False)
     if "not found" in resultat.stdout:
         raise SystemExit("BIBLIOTHEQUE_MANQUANTE")
-    if resultat.returncode and not any(libelle in resultat.stderr for libelle in ("not a dynamic executable", "statically linked")):
+    if resultat.returncode and not any(libelle in resultat.stderr + resultat.stdout
+                                      for libelle in ("not a dynamic executable", "statically linked")):
         raise SystemExit("DEPENDANCES_ELF_NON_VERIFIEES")
     for ligne in resultat.stdout.splitlines():
         champs = ligne.split()
@@ -44,12 +50,12 @@ def bibliotheques(programme, lib):
             yield champs[0], Path(champs[2])
 
 
-def assembler(outils, fixtures, dossier, sortie, structure_seulement=False):
+def assembler(outils, fixtures, dossier, sortie, structure_seulement=False, webp_archive=None, notices_webp=None):
     racine = dossier / "paquet"
     for nom in ("bin", "lib", "fixtures", "notices", "etc/fonts", "share/fonts"):
         (racine / nom).mkdir(parents=True, exist_ok=False)
     qpdf = outils / "qpdf-12.4.3-bin-linux-x86_64.zip"
-    webp = outils / "libwebp-1.6.0-linux-x86-64.tar.gz"
+    webp = webp_archive or outils / "libwebp-1.6.0-linux-x86-64.tar.gz"
     if digest(qpdf) != QPDF_SHA:
         raise SystemExit("EMPREINTE_QPDF_REFUSEE")
     with zipfile.ZipFile(qpdf) as archive:
@@ -73,7 +79,15 @@ def assembler(outils, fixtures, dossier, sortie, structure_seulement=False):
         sources_rpm.add(Path("/usr/bin/cwebp"))
     try:
         if not structure_seulement:
+            if digest(webp) != WEBP_SHA:
+                raise SystemExit("EMPREINTE_WEBP_REFUSEE")
             ajouter_webp(webp, racine)
+            if not notices_webp:
+                raise SystemExit('NOTICES_WEBP_REQUISES')
+            for nom, empreinte in NOTICES_WEBP.items():
+                if digest(notices_webp / nom) != empreinte:
+                    raise SystemExit('EMPREINTE_NOTICE_WEBP_REFUSEE')
+                placer(notices_webp / nom, racine / ('notices/libwebp-1.6.0-' + nom))
     except (OSError, EOFError, tarfile.TarError, KeyError) as erreur:
         raise SystemExit("ARCHIVE_WEBP_INCOMPLETE") from erreur
     preparer_paquet(racine, dossier, sortie, sources_rpm, fixtures, qpdf, webp, structure_seulement)
@@ -150,6 +164,10 @@ def preparer_paquet(racine, dossier, sortie, sources_rpm, fixtures, qpdf, webp, 
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (5, 6) or len(sys.argv) == 6 and sys.argv[5] != '--structure-seulement':
-        raise SystemExit("PARAMETRES_REQUIS")
-    assembler(*(Path(argument).resolve() for argument in sys.argv[1:5]), structure_seulement=len(sys.argv) == 6)
+    cli = argparse.ArgumentParser()
+    for nom in ('outils', 'fixtures', 'dossier', 'sortie'):
+        cli.add_argument(nom, type=Path)
+    cli.add_argument('--structure-seulement', action='store_true')
+    cli.add_argument('--webp-archive', type=Path)
+    cli.add_argument('--notices-webp', type=Path)
+    assembler(**vars(cli.parse_args()))

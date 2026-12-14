@@ -25,6 +25,7 @@ if (resultat.status !== 0) {
 } else {
   const mesures = JSON.parse(resultat.stdout)
   assert.equal(mesures.sorties.length, 4)
+  if (echantillon === 'distinct') assert.equal(new Set(mesures.sorties.map(page => page.sha256)).size, 4)
   assert(mesures.picCgroupOctets > 0 && mesures.picCgroupOctets <= 512 * 1024 * 1024)
   console.log(JSON.stringify({ structureSeulement: provenance.structure_seulement, paquet, mesures }))
 }
