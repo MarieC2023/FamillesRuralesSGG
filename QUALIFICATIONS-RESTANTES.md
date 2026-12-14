@@ -4,7 +4,9 @@
 
 Neon A est clos. Sur Neon B, l'amorçage, les migrations 001 à 007, le pooler, Better Auth et la persistance des préparations et alertes sont acquis. Sur cette dernière campagne, les deux nettoyages ont été validés, l'absence de résidu a été confirmée depuis deux connexions fraîches et l'opératrice a relevé `PASSAGE OK`. Les preuves complètes restent dans [RECETTE-NEON-SOCLES.md](RECETTE-NEON-SOCLES.md). Ces campagnes sont closes.
 
-## 1. Neon B, installation et contrôle des deux DDL
+## 1. Neon B, installation et contrôle des deux DDL clôturés
+
+L’opératrice a confirmé les deux installations, leurs révocations d’habilitation et les matrices depuis des connexions fraîches le 14 décembre. Le verdict est `PASSAGE DDL_ET_MATRICES_OK`. Les commandes ci-dessous restent dans l’historique de la campagne. Les prochaines validations sont fonctionnelles.
 
 L'opératrice peut autoriser dans un même message les deux périmètres, en nommant chacun. La qualification a lieu uniquement sur le direct de `familles-rurales-neon-b` (`odd-king-71032936`), branche `qualification`, base `neondb` PostgreSQL 18. Comparer à nouveau le direct dans la console avec `ep-withered-pond-bg8a88d0.c-9.eu-central-1.aws.neon.tech`, pooling désactivé.
 
@@ -30,6 +32,8 @@ Un refus arrête les blocs suivants. Le dernier COMMIT confirmé est indiqué. A
 - **Journal** : autoriser séparément l'activation temporaire du lecteur et les événements synthétiques bornés. Contrôler projection, borne UTC, refus de lecture du registre source, refus `INSERT`/`UPDATE`, lecture interdite au service et absence de résidus. Fermer puis vérifier le retrait des deux accès. Le lanceur d'installation ne crée aucun événement de journal de test.
 
 Les deux périmètres fonctionnels peuvent faire l'objet d'une même fenêtre et d'une autorisation groupée qui les nomme. Leurs conditions propres restent applicables. La rotation en console et l'attestation de la politique de logs restent des gestes opérateur. Les lanceurs de cette seconde fenêtre restent à épingler après validation de la procédure d'activation et des accès utilisables.
+
+Pour limiter les gestes et préserver la branche qualifiée, proposition de regrouper les essais sur la branche jetable dérivée destinée à la restauration. Le [prévol SQL](db/controles/neon-b-avant-parcours-admin-plus-journal.sql) vérifie que les quatre rôles sont fermés, que les délégations temporaires sont retirées et que les périmètres synthétiques sont vides. Une branche à identifier et à autoriser précède les scripts connectés. L’opératrice confirme séparément l’autorisation des deux parcours, de la restauration et du retrait. Le suivi vérifie l’exécution Admin+ sous l’opérateur seul, avec contrôle préalable des traces, puis la lecture du journal avec le seul lecteur. Le test négatif utilise le rôle service, pas un droit de substitution accordé à un autre compte.
 
 ## 2. Neon B, restauration gérée
 

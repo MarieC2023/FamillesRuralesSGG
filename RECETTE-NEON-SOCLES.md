@@ -374,6 +374,10 @@ Les scripts `admin-plus-autorite-neon-b.sql` et `journal-comptes-autorite-neon-b
 
 Le rejeu local a confirmé les deux DDL, les refus d’accès directs, l’unicité et le rejeu du secours Admin+, ainsi que la fenêtre UTC du journal. Un droit injecté de prise du rôle propriétaire par le service et une lecture injectée de la vue du journal par le service ont chacun fait échouer leur matrice. Le contrôle Admin+ en environnement géré garde l’exigence d’attestation de la journalisation avant toute transmission de matériel technique. Toute application distante reste à autoriser.
 
+#### DDL Admin+ et journal installés le 14 décembre 2026
+
+Résultat transmis par l’opératrice sur `familles-rurales-neon-b`, branche `qualification`, en connexion directe. Les empreintes, le prévol des URI, TLS avec SCRAM-SHA-256-PLUS puis la matrice initiale sont passés. Pour chaque bloc, les COMMIT de l’autorité, du DDL et de la révocation de l’habilitation temporaire sont confirmés. Les deux matrices ont rendu `OK_CONNEXION_FRAICHE`. Le verdict est `PASSAGE DDL_ET_MATRICES_OK`. Étape d’installation clôturée. Les rôles fonctionnels restent à activer dans leur fenêtre dédiée. Aucun parcours opérateur, événement synthétique ni restauration n’a été exécuté pendant cette installation.
+
 #### Restauration gérée sur une cible distincte
 
 Créer seulement après accord une branche jetable dérivée de B. Ne pas déplacer la branche `qualification`. Relever dans la console le projet, la branche source, l’ID et l’hôte unique de la cible, la fenêtre de rétention, les quotas et l’heure de retrait. Épingler ce nouvel hôte dans une lanceuse propre à la cible. Les rôles copiés doivent être bloqués ou renouvelés sur la cible avant les essais. L’opération de restauration et le retrait des seules branches d’essai, y compris les branches de sauvegarde créées par le fournisseur, ont chacun leur accord séparé.

@@ -47,6 +47,10 @@ L’inventaire ELF local compte 76 fichiers et 52 567 424 octets, en résolvant 
 
 Le module `scripts/documents/route-mesure-pdf-preview.mjs` permet de préparer une fonction isolée avec alias, SHA, région et fenêtre fixés. Il accepte quatre identifiants internes, sans corps ni URL de fichier. Il exige l’intégrité du paquet avant tout lancement et refuse de valider une mesure sans pic agrégé dans le budget. Le vérificateur de manifeste contrôle aussi poids, notices, fichiers requis et liens Linux internes. Il reste à assembler et épingler le paquet final et à relier la fonction sur la seule branche de mesure. Le module n’est monté sur aucune route du site.
 
+## Assemblage local du 14 décembre
+
+L’archive locale de libwebp 1.6.0 est tronquée et l’assembleur exige une archive exploitable pour la voie destinée à la Preview. Le passage explicitement limité à la structure a utilisé cwebp système 1.2.4. Le paquet de travail compte 269 entrées et 44 383 843 octets non compressés, avec manifeste SHA-256, notices RPM collectées et lien QPDF conservé. Sous AL2023 glibc 2.34, QPDF 12.4.3 et Cairo/Poppler 24.08.0, les quatre pages distinctes ont été rendues en 358 ms, pour un pic cgroup de 124 198 912 octets. Mesure sur le paquet de structure dans un conteneur borné à 512 Mio, avec un CPU et aucun réseau. Le runtime Vercel, le binaire WebP cible, les notices de redistribution des archives amont, le poids du bundle Vercel et la sécurité d’entrée arbitraire restent à qualifier. Le paquet de structure est explicitement exclu de la publication.
+
 ## Accords et retrait
 
 1. Autoriser séparément la création du projet isolé, le déploiement automatique de la seule branche de mesure et les opérations de retrait. Relire le périmètre exact et les empreintes avant publication.
