@@ -123,9 +123,13 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
           <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
-        {['Centre de loisirs', 'Restauration scolaire'].includes(vue) && !documentInitial && !ajout && espaceLoisirs === 'Documents' &&
+        {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs' && !documentInitial && !ajout) && espaceLoisirs === 'Documents' &&
           <ContenusPage chemin={vue === 'Centre de loisirs' ? '/AccueilDeLoisirs' : '/RestaurantScolaire'} categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
-            avancé={vue === 'Centre de loisirs' && <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>} />}
+            repliable={vue === 'Centre de loisirs'}
+            avancé={vue === 'Centre de loisirs' && <>
+              <ActionPrincipale onClick={() => setEspaceLoisirs('Creation')}>Ajouter un nouvel espace</ActionPrincipale>
+              <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>
+            </>} />}
         {vue === 'Documents administratifs' && !documentInitial && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
           <p role="alert">Les documents administratifs sont indisponibles.</p> :
@@ -133,11 +137,11 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         {(documentInitial || ajout) && espaceLoisirs === 'Documents' && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
           categories={documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
             { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
-          initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial}
+          initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale={vue === 'Restauration scolaire'}
           retour={() => { setDocumentInitial(null); setAjout(false); setRelecture(valeur => valeur + 1) }} />}
         {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
           <><button type="button" className="mb-3" onClick={() => setEspaceLoisirs('Documents')}>Retour aux contenus du site</button>
-            <EcranRubriques key={espaceLoisirs} previsualisation={false} /></>}
+            <EcranRubriques key={espaceLoisirs} previsualisation={false} creationImmediate={espaceLoisirs === 'Creation'} /></>}
       </> :
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :

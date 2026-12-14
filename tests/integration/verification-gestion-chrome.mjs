@@ -74,7 +74,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-compteurs"))'), 'Données documentaires chargées')
   assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
   assert.equal(await evaluer('getComputedStyle(document.querySelector(".gestion-contenu")).marginTop'), '0px')
-  assert.equal(await evaluer('getComputedStyle(document.querySelector(".gestion-titre h1")).color'), 'rgb(68, 68, 68)')
+  assert.equal(await evaluer('getComputedStyle(document.querySelector(".gestion-titre h1")).color'), 'rgb(16, 32, 55)')
   await capturer('tableau-direction-site')
   if (await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')) {
     await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
@@ -100,6 +100,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
       await attendre(() => evaluer('Boolean(document.querySelector("[aria-label=\\\"Documents administratifs par page\\\"]"))'), 'Sélection d’un document existant')
       assert.equal(await evaluer('Boolean(document.querySelector("#document-titre"))'), false)
     } else await attendre(() => evaluer(`document.querySelector('#document-categorie')?.value === ${JSON.stringify(categorie)}`), nom)
+    await evaluer('document.querySelector("dialog.gestion-modale[open] .gestion-fermer")?.click()')
     await evaluer('if (document.querySelector(".gestion-marque .gestion-burger").getClientRects().length) document.querySelector(".gestion-marque .gestion-burger").click()')
     await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent.trim() === "Tableau de bord" && b.getClientRects().length)'), 'Retour au tableau')
     await evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).find(b => b.textContent.trim() === "Tableau de bord").click()')
@@ -132,6 +133,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   const titreEdition = fichiersReels ? 'Modifier le document en ligne' : 'Modifier le brouillon'
   await attendre(() => evaluer('document.querySelector("#titre-edition")?.textContent === ' + JSON.stringify(titreEdition)), 'État du formulaire après enregistrement')
   await capturer('edition-document')
+  await evaluer('document.querySelector("dialog.gestion-modale[open] .gestion-fermer")?.click()')
   const menuMobile = await evaluer('Boolean(document.querySelector(".gestion-marque .gestion-burger").getClientRects().length)')
   if (menuMobile) await evaluer('document.querySelector(".gestion-marque .gestion-burger").click()')
   await attendre(() => evaluer('Array.from(document.querySelectorAll("#gestion-lateral nav button")).some(b => b.textContent.trim() === "Centre de loisirs" && b.getClientRects().length)'), 'Navigation loisirs visible')
@@ -163,6 +165,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await evaluer('Array.from(document.querySelectorAll(".gestion-contenu button")).find(b => b.textContent.trim() === "Inviter un utilisateur").click()')
   await attendre(() => evaluer('Boolean(document.querySelector("#nom-compte"))'), 'Ouverture volontaire du formulaire')
   await capturer('utilisateurs')
+  await evaluer('document.querySelector("dialog.gestion-modale[open] .gestion-fermer")?.click()')
   await evaluer('document.querySelector("#bouton-gestion-compte").click()')
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-panneau button"))'), 'Panneau Mon compte')
   await evaluer('document.querySelector(".gestion-panneau button").click()')

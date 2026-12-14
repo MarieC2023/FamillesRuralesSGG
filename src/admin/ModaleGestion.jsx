@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import Icone from '@/components/partials/Icone'
 
-export default function ModaleGestion({ titre, icone, fermer, attente = false, children }) {
+export default function ModaleGestion({ titre, icone, fermer, attente = false, large = false, children }) {
   const ref = useRef(null)
   const id = useId()
 
@@ -11,7 +11,7 @@ export default function ModaleGestion({ titre, icone, fermer, attente = false, c
     return () => modale.close()
   }, [])
 
-  return <dialog ref={ref} className="gestion-modale" aria-labelledby={id} onCancel={event => {
+  return <dialog ref={ref} className={large ? 'gestion-modale gestion-modale-large' : 'gestion-modale'} aria-labelledby={id} onCancel={event => {
     event.preventDefault()
     if (!attente) fermer()
   }}>

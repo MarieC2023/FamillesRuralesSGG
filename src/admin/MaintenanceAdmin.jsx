@@ -19,6 +19,13 @@ const volume = octets => octets === null ? 'Non mesuré' : tailles.format(octets
 
 function recommandations(rapport) {
   const actions = []
+  if (['critique', 'alerte'].includes(rapport.stockage.seuil)) {
+    const critique = rapport.stockage.seuil === 'critique'
+    actions.push({ niveau: critique ? 'Action urgente' : 'Action à prévoir',
+      probleme: critique ? 'Le stockage mesuré atteint 90 % du quota.' : 'Le stockage mesuré atteint 80 % du quota.',
+      consequence: 'La marge disponible pour les prochains dépôts diminue.',
+      procedure: 'Vérifier le compteur fournisseur et examiner les suppressions déjà confirmées.' })
+  }
   if (rapport.stockage.dernierNettoyage?.statut === 'echec') actions.push({
     niveau: 'Action urgente', probleme: 'Le dernier nettoyage documentaire a échoué.',
     consequence: 'Des suppressions physiques peuvent être en attente.',

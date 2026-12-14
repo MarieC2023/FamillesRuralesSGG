@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { OCTETS_MAX } from '../../../server/documents/referentiel.js'
 
 const webp = '.pdf,.jpg,.jpeg,.png,.webp'
 const base = '/api/admin/documents/'
@@ -101,6 +102,7 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
       }
       setMessage(({ PLAFOND_DEPOTS_ATTEINT:'Le traitement est occupé. Réessayez le fichier.',
         STRUCTURE_FICHIER_INVALIDE:'Ce fichier ne respecte pas les contrôles de contenu.',
+        TAILLE_FICHIER_INVALIDE:'Ce fichier dépasse la limite de la composition locale.',
         TAILLE_DOSSIER_INVALIDE:'La composition dépasse le volume autorisé.',
         CONFLIT_VERSION:'Le brouillon a changé. Rouvrez sa version à jour.' })[echec.code] ??
         'Le fichier n’a pas pu être préparé. Réessayez ou remplacez-le.')
@@ -111,6 +113,10 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
     const elements = Array.from(entree.files, fichier=>({ id:crypto.randomUUID(),fichier,usage,pret:false,remplacer }))
     entree.value = ''
     if (!elements.length) return
+    if (elements.some(({ fichier }) => fichier.size < 1 || fichier.size > OCTETS_MAX)) {
+      setMessage('Choisissez des fichiers non vides de 4 Mo maximum chacun pour la composition locale.')
+      return
+    }
     setFichiers(anciens=>[...anciens,...elements])
     preparer(elements, remplacer)
   }
@@ -169,6 +175,7 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
   }
   return <section className="gestion-carte mt-3" aria-label="Pages et annexes">
     <h3>Pages et annexes</h3>
+    <p>Chaque fichier de cette composition locale est limité à 4 Mo.</p>
     {message && <p role="alert">{message}</p>}
     {enCours && <p role="status">Préparation en cours…</p>}
     {expiree && <button type="button" disabled={enCours} onClick={recommencer}>Recommencer la préparation</button>}

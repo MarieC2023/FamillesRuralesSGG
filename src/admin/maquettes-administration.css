@@ -72,6 +72,13 @@
   max-height: calc(100dvh - 1.5rem);
   box-shadow: 0 18px 56px #10203745;
 }
+.gestion-modale-large { width: min(57rem, calc(100vw - 1.5rem)); }
+.gestion-modale-large .atelier-documents { margin: 0; border: 0; padding: 0; }
+.gestion-panneaux-loisirs { display: grid; }
+.gestion-panneau-loisirs { padding: 0; overflow: hidden; }
+.gestion-panneau-loisirs > summary { background: var(--gestion-surface-bleue); padding: .65rem 1rem; font-weight: 700; }
+.gestion-panneau-loisirs-contenu { padding: .85rem 1rem; }
+.gestion-panneau-loisirs-contenu .planning-titre { display: none; }
 .gestion-modale::backdrop { background: #101928a0; }
 .gestion-modale-entete {
   display: flex;

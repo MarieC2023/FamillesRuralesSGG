@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import ModaleGestion from '../ModaleGestion.jsx'
 import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 import './documents.css'
 import { instantsParis } from '../../../server/documents/dates.js'
@@ -16,7 +17,7 @@ import { documentAdministratifPermanent, EMPLACEMENTS, OCTETS_MAX, TYPES_FICHIER
 const vide = { id: null, version: null, title: '', altText: '', category: '' }
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
 
-export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null, retour }) {
+export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null, retour, enModale = false }) {
   const [documents, setDocuments] = useState([])
   const [recherche, setRecherche] = useState('')
   const [filtreCategorie, setFiltreCategorie] = useState('')
@@ -301,7 +302,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   })
   const liste = etat === 'erreur_liste' ? 'La liste est indisponible.' : 'Aucun document ne correspond.'
 
-  return (
+  const contenu = (
     <section id="gestion-documentaire" className="atelier-documents gestion-carte" aria-label="Gestion des documents">
       {occupe && <p role="status">{etat === 'chargement' ? 'Chargement des documents.' :
         etat === 'enregistrement' ? 'Enregistrement en cours.' : 'Préparation de l’aperçu.'}</p>}
@@ -462,4 +463,6 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
       </section>}
     </section>
   )
+  return enModale ? <ModaleGestion titre={documentInitial || initialCategorie ? 'Modifier le visuel' : 'Ajouter un visuel'}
+    icone="fichier" large fermer={retour} attente={occupe || incertain || composition}>{contenu}</ModaleGestion> : contenu
 }

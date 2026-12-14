@@ -7,21 +7,21 @@ import LignesDocuments from './LignesDocuments.jsx'
 
 const date = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium' })
 
-export default function ContenusPage({ categories, documents, visuels, ajouter, ouvrir, avancé, chemin }) {
+export default function ContenusPage({ categories, documents, visuels, ajouter, ouvrir, avancé, chemin, repliable = false }) {
   return <>
     <div className="d-flex flex-wrap gap-2 mb-3">
       <ActionPrincipale onClick={() => ajouter('')}>Ajouter un document</ActionPrincipale>
       {avancé}
     </div>
     <ApercuPage chemin={chemin} />
-    <div className="gestion-cartes">
+    <div className={repliable ? 'gestion-panneaux-loisirs' : 'gestion-cartes'}>
       {Object.entries(categories).map(([categorie, libelle]) => {
         const visuel = visuels?.[categorie]
         const publies = documents.filter(doc => doc.category === categorie && doc.publie && !doc.trashedAt)
         const titre = titresVisuels[categorie] ?? libelle
         const historique = visuel?.etat === 'historique'
         const images = historique ? visuelsHistoriques[categorie] : visuel?.images
-        return <section className="gestion-carte" key={categorie} aria-label={titre}>
+        const contenu = <>
           <div className="d-flex align-items-start justify-content-between gap-2">
             {images?.length ? <PlanningCarrousel titre={titre} images={images} /> : <h2>{titre}</h2>}
             {historique && <button type="button" className="flex-shrink-0" onClick={() => ajouter(categorie)}>Modifier</button>}
@@ -40,7 +40,10 @@ export default function ContenusPage({ categories, documents, visuels, ajouter, 
           {visuel?.annexes?.length > 0 && <ul aria-label="Annexes">
             {visuel.annexes.map(({ href }, index) => <li key={href}><a href={href} download>Annexe {index + 1}</a></li>)}
           </ul>}
-        </section>
+        </>
+        return repliable ? <details className="gestion-carte gestion-panneau-loisirs" key={categorie} open aria-label={titre}>
+          <summary>{titre}</summary><div className="gestion-panneau-loisirs-contenu">{contenu}</div>
+        </details> : <section className="gestion-carte" key={categorie} aria-label={titre}>{contenu}</section>
       })}
     </div>
     <section className="gestion-carte mt-3">

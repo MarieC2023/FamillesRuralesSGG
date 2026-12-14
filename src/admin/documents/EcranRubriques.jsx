@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ModaleGestion from '../ModaleGestion.jsx'
 import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
 import { instantParDefautParis } from '../../../server/documents/dates.js'
 import { sourceRubriques } from './clientDocuments.js'
@@ -8,11 +9,11 @@ const heureParis = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', 
 const champDate = date => date ? heureParis.format(new Date(date)).replace(' ', 'T') : ''
 const lireDate = texte => texte ? instantParDefautParis(...texte.split('T')) : null
 
-export default function EcranRubriques({ previsualisation = false }) {
+export default function EcranRubriques({ previsualisation = false, creationImmediate = false }) {
   const [donnees, setDonnees] = useState(null)
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
-  const [courante, setCourante] = useState(null)
+  const [courante, setCourante] = useState(creationImmediate ? '' : null)
   const [association, setAssociation] = useState(false)
   const [document, setDocument] = useState('')
   const [apercu, setApercu] = useState(null)
@@ -59,7 +60,7 @@ export default function EcranRubriques({ previsualisation = false }) {
   const publications = donnees?.emplacements[document]
   const rubriques = Object.entries(donnees?.rubriques ?? {}).sort(([, a], [, b]) => a.rang - b.rang)
 
-  return <section className="gestion-carte" aria-labelledby="titre-rubriques">
+  const contenu = <section className="gestion-carte" aria-labelledby="titre-rubriques">
     <h2 id="titre-rubriques">Rubriques du centre de loisirs</h2>
     {erreur && <p role="alert">{erreur}</p>}
     {message && <p role="status">{message}</p>}
@@ -146,4 +147,6 @@ export default function EcranRubriques({ previsualisation = false }) {
       </section>}
     </fieldset>}
   </section>
+  return courante === '' ? <ModaleGestion titre="Créer un nouvel espace" icone="loisirs" attente={attente || Boolean(aVerifier)}
+    fermer={() => setCourante(null)}>{contenu}</ModaleGestion> : contenu
 }

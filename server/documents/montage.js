@@ -11,7 +11,6 @@ import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
 import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
-import { env } from 'node:process'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
 import { creerRapportMaintenance } from './rapport-maintenance.js'
 import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
@@ -100,7 +99,7 @@ function projection(id, doc, revisions, maintenant) {
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, revisionDeployee, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
@@ -398,7 +397,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const lecture = await Promise.resolve().then(() => ouvrirStockage()).then(stockage =>
           lireIndicateursStockage(stockage, { ...contexte, maintenant: instant, rapportMaintenance: true })).catch(() => null)
         if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
-        return json(200, creerRapportMaintenance({ lecture, instant, sha: env.VERCEL_GIT_COMMIT_SHA }))
+        return json(200, creerRapportMaintenance({ lecture, instant, sha: revisionDeployee }))
       }
       if (url.pathname === api + '/stockage') {
         if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
