@@ -380,7 +380,7 @@ Créer seulement après accord une branche jetable dérivée de B. Ne pas dépla
 
 Dans cette cible, constituer seulement les preuves synthétiques nécessaires, puis marquer T0 **après** désactivation d’un compte, révocation d’une session et traitement d’une remise fictive. Relever les comptages, les droits, APP/DDL, les identifiants de fixtures et l’heure UTC. À T1, modifier uniquement un marqueur synthétique traçable, puis restaurer **la cible jetable** à T0. En connexion fraîche, contrôler le retour du marqueur, le maintien de la révocation, l’absence de renvoi et les droits des rôles. Arrêter si T0 sort de la fenêtre, si l’hôte diverge ou si le retrait n’est pas borné. Consigner ce résultat séparément de la restauration logique PostgreSQL déjà vérifiée. [Restauration et branches Neon](https://neon.com/docs/manage/branches)
 
-Terminer ces qualifications avant l’intégration des corrections métier et la livraison du candidat persistant commun aux trois profils. La recette fonctionnelle commencera par Admin+, vue par vue. Le profil Bénévole reste hors périmètre.
+La [séquence consolidée](QUALIFICATIONS-RESTANTES.md) décrit le prévol hors réseau et le lanceur commun aux deux DDL, éprouvés localement. Les qualifications connectées restent à terminer pendant la consolidation fonctionnelle locale. La recette fonctionnelle commencera par Admin+, vue par vue, après livraison du candidat persistant commun. Le profil Bénévole reste hors périmètre.
 
 ### Nettoyage et arrêt
 

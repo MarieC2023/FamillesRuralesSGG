@@ -43,6 +43,10 @@ Le PDF à pages distinctes a été qualifié sur AL2023 glibc 2.34, QPDF 12.4.3 
 
 L’inventaire ELF local compte 76 fichiers et 52 567 424 octets, en résolvant les liens. Les répertoires de polices et données Poppler ajoutent 19 225 993 octets apparents. Avec les trois fixtures, l’inventaire représente environ 92 Mo, avant le code de fonction et l’assemblage Vercel. Il inclut des bibliothèques liées qui peuvent être fournies par le runtime. Le paquet final, les notices et l’ABI déployée restent à vérifier séparément. Vercel documente 250 Mo non compressés pour une fonction Node standard et AL2023 pour l’image de build. L’avis Poppler Splash reste signalé sans correctif AL2023. Maintenir le périmètre synthétique épinglé, le rendu Cairo et les bornes actuelles. [Limites Vercel Functions](https://vercel.com/docs/functions/limitations) · [Image de build Vercel](https://vercel.com/docs/builds/build-image) · [Avis Poppler AWS](https://explore.alas.aws.amazon.com/CVE-2026-93653.html)
 
+## Prévol du point d’entrée
+
+Le module `scripts/documents/route-mesure-pdf-preview.mjs` permet de préparer une fonction isolée avec alias, SHA, région et fenêtre fixés. Il accepte quatre identifiants internes, sans corps ni URL de fichier. Il exige l’intégrité du paquet avant tout lancement et refuse de valider une mesure sans pic agrégé dans le budget. Le vérificateur de manifeste contrôle aussi poids, notices, fichiers requis et liens Linux internes. Il reste à assembler et épingler le paquet final et à relier la fonction sur la seule branche de mesure. Le module n’est monté sur aucune route du site.
+
 ## Accords et retrait
 
 1. Autoriser séparément la création du projet isolé, le déploiement automatique de la seule branche de mesure et les opérations de retrait. Relire le périmètre exact et les empreintes avant publication.
