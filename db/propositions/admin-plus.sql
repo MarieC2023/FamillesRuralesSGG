@@ -27,8 +27,12 @@ BEGIN
        OR EXISTS (
            SELECT 1 FROM pg_catalog.pg_auth_members
            WHERE member IN ('fr_recette_operateur'::pg_catalog.regrole, 'fr_recette_operateur_owner'::pg_catalog.regrole)
-              OR (roleid = 'fr_recette_operateur_owner'::pg_catalog.regrole
-                  AND member <> current_user::pg_catalog.regrole)
+              OR (roleid IN ('fr_recette_operateur'::pg_catalog.regrole, 'fr_recette_operateur_owner'::pg_catalog.regrole)
+                  AND NOT (
+                      (member = 'neondb_owner'::pg_catalog.regrole AND admin_option AND NOT set_option AND NOT inherit_option)
+                      OR (roleid = 'fr_recette_operateur_owner'::pg_catalog.regrole
+                          AND member = current_user::pg_catalog.regrole AND NOT admin_option AND set_option AND NOT inherit_option)
+                  ))
        )
        OR EXISTS (
            SELECT 1 FROM pg_catalog.pg_default_acl

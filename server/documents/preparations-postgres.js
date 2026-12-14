@@ -97,7 +97,7 @@ export function creerPreparationsPostgres(pool) {
       UPDATE app_preparation.dossier SET etat = $5::jsonb, revision = revision + 1, expiration = ${prolongation}
       WHERE ${portee} AND expiration > clock_timestamp()
       RETURNING etat, revision, finalisation
-    `, [...identite, JSON.stringify(etat)])
+    `, [...identite, etat])
     exiger(dossier, 'PREPARATION_EXPIREE')
     return vue(dossier)
   }
@@ -218,7 +218,7 @@ export function creerPreparationsPostgres(pool) {
         const { rowCount } = await client.query(`
           UPDATE app_preparation.dossier SET finalisation = $5::jsonb, expiration = ${prolongation}
           WHERE ${portee} AND expiration > clock_timestamp()
-        `, [...identite, JSON.stringify({ operationId: options.operationId, commande })])
+        `, [...identite, { operationId: options.operationId, commande }])
         exiger(rowCount === 1, 'PREPARATION_EXPIREE')
         return commande
       })

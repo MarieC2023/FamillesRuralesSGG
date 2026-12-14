@@ -1,4 +1,4 @@
--- Proposition Lot 04. Réserver au propriétaire administratif de la base.
+-- Proposition Lot 04. Connexion directe fr_recette_migration après préparation distincte par neondb_owner.
 -- Valider d'abord exclusivement sur une fixture jetable neondb.
 BEGIN;
 SET LOCAL search_path TO pg_catalog, pg_temp;
@@ -6,6 +6,22 @@ SET LOCAL search_path TO pg_catalog, pg_temp;
 DO $controle$
 BEGIN
     IF pg_catalog.current_database() <> 'neondb'
+       OR current_user <> 'fr_recette_migration' OR session_user <> current_user
+       OR current_setting('server_version_num')::integer / 10000 <> 18
+       OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname = 'app_journal'
+           AND n.nspowner = current_user::regrole AND n.nspacl IS NULL
+           AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE relnamespace = n.oid)
+           AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc WHERE pronamespace = n.oid))
+       OR (SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname IN
+            ('fr_recette_journal_owner','fr_recette_journal_lecteur') AND NOT rolcanlogin AND NOT rolinherit
+            AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls) <> 2
+       OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+           WHERE m.member IN ('fr_recette_journal_owner'::regrole,'fr_recette_journal_lecteur'::regrole)
+              OR (m.roleid IN ('fr_recette_journal_owner'::regrole,'fr_recette_journal_lecteur'::regrole) AND NOT (
+                  (m.member = 'neondb_owner'::regrole AND m.admin_option AND NOT m.set_option AND NOT m.inherit_option)
+                  OR (m.roleid = 'fr_recette_journal_owner'::regrole AND m.member = current_user::regrole
+                      AND NOT m.admin_option AND m.set_option AND NOT m.inherit_option))))
+       OR NOT pg_catalog.pg_has_role(current_user,'fr_recette_journal_owner','SET')
        OR pg_catalog.to_regclass('app_auth.journal_securite') IS NULL
        OR pg_catalog.has_database_privilege('fr_recette_service', 'neondb', 'CREATE')
        OR pg_catalog.has_table_privilege('fr_recette_service', 'app_auth.journal_securite', 'SELECT')
@@ -14,9 +30,6 @@ BEGIN
 END;
 $controle$;
 
-CREATE ROLE fr_recette_journal_owner NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE fr_recette_journal_lecteur NOLOGIN NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE SCHEMA app_journal AUTHORIZATION fr_recette_migration;
 REVOKE ALL ON SCHEMA app_journal FROM PUBLIC;
 GRANT USAGE ON SCHEMA app_auth TO fr_recette_journal_owner;
 GRANT SELECT (operation_id, acteur_id, cible_id, action, enregistre_le)
@@ -35,6 +48,5 @@ REVOKE ALL ON app_journal.comptes FROM PUBLIC;
 GRANT SELECT ON app_journal.comptes TO fr_recette_journal_lecteur;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA app_journal FROM fr_recette_journal_owner;
-GRANT CONNECT ON DATABASE neondb TO fr_recette_journal_lecteur;
 GRANT USAGE ON SCHEMA app_journal TO fr_recette_journal_lecteur;
 COMMIT;

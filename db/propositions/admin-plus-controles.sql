@@ -11,7 +11,14 @@ BEGIN
     IF pg_catalog.current_database() <> 'neondb'
        OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid = proprio AND
            (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
-       OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid = proprio OR member IN (op, proprio))
+       OR EXISTS (
+           SELECT 1 FROM pg_catalog.pg_auth_members
+           WHERE member IN (op, proprio)
+              OR (roleid IN (op, proprio) AND NOT
+                   (member = 'neondb_owner'::pg_catalog.regrole AND admin_option AND NOT set_option AND NOT inherit_option))
+       )
+       OR pg_catalog.pg_has_role('neondb_owner', proprio, 'SET')
+       OR pg_catalog.pg_has_role('neondb_owner', proprio, 'USAGE')
        OR pg_catalog.pg_has_role(op, proprio, 'SET')
        OR pg_catalog.pg_has_role(svc, proprio, 'SET')
        OR NOT pg_catalog.has_schema_privilege(op, 'app_operateur', 'USAGE')

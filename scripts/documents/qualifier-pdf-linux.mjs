@@ -3,9 +3,13 @@ import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
+import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
 
-const [entree, essai] = process.argv.slice(2)
-if (process.platform !== 'linux' || !entree || ![undefined, 'flux', 'volume', 'temps'].includes(essai)) {
+const args = process.argv.slice(2)
+const fixturePreview = args.at(-1) === '--fixture-preview'
+if (fixturePreview) args.pop()
+const [entree, essai] = args
+if (process.platform !== 'linux' || !entree || args.length > 2 || ![undefined, 'flux', 'volume', 'temps'].includes(essai)) {
   throw Error('QUALIFICATION_LINUX_ARGUMENTS')
 }
 
@@ -68,6 +72,9 @@ async function mesurer() {
   exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
   const source = await stat(fichier)
   exiger(source.isFile() && source.size > 0 && source.size <= limites.source, 'BUDGET_SOURCE')
+  if (fixturePreview) await verifierFixturePdfPreview(fichier)
+  const versionQpdf = await executer('qpdf',['--version'],{ maximum:4096, capturer:true })
+  exiger(/^qpdf version 12\.4\.3(?:\r?\n|$)/.test(versionQpdf.texte), 'MOTEUR_QPDF_NON_QUALIFIE')
   const qpdf = (args, options) => executer('qpdf',[...bornesQpdf, ...args, fichier],options)
   await qpdf(['--is-encrypted'],{ attendu:2 })
   const json = await qpdf(['--json', '--json-stream-data=none'],{ maximum:2_000_000, capturer:true })

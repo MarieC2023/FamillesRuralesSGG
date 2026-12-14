@@ -13,7 +13,8 @@ import { creerPointEntreeAuth } from '../../server/auth/http.js'
 import { activerAvecCode, emettreActivation, revoquerActivation } from '../../server/auth/activation-code.js'
 import { dansTransaction } from '../../server/auth/transaction.js'
 import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
-import { creerPortSqlPostgresJs } from '../../scripts/auth/runtime-postgres-js.js'
+import { construireRuntimeQualificationNeonB } from '../../scripts/auth/runtime-qualification-neon-b.js'
+import { cibleNeonB } from '../../scripts/recette/qualifier-neon-b.mjs'
 
 async function inviter(pool, role = 'MANAGER') {
   const id = randomUUID()
@@ -104,7 +105,7 @@ test('activation persistante, rotation, concurrence et consommation atomique', a
   assert.equal((await tentative(deuxieme,'192.0.2.15',{ reference },chiffres)).etat,'invalide')
 })
 
-async function exercerInvitationHttp(t, pool, baseBetterAuth = pool) {
+async function exercerInvitationHttp(t, pool, runtime) {
   t.after(() => pool.end())
 
   const direction = await inviter(pool,'ADMIN')
@@ -116,18 +117,18 @@ async function exercerInvitationHttp(t, pool, baseBetterAuth = pool) {
   `,[randomUUID(),direction,await hashPassword(password)])
   await pool.query("UPDATE app_auth.profil_securite SET etat = 'actif' WHERE user_id = $1",[direction])
 
-  const config = { origine:ORIGINE_RECETTE, limiteSecret:randomBytes(32), cleActivation:randomBytes(32),
-    maxCompteurs:4096, fraicheurSecondes:60, recuperationIp:{ max:5, secondes:60 } }
-  const auth = betterAuth(optionsBetterAuth({
-    pool:baseBetterAuth, origine:ORIGINE_RECETTE, authSecret:randomBytes(32).toString('hex')
+  const config = runtime?.config ?? configurationInvitationFictive()
+  const auth = runtime?.auth ?? betterAuth(optionsBetterAuth({
+    pool, origine:config.origine, authSecret:config.authSecret
   }))
   const handler = creerPointEntreeAuth({ APP_ENV:'recette', VERCEL_ENV:'preview',
     VERCEL_GIT_COMMIT_REF:'develop', VERCEL_REGION:'fra1' }, () => ({ auth, pool, config }))
-  function post(path, corps, cookie = '', origin = ORIGINE_RECETTE) {
-    return handler(new Request(ORIGINE_RECETTE + path, { method:'POST',
+  function requete(methode, path, corps, cookie = '', origin = ORIGINE_RECETTE) {
+    return handler(new Request(ORIGINE_RECETTE + path, { method:methode,
       headers:{ origin, cookie, 'content-type':'application/json', 'x-vercel-forwarded-for':'192.0.2.31' },
       body:JSON.stringify(corps) }))
   }
+  const post = (...args) => requete('POST', ...args)
   const connexion = await post('/api/auth/sign-in/username',{ username:titulaire.username, password })
   assert.equal(connexion.status,200)
   const cookie = connexion.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
@@ -167,6 +168,27 @@ async function exercerInvitationHttp(t, pool, baseBetterAuth = pool) {
   assert(!('invitation' in recuperation))
   assert.equal(recuperation.validiteSecondes,1800)
   assert.equal((await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })).status,200)
+  const rejeuRecuperation = await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })
+  assert.equal(rejeuRecuperation.status,400)
+  assert.deepEqual(await rejeuRecuperation.json(),{ erreur:'JETON_INVALIDE' })
+  const { rows:[profil] } = await pool.query(
+    'SELECT revision_acces FROM app_auth.profil_securite WHERE user_id = $1',[invitationInitiale.id])
+  const connexionActive = await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })
+  assert.equal(connexionActive.status,200)
+  const cookieActif = connexionActive.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
+  const desactiver = () => requete('PATCH','/api/admin/comptes/' + invitationInitiale.id,
+    { etat:'desactive', revision:profil.revision_acces },cookie)
+  const resultats = await Promise.all([desactiver(),desactiver()])
+  assert.deepEqual(resultats.map(reponse => reponse.status).sort(),[200,409])
+  const sessionRevoquee = await requete('GET','/api/auth/get-session',undefined,cookieActif)
+  assert.equal((await sessionRevoquee.json()).session,null)
+  assert.equal((await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })).status,401)
+}
+
+function configurationInvitationFictive() {
+  return { origine:ORIGINE_RECETTE, authSecret:randomBytes(32).toString('hex'),
+    limiteSecret:randomBytes(32), cleActivation:randomBytes(32),
+    maxCompteurs:4096, fraicheurSecondes:60, recuperationIp:{ max:5, secondes:60 } }
 }
 
 test('les routes émettent, renouvellent et consomment une invitation sans ouvrir de session', t =>
@@ -187,11 +209,22 @@ test('le dialecte Postgres.js et Kysely candidat exécute le même parcours HTTP
   const password = process.env.FR_PREPARATIONS_PG_FIXTURE
   assert(Number.isInteger(port) && port > 1024 && port <= 65535)
   assert(password)
-  const pilote = postgres({ host:'127.0.0.1', port, database:'neondb', username:'fr_recette_service',
-    password, ssl:false, max:2, connect_timeout:3, prepare:false, debug:false })
-  const pool = creerPortSqlPostgresJs(pilote)
-  const dialect = new PostgresJSDialect({ postgres:pilote })
-  await exercerInvitationHttp(t,pool,{ dialect, type:'postgres', transaction:true })
+  const uri = hote => 'postgresql://fr_recette_service:fixture@' + hote +
+    '/neondb?sslmode=verify-full&channel_binding=require'
+  const runtime = construireRuntimeQualificationNeonB({
+    directe:uri(cibleNeonB.direct), pooler:uri(cibleNeonB.pooler), transport:'pooler',
+    config:configurationInvitationFictive()
+  }, {
+    PostgresJSDialect,
+    postgres(options) {
+      assert.equal(options.host,cibleNeonB.pooler)
+      assert.equal(options.channel_binding,'require')
+      assert.equal(options.ssl.rejectUnauthorized,true)
+      return postgres({ host:'127.0.0.1', port, database:'neondb', username:'fr_recette_service',
+        password, ssl:false, max:2, connect_timeout:3, prepare:false, debug:false })
+    }
+  })
+  await exercerInvitationHttp(t,runtime.pool,runtime)
 })
 
 test('le plafond global couvre des références et des origines distinctes', async t => {

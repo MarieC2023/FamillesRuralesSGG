@@ -8,7 +8,11 @@ DECLARE
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE oid IN (lecteur, proprio)
                AND (rolcanlogin OR rolinherit OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))
-       OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE roleid IN (lecteur, proprio) OR member IN (lecteur, proprio))
+       OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE member IN (lecteur, proprio)
+           OR (roleid IN (lecteur, proprio) AND NOT
+               (member = 'neondb_owner'::pg_catalog.regrole AND admin_option AND NOT set_option AND NOT inherit_option)))
+       OR pg_catalog.pg_has_role('neondb_owner', proprio, 'SET')
+       OR pg_catalog.pg_has_role('neondb_owner', proprio, 'USAGE')
        OR pg_catalog.has_schema_privilege(lecteur, 'app_auth', 'USAGE,CREATE')
        OR pg_catalog.has_schema_privilege(lecteur, 'app_journal', 'CREATE, USAGE WITH GRANT OPTION')
        OR pg_catalog.has_schema_privilege(proprio, 'app_journal', 'CREATE')
