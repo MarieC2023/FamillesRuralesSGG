@@ -58,12 +58,17 @@ test('les trois profils utilisent le même catalogue et conservent leurs session
   assert.equal((await restauration.appeler(documents, categorieInterdite, { 'idempotency-key': randomUUID() })).status, 404)
   const creation = await direction.appeler(documents, { ...categorieInterdite, category: 'restauration.menus' }, { 'idempotency-key': randomUUID() })
   assert.equal(creation.status, 201)
+  const identifiantInvite = 'recette_' + randomUUID().replaceAll('-', '').slice(0, 15)
+  const invitation = await direction.appeler('/api/admin/comptes', { identifiant: identifiantInvite, nom: 'Invitation redémarrage', role: 'MANAGER' })
+  assert.equal(invitation.status, 201)
   await serveur.fermer()
   serveur = await lancerCandidatPostgresLocal({ config })
   for (const profil of clients) {
     assert.equal((await (await profil.appeler('/api/auth/get-session')).json()).session.role, profil.role)
     assert.equal((await profil.appeler(documents + '/' + documentId)).status, 200)
   }
+  const listeComptes = await (await direction.appeler('/api/admin/comptes')).json()
+  assert(listeComptes.comptes.some(compte => compte.identifiant === identifiantInvite && compte.etat === 'invite'))
   const liste = await (await restauration.appeler(documents)).json()
   assert(liste.every(doc => doc.category.startsWith('restauration.')))
   assert((await serveur.releverCatalogue()).documents[documentId])

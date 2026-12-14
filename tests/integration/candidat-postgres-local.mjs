@@ -8,6 +8,8 @@ import { dansTransaction } from '../../server/auth/transaction.js'
 import { ErreurDocumentaire } from '../../server/documents/catalogue.js'
 import { password } from '../auth/fixture-integration.mjs'
 import { id } from '../documents/fixtures.mjs'
+import { creerDepotPdfLocal } from './depot-pdf-local.mjs'
+import { creerCompositionPersistanteLocale } from './composition-persistante-locale.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
 
@@ -28,9 +30,11 @@ async function installerComptes(pool) {
   const credential = await hashPassword(password)
   await dansTransaction(pool, async client => {
     await client.query("SELECT pg_catalog.pg_advisory_xact_lock(5098014)")
-    const { rows } = await client.query('SELECT username FROM app_auth."user" ORDER BY username')
-    if (rows.length) {
-      assert.deepEqual(rows.map(({ username }) => username), profilsCandidat.map(profil => profil.username))
+    const { rows: [etat] } = await client.query(`SELECT count(*)::integer AS total,
+      count(*) FILTER (WHERE id = ANY($1::uuid[]))::integer AS comptes_fixture FROM app_auth."user"`,
+    [profilsCandidat.map((_, index) => id(2010 + index))])
+    if (etat.total) {
+      assert.equal(etat.comptes_fixture, profilsCandidat.length, 'Comptes initiaux manquants')
       return
     }
     for (const [index, profil] of profilsCandidat.entries()) {
@@ -45,7 +49,7 @@ async function installerComptes(pool) {
   })
 }
 
-async function ouvrirStockage(pool, initial, octets) {
+async function ouvrirStockage(pool, initial, octets, modeCatalogue) {
   await dansTransaction(pool, async client => {
     await client.query("SELECT pg_catalog.pg_advisory_xact_lock(5098015)")
     await client.query(`CREATE TABLE IF NOT EXISTS recette_locale.catalogue
@@ -64,7 +68,7 @@ async function ouvrirStockage(pool, initial, octets) {
     return ligne.contenu
   }
   return {
-    modeCatalogue: 'v1',
+    modeCatalogue,
     lireEtat,
     async lireCatalogue({ origine }) {
       assert.equal(origine, true)
@@ -78,6 +82,13 @@ async function ouvrirStockage(pool, initial, octets) {
     async lireFichier(chemin) {
       const { rows: [ligne] } = await pool.query('SELECT contenu FROM recette_locale.fichier WHERE chemin = $1', [chemin])
       return ligne ? new Response(ligne.contenu).body : null
+    },
+    async lirePlageFichier(chemin, attendu, { debut, fin }) {
+      const { rows: [ligne] } = await pool.query(`SELECT substring(contenu FROM $2 FOR $3) AS plage
+        FROM recette_locale.fichier WHERE chemin = $1 AND meta->>'etag' = $4`,
+      [chemin, debut + 1, fin - debut + 1, attendu.etag])
+      if (!ligne || ligne.plage.length !== fin - debut + 1) throw new ErreurDocumentaire('FICHIER_INDISPONIBLE')
+      return ligne.plage
     },
     async deposerFichier(chemin, contenu) {
       const buffer = Buffer.from(contenu)
@@ -110,21 +121,39 @@ async function ouvrirStockage(pool, initial, octets) {
   }
 }
 
-export async function lancerCandidatPostgresLocal({ config = configCandidat(), port = 0 } = {}) {
+export async function chargerConfigCandidatPersistante(stockage) {
+  const { rows: [configuration] } = await stockage.query('SELECT auth, limites, activation FROM recette_locale.configuration WHERE singleton')
+  const valeurs = [configuration?.auth, configuration?.limites, configuration?.activation]
+  assert(valeurs.every(valeur => /^[a-f0-9]{64}$/.test(valeur)), 'Configuration synthétique absente')
+  assert.equal(new Set(valeurs).size, 3)
+  return { ...configCandidat(), authSecret: valeurs[0], limiteSecret: Buffer.from(valeurs[1], 'hex'), cleActivation: Buffer.from(valeurs[2], 'hex') }
+}
+
+export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique } = {}) {
   const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth: true })
   const stockage = ouvrirPoolPostgresLocal('postgres')
-  async function fermerPools() { await Promise.all([pool.end(), stockage.end()]) }
+  const preparations = qualifier && ouvrirPoolPostgresLocal()
+  async function fermerPools() { await Promise.all([pool.end(), stockage.end(), preparations?.end()]) }
   try {
     const preuve = await stockage.query("SELECT to_regnamespace('recette_locale') IS NOT NULL AS fixture")
     assert.equal(preuve.rows[0].fixture, true, 'Schéma dédié à la qualification locale absent')
+    const configuration = config ?? (persistant ? await chargerConfigCandidatPersistante(stockage) : configCandidat())
     await installerComptes(pool)
-    const auth = betterAuth(optionsBetterAuth({ pool, origine: config.origine, authSecret: config.authSecret }))
-    const runtime = { auth, pool, config }
+    const auth = betterAuth(optionsBetterAuth({ pool, origine: configuration.origine, authSecret: configuration.authSecret }))
+    const runtime = { auth, pool, config: configuration }
     const handler = creerPointEntreeAuth({ APP_ENV: 'recette', VERCEL_ENV: 'preview',
       VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }, () => runtime)
-    const recette = await lancerRecetteLocale({ port, pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
+    const modeCatalogue = persistant ? 'v3' : 'v1'
+    const recette = await lancerRecetteLocale({ port, modeCatalogue, racineStatique, pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
+      ...(persistant && { horloge: () => new Date().toISOString(), lireJournal: async () => {
+        const { rows } = await stockage.query(`SELECT id, enregistre_le AS at, action, acteur_id AS acteur, cible_id AS cible
+          FROM app_auth.journal_securite ORDER BY enregistre_le DESC LIMIT 100`)
+        return rows.map(({ at, ...ligne }) => ({ ...ligne, at: at.toISOString() }))
+      } }),
+      ...(qualifier && { validateurFichier: qualifier.validerFichier,
+        deposerPdfLocal: creerDepotPdfLocal(qualifier), compositionLocale: creerCompositionPersistanteLocale(qualifier, preparations) }),
       fixtureAuth: { runtime, handler, journal: [] },
-      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets) })
+      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue) })
     async function fermer() {
       await new Promise((resolve, reject) => recette.hote.close(erreur => erreur ? reject(erreur) : resolve()))
       await fermerPools()

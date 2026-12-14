@@ -85,7 +85,12 @@ export async function ouvrirQualificationPdf() {
           nodePicOctets:process.resourceUsage().maxRSS * 1024 } }
     } finally { await rm(dossier, { recursive:true, force:true }) }
   }
-  return Object.assign(qualifier, { profilRendu })
+  return Object.assign(qualifier, { profilRendu,
+    async validerFichier(contenu) {
+      const octets = Buffer.from(contenu)
+      return { ...(await valider(octets, { mediaType: identifierTypeFichier(octets) })), octets }
+    }
+  })
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

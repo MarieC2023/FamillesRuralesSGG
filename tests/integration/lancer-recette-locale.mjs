@@ -12,7 +12,7 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue, lireJournal, racineStatique = 'dist' } = {}) {
   assert(['ADMIN', 'MANAGER', 'SUPER_ADMIN'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
@@ -64,7 +64,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   const datesDepots = new Map()
   let origine
   let documents
-  const hote = creerHoteDocumentaire({ racine: 'dist', cataloguePublic, compositionLocale:Boolean(compositionLocale),
+  const hote = creerHoteDocumentaire({ racine: racineStatique, cataloguePublic, compositionLocale:Boolean(compositionLocale),
     routes: request => documents(request),
     auth(request) {
       const url = new URL(request.url)
@@ -87,9 +87,9 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
     exigerVisuel, deposerPdfLocal, compositionLocale,
     lectureSeule: modeCatalogue === 'lecture-seule',
     origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge,
-    lireEvenementsComptes: async () => fixture.journal.map((action, index) => ({
+    lireEvenementsComptes: lireJournal ?? (async () => fixture.journal.map((action, index) => ({
       action, id: id(910 + index), at: instant, acteur: null, cible: null
-    })),
+    }))),
     async validerFichier(contenu) {
       if (validateurFichier) return validateurFichier(contenu)
       if (!Buffer.from(contenu).equals(Buffer.from(reference))) {
