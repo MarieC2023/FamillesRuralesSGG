@@ -59,7 +59,9 @@ test('un PDF historique partagé change sur ses trois pages, puis retrouve sa ve
     assert.equal(resultat.status, 200, JSON.stringify(corps))
     return (await appeler(endpoint)).json()
   }
-  const brouillon = await ecrire(endpoint, 'PATCH', { title: document.title, version: document.version })
+  const brouillon = await ecrire(endpoint, 'PATCH', { title: 'Version de travail', version: document.version })
+  assert.equal(brouillon.title, 'Version de travail')
+  assert.equal(brouillon.titrePublie, document.titrePublie)
   const nouveau = Buffer.from(pdfVierge(2))
   const depot = await appeler(endpoint + '/fichier', {
     method: 'POST', headers: { 'idempotency-key': randomUUID(), 'x-document-file-id': randomUUID(),

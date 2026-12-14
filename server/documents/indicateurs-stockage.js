@@ -17,7 +17,7 @@ function octets(files, ids) {
   return [...ids].reduce((total, id) => total + files[id].sizeBytes, 0)
 }
 
-export async function lireIndicateursStockage(stockage, { maintenant, autoriser, autoriserMaintenance }) {
+export async function lireIndicateursStockage(stockage, { maintenant, autoriser, autoriserMaintenance, rapportMaintenance = false }) {
   const borne = exigerInstant(maintenant)
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const { files, documents, garbage } = catalogue
@@ -26,6 +26,9 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
   const autorises = new Set()
   const usages = new Map()
   const archives = new Set()
+  const originaux = new Set()
+  const apercus = new Set()
+  const corbeille = new Set()
   const categories = new Map()
   for (const [id, document] of Object.entries(documents)) {
     if (!categories.has(document.category)) categories.set(document.category, await autoriser({ categorie: document.category }) === true)
@@ -38,6 +41,13 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
       if (!contenu) continue
       const ids = ajouterReferencesContenu(contenu)
       selection.octetsLogiques += octets(files, ids)
+      if (rapportMaintenance) {
+        if (document.trash) for (const id of ids) corbeille.add(id)
+        else if (contenu.dossier) {
+          for (const { id } of contenu.dossier.originaux) originaux.add(id)
+          for (const { apercu } of contenu.dossier.pages) apercus.add(apercu)
+        } else if (contenu.fileId) originaux.add(contenu.fileId)
+      }
       for (const fichier of ids) {
         selection.ids.add(fichier)
         usages.set(fichier, (usages.get(fichier) ?? 0) + 1)
@@ -45,6 +55,7 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
     }
     for (const version of versionsRecuperables(effectif, maintenant)) {
       for (const id of ajouterReferencesContenu(version.contenu)) {
+        if (rapportMaintenance && document.trash) corbeille.add(id)
         archives.add(id)
         usages.set(id, (usages.get(id) ?? 0) + 1)
       }
@@ -59,9 +70,21 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
   for (const [categorie, accordee] of categories) {
     if (accordee && await autoriser({ categorie }) !== true) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
   }
+  const maintenanceAutorisee = await autoriserMaintenance?.() === true
+  if (rapportMaintenance && !maintenanceAutorisee) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
+  const repartition = { originaux: 0, visuelsOptimises: 0, archives: 0, corbeille: 0, autres: 0 }
+  if (rapportMaintenance) for (const id of connus) {
+    const groupe = originaux.has(id) ? 'originaux' : apercus.has(id) ? 'visuelsOptimises' :
+      corbeille.has(id) ? 'corbeille' : archives.has(id) ? 'archives' : 'autres'
+    repartition[groupe] += files[id].sizeBytes
+  }
   return {
     releveAu: maintenant,
-    ...((await autoriserMaintenance?.()) === true ? {
+    ...(rapportMaintenance ? { repartitionMaintenance: repartition,
+      objetsOrphelinsMarques: garbage.filter(marqueur => marqueur.reason === 'orphelin').length,
+      marquesEligibles: garbage.filter(marqueur => exigerInstant(marqueur.eligibleAt) <= borne).length,
+      dernierInventaireReussi: catalogue.maintenance.lastSuccessfulAt } : {}),
+    ...(maintenanceAutorisee ? {
       suppressionsLogiquesEnAttente: Object.values(documents).filter(doc => doc.trash?.purgeAnticipee).length
     } : {}),
     nettoyage: catalogue.maintenance.purge?.lastRun ? { status: catalogue.maintenance.purge.lastRun.status,

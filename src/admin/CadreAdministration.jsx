@@ -6,8 +6,11 @@ import Footer from '@/components/layout/Footer'
 import Icone from '@/components/partials/Icone'
 
 const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas', 'Centre de loisirs': 'loisirs',
-  'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge' }
+  'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge', 'Journal d’activité': 'fichier' }
 import './cadre-administration.css'
+import './maquettes-administration.css'
+
+const entreesAdministration = new Set(['Utilisateurs', 'Maintenance', 'Journal d’activité'])
 
 export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, ouvrirAlerte, marquerLues, rafraichirNotifications, children }) {
   const [menu, setMenu] = useState(false)
@@ -70,13 +73,17 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
       <aside className="gestion-lateral" id="gestion-lateral" data-ouvert={menu}>
         <nav ref={navigation} aria-label="Administration">
           <button type="button" className="gestion-burger" onClick={fermerMenu}>Fermer le menu</button>
-          {entrees.map(libelle => <button type="button" key={libelle} aria-current={libelle === vue ? 'page' : undefined}
+          {entrees.map((libelle, index) => <div key={libelle} className="gestion-entree-nav">
+            {index === 1 && <p className="gestion-groupe-nav">Gestion des contenus</p>}
+            {entreesAdministration.has(libelle) && !entreesAdministration.has(entrees[index - 1]) &&
+              <p className="gestion-groupe-nav">Administration</p>}
+            <button type="button" key={libelle} aria-current={libelle === vue ? 'page' : undefined}
             onClick={() => {
               changement.current = true
               setMenu(false)
               if (vue === libelle) titre.current?.focus()
               else changerVue(libelle)
-            }}><Icone nom={icones[libelle]} /> {libelle}</button>)}
+            }}><Icone nom={icones[libelle]} /> {libelle}</button></div>)}
         </nav>
         <div className="gestion-accès">
           <div className="gestion-stockage"><strong>Stockage</strong><p>{stockage}</p></div>

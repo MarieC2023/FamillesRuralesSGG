@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { alertesMaintenance } from './maintenance.js'
+import MaintenanceAdmin from './MaintenanceAdmin.jsx'
 import CadreAdministration from './CadreAdministration.jsx'
+import EtatTechnique from './EtatTechnique.jsx'
 import GestionComptes from './GestionComptes.jsx'
 import DocumentsAdministratifs from './documents/DocumentsAdministratifs.jsx'
 import ContenusPage from './documents/ContenusPage.jsx'
@@ -107,23 +108,17 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     rafraichirNotifications={() => setRelecture(valeur => valeur + 1)}
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
-    {vue === 'Utilisateurs' ? <section className="gestion-carte"><GestionComptes role={role} /></section> :
-      vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <section className="gestion-carte">
-        <h2>Maintenance documentaire</h2>
-        <p>{stockage}</p>
-        {Number.isInteger(donnees?.espace?.suppressionsLogiquesEnAttente) &&
-          <p>Suppressions confirmées en attente de nettoyage physique · {donnees.espace.suppressionsLogiquesEnAttente}</p>}
-        {donnees?.espace && <p>Espace potentiellement récupérable · {tailles.format(donnees.espace.octetsPotentiellementRecuperables / 1e6)}</p>}
-        <p>{donnees?.espace?.nettoyage ? 'Dernier passage : ' + affichageDate.format(new Date(donnees.espace.nettoyage.at)) + ' · ' +
-          ({ echec: 'Échec', partiel: 'Partiel', termine: 'Terminé' }[donnees.espace.nettoyage.status] ?? 'Indisponible') :
-          'Dernier passage non renseigné.'}</p>
-        {donnees && <ul aria-label="État des contrôles techniques">
-          {alertesMaintenance(donnees).map(({ message, niveau, action }) => <li key={message}>
-            <strong>{niveau}</strong> · {message}{action && <p className="mb-1">{action}</p>}
-          </li>)}
-        </ul>}
-        <p>Les données d’exécution Neon et les notifications par mail restent à raccorder.</p>
+    {vue === 'Utilisateurs' ? <GestionComptes role={role} /> :
+      vue === 'Journal d’activité' && role !== 'MANAGER' ? <section className="gestion-carte" aria-label="Événements récents">
+        {!donnees ? <p role="status">Chargement du journal.</p> : !donnees.journal ? <p role="alert">Journal indisponible.</p> : <>
+          {(!donnees.journal.comptes || !donnees.journal.documents) && <p role="status">Le journal est partiel.</p>}
+          {donnees.journal.journal.length ? <ul className="gestion-liste">{donnees.journal.journal.map(event =>
+            <li key={event.source + ':' + event.id}><span>{event.action.replaceAll('_', ' ')}</span>
+              <span>{event.source === 'comptes' ? 'Comptes' : 'Documents'}</span>
+              <time dateTime={event.at}>{affichageDate.format(new Date(event.at))}</time></li>)}</ul> : <p>Aucune activité enregistrée.</p>}
+        </>}
       </section> :
+      vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <MaintenanceAdmin /> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
           <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
@@ -147,6 +142,8 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :
       <>
+        {role === 'SUPER_ADMIN' && <EtatTechnique donnees={donnees} stockage={stockage} ouvrirMaintenance={() => changerVue('Maintenance')} />}
+        <h2 className="gestion-section-titre">Publications</h2>
         <div className="gestion-compteurs" aria-label="Publications par statut">{filtresDocuments.map(([cle, libelle, icone]) =>
           <button type="button" key={cle} data-statut={cle} aria-pressed={filtre === cle}
             onClick={() => { setFiltre(filtre === cle ? '' : cle); setTous(false) }}><Icone nom={icone} /> {libelle}<strong>{suivis.filter(doc => correspondAuStatut(doc, cle)).length}</strong></button>

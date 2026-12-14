@@ -47,6 +47,10 @@ test('les trois profils utilisent le même catalogue et conservent leurs session
   }
   const indicateurs = await (await technique.appeler(documents + '/stockage')).json()
   assert.equal(indicateurs.suppressionsLogiquesEnAttente, 0)
+  const maintenance = documents + '/maintenance'
+  assert.equal((await technique.appeler(maintenance)).status, 200)
+  assert.equal((await direction.appeler(maintenance)).status, 403)
+  assert.equal((await restauration.appeler(maintenance)).status, 403)
   const indicateursDirection = await (await direction.appeler(documents + '/stockage')).json()
   assert.equal(indicateursDirection.suppressionsLogiquesEnAttente, undefined)
   const documentId = randomUUID()

@@ -13,6 +13,14 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
   const [message, setMessage] = useState('')
   const [erreur, setErreur] = useState(false)
   const [confirmation, setConfirmation] = useState(false)
+  const [recherche, setRecherche] = useState('')
+  const [type, setType] = useState('')
+  const terme = recherche.trim().toLocaleLowerCase('fr')
+  const visibles = documents.filter(document => {
+    const nature = document.category === 'administratif' ? 'document' : 'visuel'
+    const libelle = CATEGORIES_DOCUMENTAIRES[document.category] ?? ''
+    return (!type || type === nature) && [document.title, libelle].some(champ => champ.toLocaleLowerCase('fr').includes(terme))
+  })
 
   async function confirmerIdentite(corps) {
     setAttente(true)
@@ -67,8 +75,16 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
     </section>}
     {confirmation && <ConfirmationIdentite role={role} attente={attente} confirmer={confirmerIdentite}
       annuler={() => { setConfirmation(false); setDemande(null); setErreur(false); setMessage('') }} />}
-    {!documents.length ? <p>La corbeille est vide.</p> : <ul className="gestion-liste">
-      {documents.map(document => <li key={document.id}>
+    {documents.length > 0 && <div className="gestion-filtres">
+      <label>Rechercher un élément<input type="search" className="form-control" value={recherche}
+        onChange={event => setRecherche(event.target.value)} placeholder="Titre ou emplacement" /></label>
+      <label>Type<select className="form-select" value={type} onChange={event => setType(event.target.value)}>
+        <option value="">Tous les types</option><option value="document">Documents</option><option value="visuel">Visuels</option>
+      </select></label>
+    </div>}
+    <p className="gestion-note">Conservation : sept jours à partir de la mise en corbeille.</p>
+    {!visibles.length ? <p role="status">{documents.length ? 'Aucun résultat.' : 'La corbeille est vide.'}</p> : <ul className="gestion-liste">
+      {visibles.map(document => <li key={document.id}>
         <div><strong>{document.title}</strong><p>{CATEGORIES_DOCUMENTAIRES[document.category]}</p>
           <p>Placé en corbeille le {dates.format(new Date(document.trashedAt))}</p>
           {document.recuperable ? <p>Récupérable jusqu’au {dates.format(new Date(document.recuperableJusqua))}

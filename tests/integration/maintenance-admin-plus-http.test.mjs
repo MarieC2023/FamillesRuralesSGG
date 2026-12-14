@@ -18,12 +18,24 @@ test('la recette Admin+ locale exige son propre enrôlement TOTP avant les indic
     }
     return reponse
   }
+  const maintenance='/api/admin/documents/maintenance'
+  assert.equal((await appeler(maintenance)).status,403)
   const login=await appeler('/api/auth/sign-in/username',{ username:'test_compte',password })
   assert.equal((await login.json()).etape,'enrollement')
   assert.equal((await appeler('/api/admin/documents/stockage')).status,403)
+  assert.equal((await appeler(maintenance)).status,403)
   const { totpURI }=await (await appeler('/api/auth/two-factor/enable',{ password })).json()
   assert.equal((await appeler('/api/auth/two-factor/verify-totp',{ code:codeFictif(totpURI) })).status,200)
   assert.equal((await (await appeler('/api/auth/get-session')).json()).session.role,'SUPER_ADMIN')
   const stockage=await (await appeler('/api/admin/documents/stockage')).json()
   assert.equal(stockage.suppressionsLogiquesEnAttente,0)
+  const reponse=await appeler(maintenance)
+  assert.equal(reponse.status,200)
+  assert.match(reponse.headers.get('cache-control'), /no-store/)
+  const rapport=await reponse.json()
+  assert.equal(rapport.services.api.etat,'operationnel')
+  assert.equal(rapport.services.blob.etat,'non_verifie')
+  assert.equal(rapport.services.neon.etat,'non_verifie')
+  assert.equal(rapport.stockage.quotaOctets,null)
+  assert.equal(Object.values(rapport.stockage.repartition).reduce((a,b)=>a+b,0),rapport.stockage.octetsCatalogue)
 })

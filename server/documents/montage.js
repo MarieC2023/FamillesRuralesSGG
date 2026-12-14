@@ -11,7 +11,9 @@ import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
 import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
+import { env } from 'node:process'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
+import { creerRapportMaintenance } from './rapport-maintenance.js'
 import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
 import { categoriesVisuelles } from './visuels-publics.js'
 import { BLOCS_PUBLICS } from './emplacements.js'
@@ -81,7 +83,7 @@ function projection(id, doc, revisions, maintenant) {
   const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
     ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
   return { id, version: doc.version, category: doc.category, slot: doc.slot, title: contenu?.title ?? '',
-    altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
+    titrePublie: publication?.title ?? null, altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
     publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
     programme: Boolean(doc.next && Date.parse(doc.next.startAt) > Date.parse(maintenant) && !doc.withdrawnAt),
     publie: Boolean(publication), expire: Boolean(fin && !doc.trash && !doc.withdrawnAt && !publication &&
@@ -388,6 +390,16 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       }
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
       if (url.pathname === '/api/admin/rubriques') return await administrerRubriques(request, url)
+      if (url.pathname === api + '/maintenance') {
+        if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
+        const contexte = await lireContexte(request.headers)
+        if (!await contexte?.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        const instant = horloge()
+        const lecture = await Promise.resolve().then(() => ouvrirStockage()).then(stockage =>
+          lireIndicateursStockage(stockage, { ...contexte, maintenant: instant, rapportMaintenance: true })).catch(() => null)
+        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        return json(200, creerRapportMaintenance({ lecture, instant, sha: env.VERCEL_GIT_COMMIT_SHA }))
+      }
       if (url.pathname === api + '/stockage') {
         if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
         const contexte = await lireContexte(request.headers)

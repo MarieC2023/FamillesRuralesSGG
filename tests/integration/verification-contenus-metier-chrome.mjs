@@ -69,10 +69,17 @@ test('Chrome Admin+ exige le TOTP puis rend la maintenance', async t => {
   const { totpURI } = (await appeler('/api/auth/two-factor/enable', { password })).donnees
   assert.equal((await appeler('/api/auth/two-factor/verify-totp', { code:codeFictif(totpURI) })).status, 200)
   await envoyer('Page.navigate', { url:origine + '/administration' })
+  await attendre(() => evaluer('Boolean(document.querySelector(".gestion-technique"))'), 'État technique du tableau de bord')
+  assert(await evaluer('document.querySelector(".gestion-technique").textContent.includes("Aucune mesure disponible")'))
+  assert.equal(await evaluer('document.querySelector(".gestion-technique").textContent.includes("Site opérationnel")'), false)
+  await capture('admin-plus-tableau-de-bord')
   const entree = '[...document.querySelectorAll("#gestion-lateral nav button")].find(b=>b.textContent.trim()==="Maintenance")'
   await attendre(() => evaluer('Boolean(' + entree + ')'), 'Maintenance')
   await evaluer(entree + '.click()')
-  await attendre(() => evaluer('[...document.querySelectorAll("h2")].some(h=>h.textContent==="Maintenance documentaire")'), 'Maintenance documentaire')
+  await attendre(() => evaluer('[...document.querySelectorAll("h2")].some(h=>h.textContent==="Rapport de maintenance")'), 'Rapport de maintenance')
   assert.equal((await appeler('/api/admin/documents/stockage')).status, 200)
+  await attendre(() => evaluer('document.querySelector(".gestion-maintenance").textContent.includes("Non vérifié")'), 'Rapport disponible')
+  assert.equal(await evaluer('document.querySelector(".gestion-maintenance button").disabled'), false)
+  assert(await evaluer('document.documentElement.scrollWidth <= document.documentElement.clientWidth'))
   await capture('admin-plus-maintenance')
 })
