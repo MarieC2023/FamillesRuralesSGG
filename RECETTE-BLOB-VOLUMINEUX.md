@@ -22,20 +22,36 @@ Les fonctions Vercel ont une limite par défaut de 4,5 Mo pour le corps de la re
 - La qualification locale exerce QPDF, sharp et le profil DOCX simple via Python. Elle refuse notamment les PDF actifs ou externes, les images incohérentes, ainsi que les archives anormales et relations DOCX externes. Le parcours image compare des empreintes de pixels calculées côté serveur. Un navigateur séparé a converti le PDF synthétique de 15,2 Mo. Le banc Linux Poppler du 13 décembre ne qualifie pas encore un moteur serveur. Le coupon réel avec deux logos PNG internes a été accepté par le profil DOCX borné. Chrome local a vérifié l’original octet pour octet et constaté un refus sur l’URL publique avant publication et après retrait. Le sujet distinct des annexes sur le dépôt direct des fichiers volumineux reste à qualifier. Les budgets et la disponibilité des moteurs dans le runtime Vercel restent à qualifier.
 - Vérifier le schéma persisté avant tout passage. Capturer une sauvegarde et l’ETag, vérifier le lecteur de secours compatible avec tous les champs présents et arrêter les purges avant tout changement de mode. Le passage V1/V2 historique garde sa portée. Une recette V3 exige une autorisation distincte et un lecteur compatible avec le contrat V3 courant.
 
+L’original synthétique de référence `programme-synthetique-152.pdf` est épinglé localement à 15 200 000 octets et au SHA-256 `d8a34270abe7e943c10ae0eb4501a559f7c695ff9e30f4e2c6fe797be46ffdf8`. Confirmer la même empreinte sur l’original à l’origine et à la restitution. Le jeu local a été préparé sans réseau dans `D:/Marie/FamillesRurales-reprise-locale/fixtures-blob-synthetique-1214`, l’original restant dans le dossier `verification-couverture-1212`. Les deux WebP pages 4 et 1 pèsent chacun 44 octets et ont le même SHA-256 `7ab002e7de5acc3e4d3b638c462d243daeb9411dda573fab296398ace60bc418`. L’annexe PDF de 358 octets a le SHA-256 `f7a728fb0d39b4bccbc4c4c92dffea66a489ca40ecb81182c9af748c4c211623`. Ces deux WebP aux pixels identiques vérifient le transfert et la restitution, mais ne permettent pas de prouver visuellement l’ordre des pages. La preuve de l’ordre exige une fixture aux pages distinctes dans un autre passage. La première fenêtre ne contient aucun essai négatif susceptible de créer un objet et aucun callback.
+
 ## Notifications sur la Preview protégée
 
 Démarrer la première recette sans notification. La finalisation par la session authentifiée relit les objets à l’origine et assure la reprise sans dépendre du callback. Le SDK documente une URL de retour et un payload. Le code teste la signature `x-vercel-signature` avec le SDK réellement installé et lie le store, le chemin immuable et l’UUID de réservation. Une notification étrangère, expirée ou rejouée ne change pas le catalogue.
 
 Vercel documente un secret d’automatisation à portée du projet, et des exceptions au niveau du domaine. L’allowlist OPTIONS est réservée aux prévols. La documentation examinée ne démontre pas une exception gratuite limitée au seul POST de callback sur la Preview. Garder la protection globale en place. Une recette des notifications demanderait un choix et une autorisation séparés. En attendant, conserver le canal fermé et utiliser la finalisation authentifiée. [Dépôt client Blob](https://vercel.com/docs/vercel-blob/client-upload) · [Mécanismes de protection Vercel](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection)
 
+## Jeu de dépôt à pages distinctes
+
+Utiliser le nouveau jeu vérifié dans `D:/Marie/FamillesRurales-reprise-locale/fixtures-blob-pages-distinctes-1214` pour la première recette. Le générateur local produit quatre pages avec des couleurs et des nombres de barres différents, sans police ni contenu actif. Le PDF de **5 001 362 octets** (SHA-256 `643427d9d0fac0d42d1055d01bf31535e25b99c1a425b821f998219a3be11680`) a passé QPDF 12.4.3. Les quatre WebP sans perte ont des empreintes distinctes. Cela permet de comparer réellement un aperçu attendu à l’aperçu de la mauvaise page.
+
+| Objet | Octets | SHA-256 |
+| --- | ---: | --- |
+| Page 4 | 60 | `dde7392cb93cc15cbb521099df57b1a01f248cf98a51a9c330902993cbd75cd7` |
+| Page 1 | 58 | `9a98df19583d2ca68a0dbfc36a4a227f800cbc8763694de744114c8d7bc6cdbb` |
+| Page 2 | 58 | `8550a80ddf7cb7cabed8036ef7f765fef604d841020afbfde51c2c887e49a488` |
+| Page 3 | 60 | `21476d833ddbc51e09c779242cefc3af50af7082f51be3afc885462ab13ccc90` |
+| Annexe | 358 | `f7a728fb0d39b4bccbc4c4c92dffea66a489ca40ecb81182c9af748c4c211623` |
+
+Publier le plan **4 puis 1** au premier passage. Vérifier séparément l’ordre enregistré, l’ordre affiché et les empreintes des aperçus restitués. Le jeu ancien à vues identiques demeure la référence de stress en volume. Le plafond de **24 Mo** est conservé.
+
 ## Exécution après autorisation
 
-Chiffrage pour le PDF synthétique de 15 200 000 octets, les dérivés à échelle 2 mesurés (pages 1–4 de 211 776, 231 364, 166 040 et 223 858 octets) et une annexe PDF vierge synthétique issue de `pdfVierge(2)` (358 octets). Confirmer l’empreinte et la taille des objets effectivement préparés avant de demander l’autorisation. Le rendu navigateur mesure les octets et le temps. La fidélité du rendu reste à prouver par le validateur serveur.
+La première fenêtre utilise le jeu local épinglé ci-dessus. L’enveloppe est séparée du passage multipage. Le rendu navigateur et le validateur serveur doivent encore être comparés sur la Preview réelle.
 
 | Campagne séparée | Objets admis et volume nominal | Tentatives négatives et nettoyage |
 | --- | --- | --- |
-| Minimale | 4 objets, PDF + pages 4 et 1 + annexe. Total 15 635 992 octets pour ces fixtures. Plafond proposé de 24 Mo pour les objets valides. | Au plus 4 tentatives isolées (chemin, taille, expiration, écrasement). Au plus 4 suppressions d’objets valides. Arrêt et autorisation séparée si une tentative négative crée un objet. |
-| Multipage | 6 objets, PDF + pages 4, 1, 3 et 2 + annexe. Total 16 033 396 octets pour ces fixtures. Ce volume sert à fixer le plafond au moment de la demande d’autorisation. | 0 nouvelle tentative négative par défaut. Au plus 6 suppressions conditionnelles d’objets valides. |
+| Minimale | 4 objets, PDF + pages 4 et 1 + annexe. Total mesuré de 5 001 838 octets pour le jeu à pages distinctes. Plafond proposé de 24 Mo pour les objets valides. | Aucun essai négatif dans cette première fenêtre. Au plus 4 suppressions conditionnelles d’objets valides. |
+| Multipage | 6 objets, PDF + pages 4, 1, 3 et 2 + annexe. Total mesuré de 5 001 956 octets. L’ouverture du passage multipage reste à autoriser. | 0 nouvelle tentative négative par défaut. Au plus 6 suppressions conditionnelles d’objets valides. |
 
 Pour chaque campagne, relever séparément les lectures à l’origine et les HEAD, la vérification des plages et téléchargements, les PUT fichiers réussis ou refusés, les écritures conditionnelles du catalogue, les suppressions et leurs vérifications. Le compteur fournisseur inclut des appels de catalogue et de réconciliation en plus des objets. Fixer l’enveloppe d’opérations à partir du montage qui sera réellement testé, puis contrôler la réserve voulue de 30 % avant autorisation. Garder la Preview protégée et commencer sans callback. Chaque essai a son propre chemin et le rejeu automatique reste désactivé.
 
@@ -60,6 +76,10 @@ Les 27 cas passent. Le PDF de 15,2 Mo a été inspecté en 958 ms. La qualificat
 La lecture d’un original privé accepte un HEAD authentifié, puis un seul intervalle explicite par GET avec le même `If-Match`. Le serveur refuse le multi-range, borne la plage à 4 000 000 octets, vérifie `Content-Range`, le nombre réel d’octets, le type et l’ETag à l’origine et revérifie les droits avant envoi. Un fournisseur qui retourne le fichier entier à la place de la plage fait échouer la lecture. Le test utilise le SDK 2.4.0 et un transport local intercepté. La preuve réelle est à collecter en recette.
 
 **Arrêt immédiat** si la cible diverge, un objet en quarantaine devient public, une signature ou un ETag est incohérent, une limite est dépassée ou le nettoyage devient indémontrable. Geler les mutations, conserver la liste expurgée des seules fixtures et utiliser le lecteur en lecture seule compatible avec la version et les champs réellement persistés. Après V3, rester sur le contrat V3 courant. Attendre l’expiration de tous les jetons directs émis avant le gel et réconcilier la quarantaine à l’origine avant toute réouverture.
+
+### Dernier contrôle hors fournisseurs, 13 décembre 2026
+
+Le rejeu avec le SDK 2.4.0 a confirmé les refus avant transport pour une cible étrangère, la validation de la notification signée, l’exigence d’une plage et d’un ETag conformes à l’origine et la désactivation des retries vérifiés. Le lecteur de secours V3 préserve le catalogue en lecture seule et refuse la finalisation. La fenêtre distante proposée conserve les deux passages distincts, dépôt synthétique d’abord, notification ensuite sur autorisation séparée. Exiger la preuve indépendante du store et l’enveloppe chiffrée relevée depuis le tableau de bord avant d’ouvrir une fenêtre d’essai.
 
 ### Rejeu local de qualification
 
