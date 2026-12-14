@@ -42,7 +42,7 @@ Utiliser le nouveau jeu vérifié dans `D:/Marie/FamillesRurales-reprise-locale/
 | Page 3 | 60 | `21476d833ddbc51e09c779242cefc3af50af7082f51be3afc885462ab13ccc90` |
 | Annexe | 358 | `f7a728fb0d39b4bccbc4c4c92dffea66a489ca40ecb81182c9af748c4c211623` |
 
-Publier le plan **4 puis 1** au premier passage. Vérifier séparément l’ordre enregistré, l’ordre affiché et les empreintes des aperçus restitués. Le jeu ancien à vues identiques demeure la référence de stress en volume. Le plafond de **24 Mo** est conservé.
+Les quatre empreintes ont été reproduites à l’identique par le paquet Linux avec libwebp 1.6.0. Cette preuve locale rapproche l’ordre des sorties du prochain essai connecté. Publier le plan **4 puis 1** au premier passage. Vérifier séparément l’ordre enregistré, l’ordre affiché et les empreintes des aperçus restitués. Le jeu ancien à vues identiques demeure la référence de stress en volume. Le plafond de **24 Mo** est conservé.
 
 ## Exécution après autorisation
 
