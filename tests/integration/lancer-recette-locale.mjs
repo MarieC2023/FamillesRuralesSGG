@@ -12,10 +12,10 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale } = {}) {
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue } = {}) {
   assert(['ADMIN', 'MANAGER', 'SUPER_ADMIN'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
-  const fixture = await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
+  const fixture = fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
   const { catalogue, octets } = preparerMigrationSynthetique()
   if (titresMetier && !catalogueRecupere) {
     const titres = {
@@ -59,6 +59,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
     }
   }
   const memoire = portMemoire(catalogueRecupere ?? catalogue)
+  const stockagePersistant = ouvrirCatalogue && await ouvrirCatalogue(catalogueRecupere ?? catalogue,octets)
   const reference = pdfVierge(2)
   const datesDepots = new Map()
   let origine
@@ -96,7 +97,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       }
       return { octets: contenu, mediaType: 'application/pdf' }
     },
-    ouvrirStockage: () => ({
+    ouvrirStockage: () => stockagePersistant ?? ({
       ...memoire, modeCatalogue,
       async lireFichier(chemin) { return octets.has(chemin) ? new Response(octets.get(chemin)).body : null },
       async deposerFichier(chemin, contenu) {
@@ -111,5 +112,5 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       }
     })
   })
-  return { hote, origine, fixture, releverCatalogue: memoire.lireEtat }
+  return { hote, origine, fixture, releverCatalogue: stockagePersistant?.lireEtat ?? memoire.lireEtat }
 }
