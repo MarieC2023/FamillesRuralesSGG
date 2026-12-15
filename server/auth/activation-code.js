@@ -43,11 +43,13 @@ export async function emettreActivation(client, cle, titulaire) {
 
 async function consulter(client, reference) {
   const { rows:[activation] } = await client.query(`
-    SELECT a.titulaire_id, a.empreinte FROM app_auth.code_activation a
+    SELECT a.titulaire_id, a.empreinte, a.consomme_le IS NOT NULL AS consomme,
+           clock_timestamp() >= a.expire_le AS expire,
+           a.revoque_le IS NULL AND a.revision_acces = p.revision_acces
+             AND p.etat = 'invite' AS utilisable
+    FROM app_auth.code_activation a
     JOIN app_auth.profil_securite p ON p.user_id = a.titulaire_id
-    WHERE a.id = $1 AND a.consomme_le IS NULL AND a.revoque_le IS NULL
-      AND clock_timestamp() < a.expire_le AND a.revision_acces = p.revision_acces
-      AND p.etat = 'invite' AND p.role IN ('ADMIN','MANAGER')
+    WHERE a.id = $1 AND p.role IN ('ADMIN','MANAGER')
   `, [reference])
   return activation
 }
@@ -66,12 +68,17 @@ export async function activerAvecCode(pool, { config, cle, ip, reference, code, 
   const chiffres = code.replace('-', '')
   const attendu = empreinte(cle, reference, activation.titulaire_id, chiffres)
   if (!timingSafeEqual(activation.empreinte, attendu)) return { etat:'invalide' }
+  // Révéler l’état seulement à qui possède le code, après les mêmes compteurs.
+  if (activation.consomme) return { etat:'invalide', motif:'ACTIVATION_DEJA_UTILISEE' }
+  if (activation.expire) return { etat:'invalide', motif:'ACTIVATION_EXPIREE' }
+  if (!activation.utilisable) return { etat:'invalide' }
   const hash = await choisirMotDePasse()
 
   return dansTransaction(pool, async client => {
     const { rows:[profil] } = await client.query(`
-      SELECT user_id, revision_acces FROM app_auth.profil_securite
-      WHERE user_id = $1 AND etat = 'invite' AND role IN ('ADMIN','MANAGER') FOR UPDATE
+      SELECT p.user_id, p.revision_acces, u.username FROM app_auth.profil_securite p
+      JOIN app_auth."user" u ON u.id = p.user_id
+      WHERE p.user_id = $1 AND p.etat = 'invite' AND p.role IN ('ADMIN','MANAGER') FOR UPDATE OF p
     `, [activation.titulaire_id])
     if (!profil) return { etat:'invalide' }
     const { rowCount } = await client.query(`
@@ -95,6 +102,6 @@ export async function activerAvecCode(pool, { config, cle, ip, reference, code, 
       INSERT INTO app_auth.journal_securite (operation_id, acteur_id, cible_id, action, resultat)
       VALUES ($1, $2, $2, 'compte_active', 'reussi')
     `, [randomUUID(), profil.user_id])
-    return { etat:'active' }
+    return { etat:'active', identifiant: profil.username }
   })
 }

@@ -29,6 +29,9 @@ async function appelApi(url, { corps, signal, method = corps === undefined ? 'GE
 }
 
 export function messageAuth(erreur) {
+  if (erreur?.code === 'ACTIVATION_EXPIREE') return 'Ce code a expiré. Demandez une nouvelle invitation.'
+  if (erreur?.code === 'ACTIVATION_DEJA_UTILISEE') return 'Ce code a déjà été utilisé. Connectez-vous avec votre mot de passe personnel.'
+  if (erreur?.code === 'ACTIVATION_INVALIDE') return 'Le code est incorrect ou a été remplacé. Vérifiez le lien et le dernier code reçus.'
   if (erreur?.statut === 429) return erreur.delai > 0
     ? `Trop de tentatives. Réessayez dans ${erreur.delai} secondes.`
     : 'Trop de tentatives. Réessayez plus tard.'
@@ -53,7 +56,7 @@ export async function authentifierAdministration({ etape, identifiant, valeur, s
     const uri = URL.parse(resultat.totpURI)
     const cle = uri?.protocol === 'otpauth:' && uri.hostname === 'totp' && uri.searchParams.get('secret')
     if (!cle || !Array.isArray(resultat.backupCodes)) throw new ErreurAuth(503)
-    return { etape: 'totp', configuration: { cle, codes: resultat.backupCodes } }
+    return { etape: 'totp', configuration: { uri: resultat.totpURI, cle, codes: resultat.backupCodes } }
   } else if (etape === 'totp') {
     const resultat = await appelAuth('/two-factor/verify-totp', { corps: { code: valeur }, signal })
     if (resultat.etape !== 'connecte') throw new ErreurAuth(503)

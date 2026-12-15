@@ -296,7 +296,8 @@ async function activerInvitation(runtime, request) {
     choisirMotDePasse: () => hashPassword(corps.password)
   })
   if (resultat.etat === 'limite') return limite(resultat.attente)
-  return resultat.etat === 'active' ? json({ ok: true }) : identifiantsInvalides()
+  if (resultat.etat === 'active') return json({ ok: true, identifiant: resultat.identifiant })
+  return json({ erreur: resultat.motif ?? 'ACTIVATION_INVALIDE' }, 401)
 }
 
 async function sessionPublique(runtime, request) {

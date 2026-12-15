@@ -18,7 +18,9 @@ html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable;
 }
 .gestion-connexion::backdrop { background: color-mix(in srgb, var(--color-text) 55%, transparent); backdrop-filter: blur(2px); }
 .gestion-connexion .logo-modale { display: block; width: min(205px, 72%); height: auto; margin: 0 0 14px; }
-.gestion-connexion h2 { color: var(--color-text); font: 700 clamp(1.6rem, 5vw, 2rem)/1.2 var(--font-titre); margin: 0 0 6px; }
+.activation-invitation { display: grid; place-items: center; min-height: 100dvh; padding: 12px; }
+.activation-invitation .gestion-connexion { position: relative; inset: auto; max-height: none; width: min(460px, 100%); }
+.gestion-connexion :is(h1,h2) { color: var(--color-text); font: 700 clamp(1.6rem, 5vw, 2rem)/1.2 var(--font-titre); margin: 0 0 6px; }
 .gestion-connexion p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .gestion-connexion button { font: inherit; cursor: pointer; }
 .gestion-connexion :is(button,input,summary):focus-visible { outline: 3px solid var(--color-text); outline-offset: 3px; }
@@ -31,6 +33,12 @@ html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable;
 .gestion-connexion .champ-secret input { padding-right: 50px; }
 .gestion-connexion .champ-secret button { position: absolute; width: 44px; height: 44px; top: 1px; right: 2px; display: grid; place-items: center; border: 0; border-radius: var(--rayon-bouton); color: var(--color-text); background: transparent; }
 .gestion-connexion .principal { margin-top: 14px; }
+.gestion-connexion fieldset { display: grid; min-width: 0; }
+.gestion-connexion .progression-auth { font-weight: 700; }
+.gestion-connexion .qr-auth { display: block; width: min(250px, 100%); height: auto; margin: 10px auto; }
+.gestion-connexion summary { cursor: pointer; font-weight: 700; margin-block: 8px; }
+.gestion-connexion .codes-recuperation { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 5px 16px; }
+.gestion-connexion .codes-recuperation code { color: inherit; overflow-wrap: anywhere; }
 .gestion-connexion .erreur { background: var(--color-background-opaque); border-left: 3px solid var(--color-error); padding: 8px 10px; color: var(--color-text); margin-top: 10px; }
 .gestion-connexion :is(.lien-aide,.secondaire) { color: var(--color-text); background: transparent; border: 0; font-weight: 700; padding: 8px 0; min-height: 44px; }
 .gestion-connexion :is(.lien-aide,.secondaire):hover { text-decoration: underline; }

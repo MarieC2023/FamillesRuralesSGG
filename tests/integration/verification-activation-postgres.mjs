@@ -82,7 +82,8 @@ test('activation persistante, rotation, concurrence et consommation atomique', a
   const activateurs = await Promise.all([tentative(deuxieme,'192.0.2.12',invitation,invitation.code),
     tentative(deuxieme,'192.0.2.13',invitation,invitation.code.replace('-',''))])
   assert.deepEqual(activateurs.map(x=>x.etat).sort(),['active','invalide'])
-  assert.equal((await tentative(deuxieme,'192.0.2.14',invitation,invitation.code)).etat,'invalide')
+  assert.deepEqual(await tentative(deuxieme,'192.0.2.14',invitation,invitation.code),
+    { etat:'invalide',motif:'ACTIVATION_DEJA_UTILISEE' })
   const { rows:[resultat] } = await deuxieme.query(`SELECT p.etat, p.revision_acces, a.password,
     p.user_id
     FROM app_auth.profil_securite p JOIN app_auth.account a ON p.user_id = a."userId" WHERE p.user_id = $1`,[id])
@@ -102,7 +103,8 @@ test('activation persistante, rotation, concurrence et consommation atomique', a
   await deuxieme.query(`INSERT INTO app_auth.code_activation
     (id, titulaire_id, revision_acces, empreinte, emis_le, expire_le)
     VALUES ($1,$2,0,$3,now() - interval '49 hours',now() - interval '1 hour')`,[reference,expire,empreinte])
-  assert.equal((await tentative(deuxieme,'192.0.2.15',{ reference },chiffres)).etat,'invalide')
+  assert.deepEqual(await tentative(deuxieme,'192.0.2.15',{ reference },chiffres),
+    { etat:'invalide',motif:'ACTIVATION_EXPIREE' })
 })
 
 async function exercerInvitationHttp(t, pool, runtime) {
@@ -111,13 +113,8 @@ async function exercerInvitationHttp(t, pool, runtime) {
   const direction = await inviter(pool,'ADMIN')
   const { rows:[titulaire] } = await pool.query('SELECT username FROM app_auth."user" WHERE id = $1',[direction])
   const password = 'Mot de passe fictif pour la direction'
-  await pool.query(`
-    INSERT INTO app_auth.account (id,"accountId","providerId","userId",password,"updatedAt")
-    VALUES ($1,$2::uuid::text,'credential',$2::uuid,$3,clock_timestamp())
-  `,[randomUUID(),direction,await hashPassword(password)])
-  await pool.query("UPDATE app_auth.profil_securite SET etat = 'actif' WHERE user_id = $1",[direction])
-
   const config = runtime?.config ?? configurationInvitationFictive()
+  const invitationDirection = await dansTransaction(pool,client => emettreActivation(client,config.cleActivation,direction))
   const auth = runtime?.auth ?? betterAuth(optionsBetterAuth({
     pool, origine:config.origine, authSecret:config.authSecret
   }))
@@ -129,6 +126,12 @@ async function exercerInvitationHttp(t, pool, runtime) {
       body:JSON.stringify(corps) }))
   }
   const post = (...args) => requete('POST', ...args)
+  const activation = '/api/auth/invitation/activer'
+  const activationDirection = await post(activation,{
+    reference:invitationDirection.reference,code:invitationDirection.code,password
+  })
+  assert.equal(activationDirection.status,200)
+  assert.deepEqual(await activationDirection.json(),{ ok:true,identifiant:titulaire.username })
   const connexion = await post('/api/auth/sign-in/username',{ username:titulaire.username, password })
   assert.equal(connexion.status,200)
   const cookie = connexion.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
@@ -145,7 +148,6 @@ async function exercerInvitationHttp(t, pool, runtime) {
   assert.equal(renouveler.status,200)
   const { invitation } = await renouveler.json()
   assert(invitation.reference !== invitationInitiale.invitation.reference)
-  const activation = '/api/auth/invitation/activer'
   const nouveau = 'Mot de passe fictif pour la restauration'
   const corps = { reference:invitation.reference, code:invitation.code, password:nouveau }
   assert.equal((await post(activation,corps,'','https://tiers.invalid')).status,403)
@@ -156,7 +158,10 @@ async function exercerInvitationHttp(t, pool, runtime) {
   assert.equal(resultat.status,200)
   assert.equal(resultat.headers.get('cache-control'),'no-store')
   assert.equal(resultat.headers.get('set-cookie'),null)
-  assert.equal((await post(activation,corps)).status,401)
+  assert.deepEqual(await resultat.json(),{ ok:true,identifiant })
+  const dejaUtilise = await post(activation,corps)
+  assert.equal(dejaUtilise.status,401)
+  assert.deepEqual(await dejaUtilise.json(),{ erreur:'ACTIVATION_DEJA_UTILISEE' })
   const sessionRestauration = await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })
   assert.equal(sessionRestauration.status,200)
   const restauration = sessionRestauration.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')

@@ -273,6 +273,22 @@ async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxI
   return { data, cookies, appel, profil, preuves, defis, traces, journal, jetons }
 }
 
+test('une configuration interrompue reprend avec une nouvelle clé puis garde le facteur validé', async () => {
+  const f = await histoire('SUPER_ADMIN', { enrollement: true })
+  const entree = { username: 'test_compte', password }
+  assert.equal((await f.appel('/sign-in/username', entree)).corps.etape, 'enrollement')
+  const premier = await f.appel('/two-factor/enable', { password })
+  assert.equal(premier.code, 200)
+  assert.equal((await f.appel('/api/admin/comptes', undefined, 'GET')).code, 403)
+  const reprise = await f.appel('/two-factor/enable', { password })
+  assert.equal(reprise.code, 200)
+  assert.ok(reprise.corps.totpURI !== premier.corps.totpURI, 'Nouvelle association provisoire')
+  assert.equal((await f.appel('/two-factor/verify-totp', { code: totp(reprise.corps.totpURI) })).code, 200)
+  assert.equal((await f.appel('/two-factor/enable', { password })).code, 403)
+  await f.appel('/sign-out')
+  assert.equal((await f.appel('/sign-in/username', entree)).corps.etape, 'totp')
+})
+
 const credentials = { username: ' Test_Compte ', password }
 
 test('une authentification commencée sous l’ancienne révision ne certifie pas la session créée par Better Auth', async () => {

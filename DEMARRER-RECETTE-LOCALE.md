@@ -18,7 +18,19 @@ Les comptes sont exclusivement synthétiques. Le mot de passe initial des trois 
 | 2 | Direction | `fixture_direction` |
 | 3 | Responsable restauration | `fixture_restauration` |
 
-Au premier accès Admin+, renseigner à nouveau le mot de passe quand le formulaire de configuration du second facteur l’affiche. Ajouter manuellement la clé affichée dans une application TOTP, sous un nom distinct tel que « Familles Rurales — recette locale », puis saisir le code à six chiffres. Choisir le mode TOTP basé sur le temps. Conserver les codes de récupération de recette séparément. Éviter les captures et rapports contenant la clé ou les codes. Cette clé synthétique reste valable au redémarrage, car les paramètres locaux de chiffrement et la configuration TOTP restent dans le volume. Une modification de compte effectuée pendant la recette est conservée.
+### Première connexion Admin+
+
+1. Confirmer le même mot de passe, puis sélectionner **Configurer la double authentification**.
+2. Scanner le QR avec une application d’authentification, sous un nom distinct tel que « Familles Rurales — recette locale ». Choisir le mode basé sur le temps si l’application le demande. Le panneau **Impossible de scanner le QR code ?** donne accès à la clé manuelle et à sa copie volontaire.
+3. Saisir le code à six chiffres. Après sa validation, conserver les codes de récupération de recette séparément, puis ouvrir le tableau de bord.
+
+Si une configuration a été interrompue avant validation, fermer la modale et cliquer de nouveau sur **Connexion**. Confirmer le mot de passe, scanner le nouveau QR et retirer l’ancienne entrée provisoire du téléphone si elle avait été ajoutée. Une configuration déjà confirmée est conservée. Les accès suivants demandent directement le code à six chiffres. Les paramètres locaux de chiffrement et le facteur confirmé persistent dans le volume.
+
+Éviter toute capture montrant le QR, la clé ou les codes de récupération.
+
+### Activation Direction et Responsable restauration
+
+Ouvrir le lien d’invitation, saisir le code à huit chiffres remis par l’administration et choisir un mot de passe personnel. Le code expire après 48 heures ou après la première activation, et une nouvelle invitation remplace la précédente. Le formulaire ouvre l’administration selon les droits du compte dès que la connexion est confirmée. Si seule l’activation a abouti, utiliser **Retour au site pour vous connecter**, puis **Connexion** avec l’identifiant remis. Les connexions suivantes utilisent l’identifiant et le mot de passe.
 
 ## Arrêter et reprendre
 
