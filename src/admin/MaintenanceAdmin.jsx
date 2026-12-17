@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { sourceDocuments } from './documents/clientDocuments.js'
 import Icone from '@/components/partials/Icone'
+import ArchivesMaintenance from './ArchivesMaintenance.jsx'
 
 const dates = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })
 const tailles = new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 2 })
-const etats = { operationnel: 'Opérationnel', avertissement: 'Avertissement', incident: 'Incident', non_verifie: 'Non vérifié' }
+const etats = { operationnel: 'Opérationnel', avertissement: 'Attention', incident: 'Incident', non_verifie: 'Non vérifié' }
 const services = {
   sitePublic: ['Site public', 'Aucun contrôle indépendant du site public n’a été relevé.'],
   api: ['API', 'Cette réponse provient du point de contrôle réservé à Admin+.'],
-  neon: ['Neon', 'Aucun contrôle de disponibilité indépendant de Neon n’a été relevé.'],
-  blob: ['Vercel Blob', 'Aucun contrôle direct des fichiers, du quota ou de l’origine Blob n’a été relevé.']
+  neon: ['Base de données', 'Aucun contrôle de disponibilité indépendant de Neon n’a été relevé.'],
+  blob: ['Stockage', 'Aucun contrôle direct des fichiers, du quota ou de l’origine Blob n’a été relevé.']
 }
 const repartition = { originaux: 'Originaux', visuelsOptimises: 'Visuels optimisés', archives: 'Anciennes versions seules',
   corbeille: 'Corbeille seule', autres: 'Autres objets du catalogue' }
@@ -54,10 +55,11 @@ function exporter(rapport, actions) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function MaintenanceAdmin() {
+export default function MaintenanceAdmin({ journal }) {
   const [rapport, setRapport] = useState(null)
   const [chargement, setChargement] = useState(true)
   const [cycle, setCycle] = useState(0)
+  const [archives, setArchives] = useState(false)
   useEffect(() => {
     const controleur = new AbortController()
     sourceDocuments.maintenance(controleur.signal).then(resultat => {
@@ -72,6 +74,7 @@ export default function MaintenanceAdmin() {
 
   const actions = rapport ? recommandations(rapport) : []
   return <section aria-label="Maintenance Admin+" className="gestion-maintenance">
+    {archives && <ArchivesMaintenance fermer={() => setArchives(false)} />}
     <div className="gestion-entete-vue">
       <h2>Rapport de maintenance</h2>
       <div className="gestion-commandes-compte">
@@ -84,23 +87,31 @@ export default function MaintenanceAdmin() {
           onClick={() => exporter(rapport, actions)}>Exporter le rapport</button>
       </div>
     </div>
+    {journal?.journal?.length > 0 && <details className="gestion-carte">
+      <summary>Journal technique récent</summary>
+      <ul className="gestion-liste">{journal.journal.map(event => <li key={event.source + ':' + event.id}>
+        <span>{event.source === 'comptes' ? 'Comptes' : 'Documents'} · {event.action.replaceAll('_', ' ')}</span>
+        <time dateTime={event.at}>{date(event.at)}</time>
+      </li>)}</ul>
+    </details>}
     {chargement ? <p role="status">Lecture du rapport de maintenance.</p> : !rapport ? <p role="alert">Rapport indisponible.</p> :
       <div className="gestion-cartes gestion-technique">
-        <section className="gestion-carte">
+        <section className="gestion-carte gestion-maintenance-etat">
           <h3><Icone nom="horloge" /> État du site</h3>
-          {Object.entries(services).map(([id, [nom, detail]]) => {
+          <div className="gestion-maintenance-services">{Object.entries(services).map(([id, [nom, detail]]) => {
             const service = rapport.services[id]
             return <details key={id}><summary>{nom} <span className="gestion-statut" data-etat={service.etat}>
               {etats[service.etat]}</span></summary>
               <p>{detail}</p><p>Dernier contrôle · {date(service.controleAu)}</p>
             </details>
-          })}
+          })}</div>
         </section>
         <section className="gestion-carte">
           <h3>Mises à jour</h3>
           <p>Révision déployée · {rapport.revisionDeployee ? <code>{rapport.revisionDeployee}</code> : 'Non renseignée'}</p>
           <p>Surveillance des versions et des vulnérabilités · {etats[rapport.misesAJour.etat]}</p>
-          <p>Les mises à jour passent par les contrôles de recette avant publication.</p>
+          <p>Dernier contrôle · {date(rapport.misesAJour.controleAu)}</p>
+          <p>Le relevé des dépendances et des avis de sécurité reste à renseigner.</p>
         </section>
         <section className="gestion-carte">
           <h3>Sauvegardes et restauration</h3>
@@ -111,8 +122,10 @@ export default function MaintenanceAdmin() {
         </section>
         <section className="gestion-carte">
           <h3>Gestion du stockage</h3>
+          <button type="button" className="mb-2" onClick={() => setArchives(true)}>Consulter les archives</button>
           <p>Catalogue · {volume(rapport.stockage.octetsCatalogue)}</p>
-          <p>Capacité fournisseur · {volume(rapport.stockage.quotaOctets)}</p>
+          <p>{rapport.stockage.quotaOctets === null ? 'Capacité fournisseur non mesurée.' :
+            'Capacité fournisseur · ' + volume(rapport.stockage.quotaOctets)}</p>
           {rapport.stockage.quotaOctets > 0 && rapport.stockage.octetsPhysiques !== null && <progress
             aria-label="Utilisation du quota fournisseur" value={rapport.stockage.octetsPhysiques} max={rapport.stockage.quotaOctets} />}
           <dl className="gestion-mesures">{Object.entries(repartition).map(([id, nom]) => <div key={id}>

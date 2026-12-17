@@ -63,7 +63,7 @@ test('deux instances concurrentes ne dupliquent ni la notification ni sa lecture
   const { id: notification } = commun.lireEtat().notificationsMetier.evenements[0]
   const contexte = { acteur, autoriserAlerte:async () => true }
   await Promise.all(deuxInstancesEnConcurrence().map(port => marquerAlertesLues(port,contexte,[notification],date)))
-  assert.deepEqual(commun.lireEtat().notificationsMetier.lectures,[{ id:notification, acteur }])
+  assert.deepEqual(commun.lireEtat().notificationsMetier.lectures,[{ id:notification, acteur, lueLe:date }])
   assert.equal(commun.lireEtat().revision,catalogue.revision+2)
   assert.equal(commun.traces.filter(trace=>trace === 'ecriture-conditionnelle').length,4)
 })

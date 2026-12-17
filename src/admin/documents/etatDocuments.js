@@ -12,7 +12,13 @@ export const vuesStatut = {
 }
 
 export function correspondAuStatut(document, statut) {
-  return !document.trashedAt && (!statut || document[statut] === true)
+  if (document.trashedAt) return false
+  return !statut || statutPrincipal(document) === statut
+}
+
+export function statutPrincipal(document) {
+  if (document.retire && !document.programme && !document.publicationFuture) return 'expire'
+  return document.statut === undefined ? filtresDocuments.find(([cle]) => document[cle])?.[0] ?? null : document.statut
 }
 
 export function bilanCorbeille(documents) {

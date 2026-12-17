@@ -73,7 +73,7 @@ export function creerCompositionLocale(qualifier) {
       const sourcesParId = new Map(sources.map(source=>[source.id,source]))
       exiger(pages.every(page=>sourcesParId.get(page.fichier)?.usage === 'visuel') &&
         annexes.every(id=>sourcesParId.get(id)?.usage === 'annexe'))
-      return rattacherRendusLocaux(stockage,options,{ sources,selection:pages,annexes })
+      return rattacherRendusLocaux(stockage,options,{ sources,selection:pages,annexes,nommer:true })
     }
   }
 }

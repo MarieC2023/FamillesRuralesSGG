@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
+import { createHash } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { ouvrir } from './navigateur-local.mjs'
+import { setTimeout as pause } from 'node:timers/promises'
 import { creerHoteDocumentaire } from './hote-documentaire.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { password } from '../auth/fixture-integration.mjs'
 import { pdfVierge } from '../documents/fixtures-migration.mjs'
 
 const racine = process.env.FR_REFERENCE_PUBLIQUE
-const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
+async function attendre(condition, libelle) {
+  const fin = Date.now() + 15000
+  while (Date.now() < fin) {
+    const resultat = await condition().catch(() => null)
+    if (resultat) return resultat
+    await pause(120)
+  }
+  assert.fail(libelle)
+}
 const routes = [['accueil', '/'], ['loisirs', '/AccueilDeLoisirs'], ['periscolaire', '/Periscolaire'],
   ['restauration', '/RestaurantScolaire'], ['equipe', '/TeamAnim'], ['benevoles', '/Benevoles'], ['contact', '/Contact'],
   ['introuvable', '/page-inconnue']]
@@ -33,14 +43,17 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
     origines.push(['candidat', origine])
   }
 
-  const { envoyer, evaluer, capture } = await ouvrirChromeRecette(t)
+  const moteur = process.env.FR_MOTEUR_PUBLIC === 'firefox' ? 'firefox' : 'chrome'
+  const navigateur = await ouvrir(t, moteur)
+  const { envoyer, capture } = navigateur
+  const evaluer = expression => navigateur.evaluer(expression, true)
   const reference = new Map()
   let telechargements = 0
-  await envoyer('Page.enable')
+  if (moteur === 'chrome') await envoyer('Page.enable')
   for (const [mode, origine] of origines) {
     for (const [nom, chemin] of routes) {
-      await envoyer('Page.navigate', { url: origine + chemin })
-      await attendre(() => evaluer('Boolean(document.querySelector("main h1") && document.querySelector("footer"))'), 'Page ' + nom)
+      await navigateur.naviguer(origine + chemin)
+      await attendre(() => evaluer('location.origin === ' + JSON.stringify(origine) + ' && location.pathname === ' + JSON.stringify(chemin) + ' && Boolean(document.querySelector("main h1") && document.querySelector("footer"))'), 'Page ' + nom)
       if (mode === 'candidat') await attendre(() => evaluer('!document.querySelector(".plannings [aria-busy=true]")'), 'Projection chargée')
       await evaluer('document.querySelectorAll("main img[loading=lazy], footer img[loading=lazy]").forEach(img => { img.loading = "eager" })')
       await attendre(() => evaluer(`Array.from(document.querySelectorAll('main img, footer img'))
@@ -55,7 +68,8 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
           images: racines.flatMap(e => Array.from(e.querySelectorAll('img')).map(img =>
             [new URL(img.src).pathname, img.alt,
               new URL(img.src).origin === location.origin ? img.naturalWidth : null,
-              new URL(img.src).origin === location.origin ? img.naturalHeight : null])),
+              new URL(img.src).origin === location.origin ? img.naturalHeight : null,
+              Math.round(img.getBoundingClientRect().width), Math.round(img.getBoundingClientRect().height)])),
           liens: racines.flatMap(e => Array.from(e.querySelectorAll('a[href]')).map(a =>
             [a.getAttribute('href'), a.textContent.trim(), a.hasAttribute('download')])),
           nav: Array.from(document.querySelectorAll('nav a[href]')).filter(a => a.getAttribute('href') !== '/administration')
@@ -71,6 +85,24 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
         await evaluer('document.querySelector(".planning-miniature-container").click()')
         await attendre(() => evaluer('Boolean(document.querySelector(".modal-overlay .carousel img"))'), 'Agrandissement ' + nom)
         await capture(mode + '-agrandissement-' + nom)
+        if (mode === 'candidat') {
+          const dimensions = JSON.parse(await evaluer('JSON.stringify([innerWidth, innerHeight])'))
+          assert.equal(await evaluer(`[...document.querySelectorAll('.planning-agrandissement[open] button')]
+            .some(bouton => bouton.textContent.trim() === 'Zoom')`), false)
+          for (const [orientation, largeur, hauteur] of [['portrait', 390, 844], ['paysage', 844, 390]]) {
+            await navigateur.taille(largeur, hauteur)
+            await attendre(() => evaluer(`(() => {
+              const image = document.querySelector('.planning-agrandissement[open] img');
+              if (!image?.naturalWidth || innerWidth !== ${largeur} || innerHeight !== ${hauteur}) return false;
+              const cadre = image.closest('.carousel');
+              const dimensions = image.getBoundingClientRect();
+              return dimensions.width <= cadre.clientWidth + 1 && dimensions.height <= cadre.clientHeight + 1 &&
+                Math.abs(dimensions.width / dimensions.height - image.naturalWidth / image.naturalHeight) < 0.02;
+            })()`), 'Proportions conservées en ' + orientation + ' sur ' + nom)
+            await capture('fin-recette-' + nom + '-' + orientation)
+          }
+          await navigateur.taille(...dimensions)
+        }
         await evaluer('document.querySelector(".modal-overlay .close-btn").click()')
         await attendre(() => evaluer('!document.querySelector(".modal-overlay")'), 'Fermeture agrandissement')
       }
@@ -92,9 +124,25 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
           telechargements++
         }
       }
+      if (mode === 'candidat' && moteur === 'firefox') {
+        const liens = JSON.parse(await evaluer(`JSON.stringify([...document.querySelectorAll('main a[download]')]
+          .map(lien => lien.getAttribute('href')).filter(href => href.startsWith('/docs/')))`))
+        for (const href of liens) {
+          const attendu = await readFile(join(racine, 'docs', basename(href)))
+          const resultat = JSON.parse(await evaluer(`fetch(${JSON.stringify(href)}).then(async reponse => {
+            const octets = await reponse.arrayBuffer();
+            const empreinte = await crypto.subtle.digest('SHA-256', octets);
+            return JSON.stringify([reponse.status, octets.byteLength,
+              [...new Uint8Array(empreinte)].map(x => x.toString(16).padStart(2, '0')).join('')]);
+          })`))
+          assert.deepEqual(resultat, [200, attendu.length, createHash('sha256').update(attendu).digest('hex')], nom + ' ' + href)
+          telechargements++
+        }
+      }
     }
   }
-  if (process.env.FR_TELECHARGEMENTS) {
+  if (moteur === 'firefox') assert.equal(telechargements, 16)
+  if (moteur === 'chrome' && process.env.FR_TELECHARGEMENTS) {
     assert.equal(telechargements, 16)
     const origine = origines.at(-1)[1]
     await envoyer('Page.navigate', { url: origine + '/' })
@@ -124,6 +172,11 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
     assert.equal(await evaluer('document.querySelector("#document-fichier").files[0].name'), 'dossier-local.pdf')
     await evaluer('document.querySelector("button[value=apercu]").click()')
     await attendre(() => evaluer('Boolean(document.querySelector(".atelier-documents-apercu object"))'), 'Aperçu privé du dossier')
+    assert.equal(await evaluer('document.querySelector("#document-titre").value'), 'dossier-local')
+    await evaluer('document.querySelector(".atelier-documents-apercu details").open = true')
+    const bilanPdf = await evaluer('document.querySelector(".atelier-documents-apercu details").innerText')
+    assert(bilanPdf.includes('dossier-local.pdf') && bilanPdf.includes('Format du document') &&
+      bilanPdf.includes('PDF') && !bilanPdf.includes('optimisé') && !bilanPdf.includes('WebP'))
     await evaluer('document.querySelector("button[value=publier]").click()')
     await attendre(() => evaluer('document.querySelector(".atelier-documents [role=status]")?.textContent === "Publication enregistrée."'), 'Publication du dossier')
     for (const [index, chemin] of ['/', '/Periscolaire', '/AccueilDeLoisirs'].entries()) {

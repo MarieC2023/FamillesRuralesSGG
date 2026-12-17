@@ -5,11 +5,11 @@ import { executerIntention } from './operations.js'
 import { uuidValide } from './referentiel.js'
 
 const MAX_CORPS = 4096
-const ACTIONS = new Set(['publier', 'retirer', 'retirer_urgence', 'annuler_programmation', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'])
+const ACTIONS = new Set(['publier', 'retirer', 'retirer_urgence', 'annuler_programmation', 'abandonner_brouillon', 'mettre_corbeille', 'restaurer', 'recuperer_version', 'confirmer_validite', 'supprimer_definitivement'])
 const STATUTS = new Map([
   ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['CORBEILLE_EXPIREE', 409],
-  ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409],
+  ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409], ['BROUILLON_A_CONSERVER', 409],
   ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
   ['VERSION_INDISPONIBLE', 404], ['BROUILLON_A_CONFIRMER', 409],
   ['DOCUMENT_PERMANENT_PROTEGE', 422], ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
@@ -39,9 +39,11 @@ async function lireCommande(request) {
     if (!commande || !ACTIONS.has(commande.action) || !uuidValide(commande.documentId) ||
         !Number.isSafeInteger(commande.version) || commande.version < 1) return null
     const champs = ['action', 'documentId', 'version']
-    if (commande.action === 'publier') champs.push('startAt', 'endAt')
+    if (commande.action === 'publier') champs.push('startAt', 'endAt', 'remplacerProgrammation')
+    if (commande.action === 'retirer') champs.push('debutPublication')
     if (['supprimer_definitivement', 'retirer_urgence'].includes(commande.action)) champs.push('confirmer')
     if (commande.action === 'recuperer_version') champs.push('versionSource', 'remplacerBrouillon')
+    if (['restaurer', 'supprimer_definitivement'].includes(commande.action)) champs.push('versionCorbeille')
     return Object.keys(commande).every(champ => champs.includes(champ)) ? commande : null
   } catch (erreur) {
     if (erreur instanceof ErreurDocumentaire) throw erreur
@@ -79,7 +81,9 @@ export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrir
             commande.action === 'supprimer_definitivement' && contexte.confirmationDocumentNecessaire) {
           const { catalogue } = await lireCatalogueOrigine(stockage)
           const document = catalogue.documents[commande.documentId]
-          if (document?.trash && document.version === commande.version &&
+          const element = commande.versionCorbeille ? document?.anciennesVersions?.some(
+            version => version.corbeille && version.id === commande.versionCorbeille) : document?.trash
+          if (element && document.version === commande.version &&
             await contexte.confirmationDocumentNecessaire({ categorie:document.category, slot:document.slot })) {
             return json(403, { erreur:'PREUVE_COMPTE_ANCIENNE' })
           }

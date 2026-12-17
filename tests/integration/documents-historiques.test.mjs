@@ -85,10 +85,11 @@ test('un PDF historique partagé change sur ses trois pages, puis retrouve sa ve
   await verifierTelechargements()
   maintenant = startAt
   await verifierTelechargements(nouveau)
-  const archives = await (await appeler(endpoint + '/versions')).json()
-  assert.equal(archives.length, 1)
+  assert.equal((await appeler(endpoint + '/versions')).status, 403)
+  const { versionPrecedente } = await (await appeler(endpoint)).json()
+  assert(versionPrecedente?.id)
   const restaure = await ecrire(base + '/actions', 'POST', { action: 'recuperer_version', documentId: document.id,
-    version: publie.version, versionSource: archives[0].id, remplacerBrouillon: true })
+    version: publie.version, versionSource: versionPrecedente.id, remplacerBrouillon: true })
   await publier(restaure.version)
   await verifierTelechargements()
   const coupon = liste.find(doc => doc.slot === 'coupon-inscription')

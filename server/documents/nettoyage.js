@@ -4,7 +4,7 @@ import { identifiantsChemin, JOUR_MS } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { memoriserVisuel } from './visuels-publics.js'
 import { normaliserPublication } from './regles.js'
-import { versionsRecuperables } from './versions.js'
+import { premierePublication, versionsRecuperables } from './versions.js'
 
 function candidatValide(objet) {
   const cible = identifiantsChemin(objet?.pathname)
@@ -59,6 +59,7 @@ export async function preparerVersionsExpirees(stockage, { maintenant, limite })
       for (const [id, source] of cibles.slice(0, limite)) {
         memoriserVisuel(catalogue, id, source, maintenant)
         const document = source.trash ? { ...source } : normaliserPublication(source, maintenant, true)
+        if (document.current) document.premierePublicationAt ??= premierePublication(document, document.current)
         const valides = versionsRecuperables(document, maintenant)
         for (const archive of document.anciennesVersions ?? []) {
           if (!valides.includes(archive)) {

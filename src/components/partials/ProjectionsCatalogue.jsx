@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import CardDocument from './CardDocument'
+import LinkDoc from './LinkDoc'
+import PlanningCarrousel from './PlanningCarrousel'
+import { imagesPublication } from './imagesPublication.js'
 import { CATEGORIES_DOCUMENTAIRES } from '../../../shared/categories-documentaires.js'
-
-const categorieRestauration = ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures']
 
 function fichiersPublication(document) {
   const href = document.href ?? '/api/documents/' + document.id
@@ -23,7 +24,23 @@ export function CartesPubliques({ publications, afficherVisuel = true }) {
   </div>)}</div>
 }
 
-export default function ProjectionsCatalogue({ emplacement, enfantsHistoriques }) {
+export function VisuelsPublications({ publications, titre, modeAdministration }) {
+  const groupes = titre ? [{ id: titre, titre, publications }] :
+    publications.map(publication => ({ id: publication.id, titre: publication.title, publications: [publication] }))
+  return groupes.map(groupe => {
+    const images = groupe.publications.flatMap(imagesPublication)
+    const liens = groupe.publications.flatMap(publication =>
+      fichiersPublication(publication).slice(imagesPublication(publication).length ? 1 : 0))
+    return <div key={groupe.id}>
+      {!images.length && <h3 className="planning-titre">{groupe.titre}</h3>}
+      {images.length > 0 && <PlanningCarrousel titre={groupe.titre} images={images} modeAdministration={modeAdministration} />}
+      {liens.length > 0 && <ul aria-label="Documents à télécharger">{liens.map(({ href, label }) =>
+        <li key={href}><LinkDoc href={href} label={label} /></li>)}</ul>}
+    </div>
+  })
+}
+
+export default function ProjectionsCatalogue({ emplacement, categorie, titre, enfantsHistoriques, presentation = 'documents' }) {
   const [donnees, setDonnees] = useState(null)
   const [indisponible, setIndisponible] = useState(false)
   const active = Boolean(document.querySelector('meta[name="catalogue-public"][content="actif"]'))
@@ -38,27 +55,30 @@ export default function ProjectionsCatalogue({ emplacement, enfantsHistoriques }
       if (!reponse.ok) throw new Error('Publications indisponibles')
       return reponse.json()
     }
-    const chargement = emplacement === 'restauration' ?
-      Promise.all(categorieRestauration.map(categorie => lire('categorie=' + categorie)))
-        .then(sources => ({ publications: sources.flat(), rubriques: [] })) :
-      lire('emplacement=' + emplacement)
+    setDonnees(null)
+    setIndisponible(false)
+    const chargement = categorie ? lire('categorie=' + encodeURIComponent(categorie))
+      .then(publications => ({ publications, rubriques: [] })) : lire('emplacement=' + encodeURIComponent(emplacement))
     chargement.then(resultat => {
       if (!controleur.signal.aborted) setDonnees(resultat)
     }).catch(() => {
       if (!controleur.signal.aborted) setIndisponible(true)
     })
     return () => controleur.abort()
-  }, [active, emplacement])
+  }, [active, emplacement, categorie])
 
-  if (!active) return enfantsHistoriques ?? null
-  if (indisponible) return <p role="status">Les publications du catalogue sont momentanément indisponibles.</p>
-  if (!donnees) return <p role="status">Chargement des publications…</p>
+  if (!active || !donnees || indisponible) return enfantsHistoriques ?? null
   // Les liens historiques restent affichés dans les blocs d’inscription du site.
   const conserverNouveaux = documents => documents.filter(document => !document.alias)
   const publications = conserverNouveaux(donnees.publications)
   const rubriques = donnees.rubriques.map(rubrique => ({ ...rubrique,
     publications: conserverNouveaux(rubrique.publications) })).filter(rubrique => rubrique.publications.length)
   if (!publications.length && !rubriques.length) return null
+  if (presentation === 'visuels') {
+    const visuels = publications.filter(publication => imagesPublication(publication).length)
+    if (!visuels.length) return null
+    return <section aria-label={titre}><VisuelsPublications publications={visuels} titre={titre} /></section>
+  }
   return <section className="documents-section mt-5" aria-label="Publications du catalogue">
     <h2>{emplacement === 'restauration' ? 'Restauration scolaire' :
       emplacement === 'loisirs' ? 'Publications du centre de loisirs' : 'Autres documents administratifs'}</h2>

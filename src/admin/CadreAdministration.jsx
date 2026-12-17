@@ -12,7 +12,7 @@ import './maquettes-administration.css'
 
 const entreesAdministration = new Set(['Utilisateurs', 'Maintenance', 'Journal d’activité'])
 
-export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, ouvrirAlerte, marquerLues, rafraichirNotifications, children }) {
+export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, alertesTechniques, ouvrirAlerte, sujetAlerte, marquerLues, rafraichirNotifications, children }) {
   const [menu, setMenu] = useState(false)
   const [panneau, setPanneau] = useState('')
   const bouton = useRef(null)
@@ -37,7 +37,7 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
 
   return <div className="gestion-cadre" onKeyDown={event => {
     if (event.key === 'Escape' && menu) fermerMenu()
-    else if (event.key === 'Escape' && panneau) {
+    else if (event.key === 'Escape' && panneau && !event.target.closest('dialog')) {
       document.getElementById('bouton-gestion-' + panneau)?.focus()
       setPanneau('')
     }
@@ -58,15 +58,16 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
         <button id="bouton-gestion-compte" className="gestion-avatar" aria-label="Mon compte" aria-expanded={panneau === 'compte'}
           onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>
       </div>
-      {panneau && <section className="gestion-panneau" aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
+      {panneau && <section className={'gestion-panneau' + (panneau === 'notifications' ? ' gestion-panneau-notifications' : '')} aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
         <strong>{panneau === 'compte' ? role : 'Notifications'}</strong>
+        {panneau === 'notifications' && alertesTechniques.length > 0 && <button type="button" onClick={() => {
+          setPanneau(''); changerVue('Maintenance')
+        }}>Suivi technique · {alertesTechniques.length} à consulter</button>}
         {panneau === 'notifications' && <AlertesMetier alertes={alertes} nonLues={nonLues} marquerLues={marquerLues}
-          ouvrir={alerte => { setPanneau(''); ouvrirAlerte(alerte) }} />}
-        {panneau === 'compte' ? <button type="button" onClick={surDeconnexion}>Se déconnecter</button> :
-          notifications === null ? <p>Les rappels documentaires sont indisponibles.</p> :
-          notifications.length ? <ul className="gestion-liste">{notifications.map(doc => <li key={doc.id}>
-            <button type="button" onClick={() => { setPanneau(''); ouvrirDocument(doc) }}>Validité à confirmer · {doc.title}</button>
-          </li>)}</ul> : <p>Aucun rappel de validité actuellement.</p>}
+          sujetAlerte={sujetAlerte} rappels={notifications}
+          ouvrir={alerte => { setPanneau(''); ouvrirAlerte(alerte) }}
+          ouvrirDocument={document => { setPanneau(''); ouvrirDocument(document) }} />}
+        {panneau === 'compte' && <button type="button" onClick={surDeconnexion}>Se déconnecter</button>}
       </section>}
     </header>
     <div className="gestion-espace">

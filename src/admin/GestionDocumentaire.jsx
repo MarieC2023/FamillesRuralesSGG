@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import MaintenanceAdmin from './MaintenanceAdmin.jsx'
 import CadreAdministration from './CadreAdministration.jsx'
+import { alertesMaintenance } from './maintenance.js'
 import EtatTechnique from './EtatTechnique.jsx'
 import GestionComptes from './GestionComptes.jsx'
 import DocumentsAdministratifs from './documents/DocumentsAdministratifs.jsx'
@@ -16,13 +17,22 @@ import { ActionPrincipale } from '@/components/partials/Buttons'
 import { sourceDocuments } from './documents/clientDocuments.js'
 import { CATEGORIES_DOCUMENTAIRES } from '../../shared/categories-documentaires.js'
 
-const affichageDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium' })
+const affichageDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })
 const tailles = new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 2 })
+const actionsJournal = {
+  compte_cree: 'Compte créé', compte_active: 'Compte activé', role_modifie: 'Profil modifié',
+  compte_desactive: 'Compte désactivé', acces_recupere: 'Accès récupéré'
+}
+const actionsDocuments = { publier: 'Publication enregistrée', retirer: 'Publication retirée', annuler_programmation: 'Programmation annulée', abandonner_brouillon: 'Brouillon abandonné', mettre_corbeille: 'Document placé en corbeille', restaurer: 'Document restauré', supprimer_definitivement: 'Document définitivement supprimé', recuperer_version: 'Ancienne version récupérée' }
+const libelleActivite = event => (event.source === 'documents' ? actionsDocuments : actionsJournal)[event.action]
 const prefixeVue = { 'Restauration scolaire': 'restauration.', 'Centre de loisirs': 'loisirs.', 'Documents administratifs': 'administratif' }
 
 export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, surDeconnexion, erreurSession }) {
   const [donnees, setDonnees] = useState(null)
   const [visuels, setVisuels] = useState(null)
+  const [alertes, setAlertes] = useState(null)
+  const [publicationFermetures, setPublicationFermetures] = useState([])
+  const [remplacement, setRemplacement] = useState(false)
   const [filtre, setFiltre] = useState('')
   const [tous, setTous] = useState(false)
   const [ajout, setAjout] = useState(false)
@@ -37,13 +47,12 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   useEffect(() => {
     let actif = true
     Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
-      role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal(), sourceDocuments.alertes()])
-      .then(([docs, espace, journal, alertes]) => {
+      role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal()])
+      .then(([docs, espace, journal]) => {
         if (actif) setDonnees({
           documents: docs.status === 'fulfilled' ? docs.value : null,
           espace: espace.status === 'fulfilled' ? espace.value : null,
-          journal: journal.status === 'fulfilled' ? journal.value : null,
-          alertes: alertes.status === 'fulfilled' ? alertes.value : null
+          journal: journal.status === 'fulfilled' ? journal.value : null
         })
       })
     return () => { actif = false }
@@ -58,20 +67,62 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     return () => controleur.abort()
   }, [role, vue, relecture])
 
+  useEffect(() => {
+    const controleur = new AbortController()
+    let derniere
+    async function actualiser() {
+      if (document.visibilityState !== 'visible') return
+      derniere?.abort()
+      derniere = new AbortController()
+      const { signal } = derniere
+      try {
+        const resultat = await sourceDocuments.alertes(signal)
+        if (!signal.aborted) setAlertes(resultat)
+      } catch {
+        if (!signal.aborted) setAlertes(null)
+      }
+    }
+    void actualiser()
+    const intervalle = setInterval(actualiser, 30_000)
+    document.addEventListener('visibilitychange', actualiser, { signal: controleur.signal })
+    return () => { controleur.abort(); derniere?.abort(); clearInterval(intervalle) }
+  }, [role, relecture])
+
+  useEffect(() => {
+    if (vue !== 'Restauration scolaire') return
+    const controleur = new AbortController()
+    sourceDocuments.publications('restauration.fermetures', controleur.signal)
+      .then(liste => { if (!controleur.signal.aborted) setPublicationFermetures(liste) })
+      .catch(() => { if (!controleur.signal.aborted) setPublicationFermetures(null) })
+    return () => controleur.abort()
+  }, [vue, relecture])
+
   function ajouter(categorie) {
+    setRemplacement(false)
     setDocumentInitial(null)
     setCategorieInitiale(categorie)
     setAjout(true)
   }
 
+  const actualiserDocuments = () => setRelecture(valeur => valeur + 1)
   const documents = donnees?.documents ?? []
   const actifs = documents.filter(doc => !doc.trashedAt)
+  const documentsParId = new Map(documents.map(doc => [doc.id, doc]))
+  const activites = donnees?.journal?.journal.filter(event => libelleActivite(event)).slice(0, 5) ?? []
   const historiques = Object.entries(visuels ?? {}).filter(([, visuel]) => visuel.etat === 'historique')
     .map(([category]) => ({ id: 'historique-' + category, category, title: titresVisuels[category], historique: true, publie: true }))
   const suivis = [...actifs, ...historiques]
-  const affiches = suivis.filter(doc => correspondAuStatut(doc, filtre))
+  const affiches = suivis.filter(doc => correspondAuStatut(doc, filtre) && (filtre || doc.publie || doc.programme || !doc.expire && !doc.retire))
   const corbeille = bilanCorbeille(documents)
   const notifications = actifs.filter(doc => doc.verificationARevoir)
+  function sujetAlerte(alerte) {
+    if (alerte.titre) return alerte.titre
+    const doc = documentsParId.get(alerte.documentId)
+    if (!doc) return null
+    if (alerte.type === 'programmation') return doc.titreProgramme ?? doc.titrePublie ?? doc.title
+    if (alerte.type.startsWith('expiration')) return doc.publicationExpiree?.title ?? doc.titrePublie ?? doc.title
+    return doc.titrePublie ?? doc.publicationExpiree?.title ?? doc.title
+  }
   function ouvrirAlerte(alerte) {
     const doc = actifs.find(document => document.id === alerte.documentId)
     if (doc) ouvrirDocument(doc)
@@ -86,12 +137,14 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     }
   }
   async function marquerLues(ids) {
-    for (let debut = 0; debut < ids.length; debut += 32) await sourceDocuments.marquerLues(ids.slice(debut,debut+32))
-    setRelecture(valeur => valeur + 1)
+    try {
+      for (let debut = 0; debut < ids.length; debut += 32) await sourceDocuments.marquerLues(ids.slice(debut, debut + 32))
+    } finally { actualiserDocuments() }
   }
   function ouvrirDocument(doc) {
     const entree = Object.keys(prefixeVue).find(nom => doc.category.startsWith(prefixeVue[nom]))
     if (!entrees.includes(entree)) return
+    setRemplacement(Boolean(doc.historique))
     setCategorieInitiale('')
     setAjout(Boolean(doc.historique))
     if (doc.historique) setCategorieInitiale(doc.category)
@@ -102,42 +155,36 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' de documents gérés' :
     'Mesure indisponible'
 
-  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); changerVue(entree) }} role={libelleRole}
+  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRemplacement(false); changerVue(entree) }} role={libelleRole}
+    alertesTechniques={role === 'SUPER_ADMIN' && donnees ? alertesMaintenance(donnees) : []}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
-    alertes={donnees?.alertes ?? null} ouvrirAlerte={ouvrirAlerte} marquerLues={marquerLues}
+    alertes={alertes} ouvrirAlerte={ouvrirAlerte} sujetAlerte={sujetAlerte} marquerLues={marquerLues}
     rafraichirNotifications={() => setRelecture(valeur => valeur + 1)}
     surDeconnexion={surDeconnexion} stockage={stockage}>
     {erreurSession && <p role="alert">{erreurSession}</p>}
     {vue === 'Utilisateurs' ? <GestionComptes role={role} /> :
-      vue === 'Journal d’activité' && role !== 'MANAGER' ? <section className="gestion-carte" aria-label="Événements récents">
-        {!donnees ? <p role="status">Chargement du journal.</p> : !donnees.journal ? <p role="alert">Journal indisponible.</p> : <>
-          {(!donnees.journal.comptes || !donnees.journal.documents) && <p role="status">Le journal est partiel.</p>}
-          {donnees.journal.journal.length ? <ul className="gestion-liste">{donnees.journal.journal.map(event =>
-            <li key={event.source + ':' + event.id}><span>{event.action.replaceAll('_', ' ')}</span>
-              <span>{event.source === 'comptes' ? 'Comptes' : 'Documents'}</span>
-              <time dateTime={event.at}>{affichageDate.format(new Date(event.at))}</time></li>)}</ul> : <p>Aucune activité enregistrée.</p>}
-        </>}
-      </section> :
-      vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <MaintenanceAdmin /> :
+      vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <MaintenanceAdmin journal={donnees?.journal} /> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
           <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
-        {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs' && !documentInitial && !ajout) && espaceLoisirs === 'Documents' &&
-          <ContenusPage chemin={vue === 'Centre de loisirs' ? '/AccueilDeLoisirs' : '/RestaurantScolaire'} categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
+        {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs') && espaceLoisirs === 'Documents' &&
+          <ContenusPage categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
+            actualiser={actualiserDocuments}
+            fermetures={publicationFermetures}
             repliable={vue === 'Centre de loisirs'}
             avancé={vue === 'Centre de loisirs' && <>
               <ActionPrincipale onClick={() => setEspaceLoisirs('Creation')}>Ajouter un nouvel espace</ActionPrincipale>
               <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>
             </>} />}
-        {vue === 'Documents administratifs' && !documentInitial && (!donnees ?
+        {vue === 'Documents administratifs' && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
           <p role="alert">Les documents administratifs sont indisponibles.</p> :
           <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />)}
         {(documentInitial || ajout) && espaceLoisirs === 'Documents' && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
           categories={documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
-            { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
-          initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale={vue === 'Restauration scolaire'}
+              { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
+          remplacement={remplacement} initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale
           retour={() => { setDocumentInitial(null); setAjout(false); setRelecture(valeur => valeur + 1) }} />}
         {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
           <><button type="button" className="mb-3" onClick={() => setEspaceLoisirs('Documents')}>Retour aux contenus du site</button>
@@ -152,18 +199,19 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
           <button type="button" key={cle} data-statut={cle} aria-pressed={filtre === cle}
             onClick={() => { setFiltre(filtre === cle ? '' : cle); setTous(false) }}><Icone nom={icone} /> {libelle}<strong>{suivis.filter(doc => correspondAuStatut(doc, cle)).length}</strong></button>
         )}</div>
-        <div className="gestion-cartes">
+        <div className="gestion-cartes gestion-dashboard">
           <section className="gestion-carte">
             <h2>{vuesStatut[filtre].titre}</h2>
             {!affiches.length && <p>{vuesStatut[filtre].vide}</p>}
             {Object.entries(prefixeVue).map(([espace, prefixe]) => {
-              const lignes = (tous ? affiches : affiches.slice(0, 5)).filter(doc => doc.category.startsWith(prefixe))
+              const groupe = affiches.filter(doc => doc.category.startsWith(prefixe))
+              const lignes = tous ? groupe : groupe.slice(0, 3)
               return lignes.length > 0 && <section key={espace} className="mb-3">
                 <h3 className="h5">{espace}</h3>
-                <LignesDocuments documents={lignes} ouvrir={ouvrirDocument} />
+                <LignesDocuments documents={lignes} ouvrir={ouvrirDocument} vue={filtre === 'expire' ? 'expire' : undefined} />
               </section>
             })}
-            {affiches.length > 5 && <button type="button" aria-expanded={tous} onClick={() => setTous(!tous)}>
+            {Object.values(prefixeVue).some(prefixe => affiches.filter(doc => doc.category.startsWith(prefixe)).length > 3) && <button type="button" aria-expanded={tous} onClick={() => setTous(!tous)}>
               {tous ? 'Afficher le résumé' : 'Afficher les ' + affiches.length + ' résultats'}</button>}
           </section>
           <div>
@@ -175,7 +223,13 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
                 ['Ajouter un planning', 'Centre de loisirs', ''],
                 ['Actualiser un document', 'Documents administratifs', '']
               ].filter(([, entree]) => entrees.includes(entree)).map(([nom, entree, categorie]) =>
-                <ActionPrincipale key={nom} onClick={() => { setDocumentInitial(null); setEspaceLoisirs('Documents'); setAjout(nom !== 'Actualiser un document'); setCategorieInitiale(categorie); changerVue(entree) }}>
+                <ActionPrincipale key={nom} onClick={() => {
+                  const courant = categorie && actifs.find(doc => doc.category === categorie && !doc.emplacements && (doc.publie || doc.programme))
+                  setEspaceLoisirs('Documents')
+                  if (courant) ouvrirDocument(courant)
+                  else if (categorie) { ajouter(categorie); changerVue(entree) }
+                  else { setDocumentInitial(null); setAjout(entree === 'Centre de loisirs'); setCategorieInitiale(''); changerVue(entree) }
+                }}>
                   <Icone nom={categorie ? 'plus' : 'fichier'} />{nom}</ActionPrincipale>)}
             </section>
             <section className="gestion-carte"><h2>Nettoyage</h2>
@@ -191,9 +245,12 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         {role !== 'MANAGER' && <section className="gestion-carte">
           <h2>Dernières activités</h2>
           {donnees.journal === null ? <p>Journal indisponible.</p> :
-            donnees.journal.journal.length ? <ul className="gestion-liste">{donnees.journal.journal.slice(0, 5).map(event =>
-              <li key={event.id}><span>{event.action.replaceAll('_', ' ')}</span><time dateTime={event.at}>
-                {affichageDate.format(new Date(event.at))}</time></li>)}</ul> : <p>Aucune activité enregistrée.</p>}
+            activites.length ? <ul className="gestion-liste">{activites.map(event => {
+              const cible = documents.find(doc => doc.id === event.cible)
+              return <li key={event.source + ':' + event.id}><span>{libelleActivite(event)}
+                {cible && <> · {cible.title}</>}{event.categorie && <> · {CATEGORIES_DOCUMENTAIRES[event.categorie]}</>}</span>
+                <time dateTime={event.at}>{affichageDate.format(new Date(event.at))}</time></li>
+            })}</ul> : <p>Aucune activité récente à afficher.</p>}
         </section>}
       </>}
   </CadreAdministration>

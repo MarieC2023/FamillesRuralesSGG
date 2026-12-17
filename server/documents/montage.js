@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { isDeepStrictEqual } from 'node:util'
-import { contenuBrouillon } from './versions.js'
+import { contenuBrouillon, premierePublication } from './versions.js'
 import { lireContexteDocumentaire } from '../auth/documentaire.js'
 import { cleAlerteValide, MAX_ALERTES } from '../../shared/alertes-documentaires.js'
-import { lireAlertesDocumentaires, marquerAlertesLues } from './alertes.js'
+import { collecterAlertesDocumentaires, lireAlertesDocumentaires, marquerAlertesLues } from './alertes.js'
 import { creerPointEntreeActionsDocuments } from './actions-http.js'
 import { creerPointEntreeDocuments } from './diffusion.js'
 import { creerCronDocumentaire } from './cron.js'
@@ -13,15 +13,16 @@ import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
 import { creerRapportMaintenance } from './rapport-maintenance.js'
+import { simulerConservation } from './conservation-documentaire.js'
 import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
 import { categoriesVisuelles } from './visuels-publics.js'
 import { BLOCS_PUBLICS } from './emplacements.js'
 import { lireRubriques, modifierRubriques } from './rubriques.js'
-import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie } from './operations.js'
+import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie, versionPrecedenteRecuperable } from './operations.js'
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
-import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, uuidValide } from './referentiel.js'
+import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, nomFichierValide, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
 const retourDepotDirect = '/api/documents/retour-depot-direct'
@@ -75,31 +76,62 @@ async function lireObjet(request, champs) {
   } catch { return null }
 }
 
-function projection(id, doc, revisions, maintenant) {
+export function projection(id, doc, revisions, maintenant, fichiers = {}, conserver = false) {
   const publication = publicationVisible(doc, maintenant)
-  const fin = (doc.next && Date.parse(doc.next.startAt) <= Date.parse(maintenant) ? doc.next : doc.current)?.endAt
-  const contenu = doc.draft ?? doc.current ?? doc.next
+  const borne = Date.parse(maintenant)
+  const programme = Boolean(doc.next && Date.parse(doc.next.startAt) > borne && !doc.trash && !doc.withdrawnAt)
+  const fin = (doc.next && Date.parse(doc.next.startAt) <= borne ? doc.next : doc.current)?.endAt
+  const expire = Boolean(fin && !doc.trash && !doc.withdrawnAt && !publication && Date.parse(fin) <= borne)
+  const versionDejaPubliee = doc.current && !(doc.withdrawnAt && doc.current.endAt &&
+    Date.parse(doc.current.endAt) <= Date.parse(doc.withdrawnAt)) ? doc.current : null
+  const brouillonDistinct = Boolean(doc.draft && ![versionDejaPubliee, doc.next].some(version =>
+    version && isDeepStrictEqual(doc.draft, contenuBrouillon(version))))
+  const statut = doc.trash ? null : programme ? 'programme' : publication ? 'publie' : expire ? 'expire' :
+    brouillonDistinct ? 'brouillonDistinct' : null
+  const contenu = doc.draft ?? (programme ? doc.next : doc.current) ?? doc.next
+  const brouillonDiffereDuProgramme = programme && Boolean(doc.draft && !isDeepStrictEqual(doc.draft, contenuBrouillon(doc.next)))
+  const precedente = versionPrecedenteRecuperable(doc, maintenant, conserver)
+  const retire = Boolean(doc.withdrawnAt && !doc.trash)
+  const publicationFuture = !doc.trash && doc.next && Date.parse(doc.next.startAt) > borne ?
+    { title: doc.next.title, startAt: doc.next.startAt } : null
+  const vueExpiree = doc.next && Date.parse(doc.next.startAt) <= borne ? 'next' : 'current'
+  const versionExpiree = !doc.trash && !doc.withdrawnAt && !publication && fin && Date.parse(fin) <= borne ? doc[vueExpiree] : null
+  const nomOriginal = version => {
+    const principal = version?.dossier?.originaux.find(({ id }) => version.dossier.pages.some(page => page.fichier === id))
+    return fichiers[principal?.id ?? version?.fileId]?.nomOriginal ?? null
+  }
   const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
     ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
   return { id, version: doc.version, category: doc.category, slot: doc.slot, title: contenu?.title ?? '',
-    titrePublie: publication?.title ?? null, altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(doc.draft?.fileId),
+    titrePublie: publication?.title ?? null, altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(contenu?.fileId),
     publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
-    programme: Boolean(doc.next && Date.parse(doc.next.startAt) > Date.parse(maintenant) && !doc.withdrawnAt),
-    publie: Boolean(publication), expire: Boolean(fin && !doc.trash && !doc.withdrawnAt && !publication &&
-      Date.parse(fin) <= Date.parse(maintenant)), dateFin: publication?.endAt ?? fin ?? null,
-    brouillonDistinct: Boolean(doc.draft && !(publication && isDeepStrictEqual(doc.draft, contenuBrouillon(publication)))),
+    programme, publie: Boolean(publication), publicationFuture, expire, retire, statut, brouillonDistinct,
+    emplacements: doc.emplacements ?? null,
+    nomOriginal: nomOriginal(contenu), nomOriginalPublie: nomOriginal(publication),
+    nomOriginalProgramme: programme ? nomOriginal(doc.next) : null,
+    debutPublication: publication?.startAt ?? null, brouillonDiffereDuProgramme,
+    versionPrecedente: precedente ? { id: precedente.id, title: precedente.contenu.title,
+      date: precedente.contenu.startAt,
+      nomOriginal: nomOriginal(precedente.contenu) } : null,
+    publicationExpiree: versionExpiree ? { vue: vueExpiree, title: versionExpiree.title,
+      startAt: versionExpiree.startAt, endAt: versionExpiree.endAt } : null,
+    dateDebutProgramme: programme ? doc.next.startAt : null, dateFinProgramme: programme ? doc.next.endAt : null,
+    titreProgramme: programme ? doc.next.title : null,
+    dateFin: publication?.endAt ?? fin ?? null,
     trashedAt: doc.trash?.trashedAt ?? null, suppressionConfirmee: doc.trash?.purgeAnticipee === true,
     recuperable: corbeilleRestaurable(doc, maintenant),
     recuperableJusqua: doc.trash && new Date(Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS).toISOString(),
     joursRecuperationRestants: doc.trash && Math.max(0, Math.ceil((Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS - Date.parse(maintenant)) / JOUR_MS)),
     ...(verificationDueAt ? { verificationDueAt, verificationARevoir: Date.parse(verificationDueAt) <= Date.parse(maintenant) } : {}),
     manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0,
+    ...(publication && { premierePublicationAt: premierePublication(doc, publication) }),
+    ...(doc.rangsRubriques && { rangsRubriques: doc.rangsRubriques }),
     ...(doc.verifiedAt ? { verifiedAt: doc.verifiedAt } : {}),
     ...(doc.trash?.purgeAnticipee ? { purgeAnticipee: true } : {}) }
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, revisionDeployee, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, revisionDeployee, actualiserAlertesEnLecture = false, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
@@ -215,6 +247,8 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     }
     const contexte = await lireContexte(request.headers)
     if (!contexte) return erreur(403, 'ACCES_REFUSE')
+    if ((action === 'versions' || action === 'previsualisation' && url.searchParams.get('vue') === 'archive') &&
+        !await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
     const stockage = await ouvrirStockage()
     if (lecture) {
       if (action === 'versions') return json(200, await listerVersionsDocument(stockage, {
@@ -224,14 +258,16 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const binaire = url.searchParams.get('fichier') === '1'
         const original = url.searchParams.get('original')
         const piece = url.searchParams.get('piece')
-        if (url.searchParams.size !== (binaire || original !== null || piece !== null ? 3 : 2) ||
+        const archive = url.searchParams.get('archive')
+        if (url.searchParams.size !== 2 + Number(binaire || original !== null || piece !== null) + Number(archive !== null) ||
+            (url.searchParams.get('vue') === 'archive' ? !/^[a-f0-9]{64}$/.test(archive ?? '') : archive !== null) ||
             piece !== null && (binaire || original !== null || !uuidValide(piece)) ||
             original !== null && (binaire || !uuidValide(original)) ||
             !url.searchParams.has('version') || !url.searchParams.has('vue')) return erreur(400, 'INTENTION_INVALIDE')
         const version = Number(url.searchParams.get('version'))
         const vue = url.searchParams.get('vue')
         if (!versionValide(version)) return erreur(400, 'INTENTION_INVALIDE')
-        const options = { documentId: id, version, vue, ...contexte }
+        const options = { documentId: id, version, vue, archive, maintenant: horloge(), ...contexte }
         if (original !== null && (teteOriginal || request.headers.has('range'))) {
           return lireOriginalParPlage(stockage, { ...options, fichierId: original }, request)
         }
@@ -248,7 +284,19 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       for (const [cle, doc] of Object.entries(catalogue.documents)) {
         if (id && id !== cle) continue
         if (!droits.has(doc.category)) droits.set(doc.category, await contexte.autoriser({ categorie: doc.category }))
-        if (droits.get(doc.category)) docs.push(projection(cle, doc, catalogue.categoryRevisions, instant))
+        if (!droits.get(doc.category)) continue
+        if (id || doc.current || doc.next || doc.draft || doc.trash) {
+          docs.push(projection(cle, doc, catalogue.categoryRevisions, instant, catalogue.files, catalogue.schemaVersion === 3))
+        }
+        if (!id && !doc.trash) {
+          for (const archive of doc.anciennesVersions ?? []) {
+            if (!archive.corbeille) continue
+            const element = { ...doc, current: null, next: null, draft: archive.contenu,
+              trash: { trashedAt: archive.remplaceeLe } }
+            docs.push({ ...projection(cle, element, catalogue.categoryRevisions, instant, catalogue.files, true),
+              versionCorbeille: archive.id })
+          }
+        }
       }
       return id ? docs[0] ? json(200, docs[0]) : erreur(404, 'INTROUVABLE') : json(200, docs)
     }
@@ -261,22 +309,28 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       const version = Number(request.headers.get('x-document-version'))
       const reprise = request.headers.get('x-document-reprise')
       if (!uuidValide(fileId) || !versionValide(version) || ![null, 'lecture'].includes(reprise)) return erreur(400, 'INTENTION_INVALIDE')
+      const enTeteNom = request.headers.get('x-document-nom-original')
+      let nomOriginal
+      if (enTeteNom !== null) {
+        try { nomOriginal = decodeURIComponent(enTeteNom) } catch { return erreur(400, 'INTENTION_INVALIDE') }
+        if (!nomFichierValide(nomOriginal)) return erreur(400, 'INTENTION_INVALIDE')
+      }
       const octets = await lireOctets(request, OCTETS_MAX)
       if (!octets) return erreur(400, 'TAILLE_FICHIER_INVALIDE')
       const composition = await deposerPdfLocal?.(stockage, {
-        documentId:id, fileId, version, operationId, octets, horloge, ...contexte,
+        documentId:id, fileId, version, operationId, octets, nomOriginal, horloge, ...contexte,
         expire:new Date(Date.parse(maintenant) + 10 * 60000).toISOString(),
         reconcilierSeulement:reprise === 'lecture'
       })
       if (composition) return json(200, composition)
       return json(200, await deposerDocumentValide(stockage, {
-        documentId: id, fileId, version, operationId, octets, valider: validerFichier, horloge,
+        documentId: id, fileId, version, operationId, octets, valider: validerFichier, nomOriginal, horloge,
         expiresAt: new Date(Date.parse(maintenant) + 10 * 60000).toISOString(),
         reconcilierSeulement: reprise === 'lecture', ...contexte
       }))
     }
     if (ordre) {
-      const champs = await lireObjet(request, ['documentIds', 'categoryRevision'])
+      const champs = await lireObjet(request, ['documentIds', 'categoryRevision', 'espace'])
       if (!champs) return erreur(400, 'INTENTION_INVALIDE')
       return json(200, await reordonnerCategorie(stockage, { ...champs, ...contexte, categorie: ordre[1], operationId, maintenant }))
     }
@@ -381,14 +435,27 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         if (request.method === 'POST' && request.headers.get('origin') !== origine) return erreur(403,'ORIGINE_REFUSEE')
         const contexte = await lireContexte(request.headers)
         if (!contexte) return erreur(403,'ACCES_REFUSE')
-        if (request.method === 'GET') return json(200, await lireAlertesDocumentaires(await ouvrirStockage(), contexte))
+        const stockage = await ouvrirStockage()
+        if (request.method === 'GET') {
+          if (actualiserAlertesEnLecture && !lectureSeule) await collecterAlertesDocumentaires(stockage, horloge())
+          return json(200, await lireAlertesDocumentaires(stockage, contexte, horloge()))
+        }
         const objet = await lireObjet(request, ['ids'])
         if (!Array.isArray(objet?.ids) || !objet.ids.length || objet.ids.length > MAX_ALERTES ||
             !objet.ids.every(cleAlerteValide)) return erreur(400,'INTENTION_INVALIDE')
-        return json(200, await marquerAlertesLues(await ouvrirStockage(),contexte,objet.ids,horloge()))
+        return json(200, await marquerAlertesLues(stockage,contexte,objet.ids,horloge()))
       }
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
       if (url.pathname === '/api/admin/rubriques') return await administrerRubriques(request, url)
+      if (url.pathname === api + '/maintenance/archives') {
+        if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
+        const contexte = await lireContexte(request.headers)
+        if (!await contexte?.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        const rapport = simulerConservation(catalogue, horloge())
+        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        return json(200, rapport)
+      }
       if (url.pathname === api + '/maintenance') {
         if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
         const contexte = await lireContexte(request.headers)

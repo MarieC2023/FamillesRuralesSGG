@@ -36,7 +36,7 @@ test('une session Direction valide ancienne peut confirmer la suppression irrév
   assert(!Object.hasOwn(stockage,'suppressionsLogiquesEnAttente'))
 })
 
-test('Admin+ confirme le TOTP puis reprend la même suppression définitive dans la corbeille', async t => {
+test('Admin+ supprime un document ordinaire avec confirmation, même avec une preuve TOTP ancienne', async t => {
   const { hote, origine, fixture, releverCatalogue } = await lancerRecetteLocale({ role:'SUPER_ADMIN', modeCatalogue:'v3' })
   t.after(() => hote.close())
   assert.equal((await fixture.appel('/sign-in/username',{ username:'test_compte',password })).corps.etape,'enrollement')
@@ -56,12 +56,12 @@ test('Admin+ confirme le TOTP puis reprend la même suppression définitive dans
   fixture.preuves.get(session.id).totp_verifie_le = new Date(Date.now()-90_000)
   const supprimer = { documentId,version:2,action:'supprimer_definitivement',confirmer:true }
   const operationId = randomUUID()
-  const refus = await ecrire(base+'/actions',supprimer,operationId)
-  assert.equal(refus.status,403)
-  assert.equal((await refus.json()).erreur,'PREUVE_COMPTE_ANCIENNE')
+  assert.equal((await ecrire(base+'/actions',{ ...supprimer, confirmer:false },operationId)).status,400)
   assert.equal(releverCatalogue().documents[documentId].version,2)
-  assert.equal((await fixture.appel('/reauthentifier',{ password,code:codeFictif(totpURI) })).code,200)
   assert.equal((await ecrire(base+'/actions',supprimer,operationId)).status,200)
   assert.equal((await ecrire(base+'/actions',supprimer,operationId)).status,200)
+  assert.equal(releverCatalogue().documents[documentId].version,3)
+  session.createdAt = new Date(Date.now() - 9 * 3600_000)
+  assert.equal((await ecrire(base+'/actions',supprimer,operationId)).status,403)
   assert.equal(releverCatalogue().documents[documentId].version,3)
 })

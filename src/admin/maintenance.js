@@ -1,4 +1,7 @@
+import { messagesIncidentsNettoyage } from '../../shared/incidents-maintenance.js'
+
 const DELAI_SANS_NETTOYAGE = 48 * 60 * 60 * 1000
+const dateResolution = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium' })
 
 export function alertesMaintenance({ espace, journal }) {
   const alertes = []
@@ -18,5 +21,10 @@ export function alertesMaintenance({ espace, journal }) {
     }
   }
   if (!journal?.comptes) alertes.push({ niveau: 'Avertissement', message: 'Le journal des comptes est indisponible.', action: 'Vérifiez l’état de la base de comptes et la disponibilité de la lecture du journal.' })
+  for (const incident of espace?.incidentsTechniques ?? []) {
+    if (incident.resolueLe) alertes.push({ niveau: 'Résolue',
+      message: messagesIncidentsNettoyage[incident.code],
+      action: 'Résolue le ' + dateResolution.format(new Date(incident.resolueLe)) })
+  }
   return alertes
 }

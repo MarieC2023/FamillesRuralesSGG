@@ -64,7 +64,6 @@ export default function Administration() {
   entrees.push('Corbeille')
   if (role !== 'MANAGER') entrees.push('Utilisateurs')
   if (role === 'SUPER_ADMIN') entrees.push('Maintenance')
-  if (role !== 'MANAGER') entrees.push('Journal d’activité')
   return <GestionDocumentaire key={utilisateur + ':' + role} entrees={entrees}
     vue={entrees.includes(vue) ? vue : entrees[0]} changerVue={setVue} role={role} libelleRole={roles[role]}
     surDeconnexion={deconnexion} erreurSession={erreur} />

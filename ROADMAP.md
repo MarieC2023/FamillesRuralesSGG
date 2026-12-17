@@ -1417,3 +1417,17 @@ Le premier accès Admin+ explique la confirmation de mot de passe requise par Be
 Les essais utilisent des profils navigateur isolés et un conteneur PostgreSQL 18 jetable. Les quatre contrôles SQL et HTTP réussissent avec les dialectes testés, dont le contrôle des droits du profil restauration. Chrome et Firefox ont vérifié le parcours Admin+ à plusieurs tailles. Chrome a aussi vérifié le zoom natif à 200 % et l’accès direct après activation des deux profils. ESLint, le build Vite et la comparaison des neuf PDF publics réussissent. Le scan depuis un téléphone et la reprise avec le compte persistant restent à confirmer en recette manuelle. Le [guide de reprise](DEMARRER-RECETTE-LOCALE.md) détaille les étapes. Le volume du candidat n’a pas été modifié lors de la qualification.
 
 Le lanceur de qualification Neon B contrôle toujours les versions déjà qualifiées. Le verrou npm et deux sources d’authentification du candidat ont changé. Le lanceur refuse donc ce candidat avant toute saisie de connexion. C’est le seul test en échec sur les 216 de la suite générale. Toute requalification de ces empreintes requiert un périmètre distinct.
+
+## Fin de recette de la restauration scolaire — candidat local
+
+La recette fonctionnelle manuelle de la restauration scolaire est validée. Les fonctionnalités testées sont satisfaisantes. La dernière retouche de clôture remplace les glyphes des boutons de déplacement par les icônes SVG de l’administration dans la modale commune de réorganisation.
+
+Le retrait d’une publication place sa version en corbeille pour sept jours dans la même écriture du catalogue. Les autres publications, brouillons et programmations restent distincts. La version retirée revient en brouillon à la restauration lorsque cela ne remplace aucune saisie. L’expiration et l’annulation de programmation conservent leurs parcours propres.
+
+Les nouveaux documents rejoignent la fin de leur espace et les remplacements gardent leur position. Les cartes des espaces dynamiques permettent de déplacer leurs publications avec des flèches dans une modale commune. L’agrandissement partagé s’adapte à la fenêtre et rend le focus à la fermeture.
+
+Les notifications métier conservent le titre de la publication concernée et appliquent leur durée de vie par utilisateur. La lecture datée expire après trente jours et une notification non lue après quatre-vingt-dix jours. Le collecteur existant maintient les incidents de nettoyage actifs et conserve les incidents résolus pendant trente jours. Les alertes externes et l’exécution du cron fournisseur restent à qualifier. Les essais utilisent exclusivement des données synthétiques.
+
+Points restant ouverts. Finaliser la politique de conservation des archives documentaires et décider séparément d’un éventuel passage de sept à trente jours pour la récupération de la version précédente. Qualifier à distance l’exécution automatique du nettoyage des notifications ainsi que les contrôles de santé des fournisseurs. Les autres qualifications techniques et distantes indiquées dans la feuille de route restent ouvertes.
+
+Point de reprise. Attendre la validation du périmètre et des modalités de la recette du Centre de loisirs. [Commande et conditions de reprise](DEMARRER-RECETTE-LOCALE.md).

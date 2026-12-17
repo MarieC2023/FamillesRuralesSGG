@@ -10,7 +10,7 @@ function exiger(condition, code) {
 // Les preuves d’original et de conversion proviennent des ports de validation serveur.
 // Les objets existent déjà. La composition n’écrit que le catalogue.
 export async function composerDossierValide(stockage, {
-  categorie, documentId, version, fichiersVerifies, pages, annexes, originauxPublics, apercusVerifies, depotsVerifies = []
+  categorie, documentId, version, fichiersVerifies, pages, annexes, originauxPublics, apercusVerifies, depotsVerifies = [], title
 }, { autoriser, acteur, operationId, scopeKey, maintenant, plafonds, usages }) {
   exiger(await autoriser({ action: 'composer_dossier', acteur, documentId, categorie }) === true, 'DOCUMENT_INDISPONIBLE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
@@ -56,9 +56,11 @@ export async function composerDossierValide(stockage, {
     annexes: plan.annexes,
     ...(plan.originauxPublics.length ? { originauxPublics: plan.originauxPublics } : {})
   }
+  const noms = new Map(plan.originaux.map(({ id, nom }) => [id, nom]))
   return executerIntention(stockage, {
-    commande: { action: 'composer_dossier', documentId, version, dossier, depots: depotsVerifies.map(({ id, meta }) => ({
-      id, meta: { mediaType: meta.mediaType, sizeBytes: meta.sizeBytes, sha256: meta.sha256, etag: meta.etag, createdAt: meta.createdAt }
+    commande: { action: 'composer_dossier', documentId, version, dossier, title, depots: depotsVerifies.map(({ id, meta }) => ({
+      id, meta: { mediaType: meta.mediaType, sizeBytes: meta.sizeBytes, sha256: meta.sha256, etag: meta.etag, createdAt: meta.createdAt,
+        ...(noms.has(id) && (!Object.hasOwn(catalogue.files, id) || catalogue.files[id].nomOriginal) && { nomOriginal: noms.get(id) }) }
     })) },
     acteur, operationId, scopeKey, maintenant, autoriser
   })

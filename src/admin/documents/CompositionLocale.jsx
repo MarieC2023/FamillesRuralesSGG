@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { titreComposition } from '../../../shared/titre-import.js'
 import { OCTETS_MAX } from '../../../server/documents/referentiel.js'
 
 const webp = '.pdf,.jpg,.jpeg,.png,.webp'
@@ -9,7 +10,7 @@ function miniature(document, id, numero) {
   return base + document.id + '/composer-local/' + id + '/' + numero + '?version=' + document.version
 }
 
-export default function CompositionLocale({ document, source, confirmer, fermer }) {
+export default function CompositionLocale({ document, source, confirmer, fermer, fichierInitial }) {
   const [fichiers, setFichiers] = useState([])
   const [pages, setPages] = useState([])
   const [annexes, setAnnexes] = useState([])
@@ -110,8 +111,13 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
   }
 
   function ajouter(entree, usage, remplacer) {
-    const elements = Array.from(entree.files, fichier=>({ id:crypto.randomUUID(),fichier,usage,pret:false,remplacer }))
+    const fichiersChoisis = Array.from(entree.files)
     entree.value = ''
+    ajouterFichiers(fichiersChoisis, usage, remplacer)
+  }
+
+  function ajouterFichiers(fichiersChoisis, usage, remplacer) {
+    const elements = fichiersChoisis.map(fichier => ({ id: crypto.randomUUID(), fichier, usage, pret: false, remplacer }))
     if (!elements.length) return
     if (elements.some(({ fichier }) => fichier.size < 1 || fichier.size > OCTETS_MAX)) {
       setMessage('Choisissez des fichiers non vides de 4 Mo maximum chacun pour la composition locale.')
@@ -173,13 +179,19 @@ export default function CompositionLocale({ document, source, confirmer, fermer 
     const element = fichiers.find(fichier=>fichier.id===id)
     return element?.nom ?? element?.fichier?.name
   }
+  const titrePropose = titreComposition(fichiers.map(({ id }) => ({ id, nom: nom(id) })), pages)
   return <section className="gestion-carte mt-3" aria-label="Pages et annexes">
     <h3>Pages et annexes</h3>
     <p>Chaque fichier de cette composition locale est limité à 4 Mo.</p>
     {message && <p role="alert">{message}</p>}
     {enCours && <p role="status">Préparation en cours…</p>}
     {expiree && <button type="button" disabled={enCours} onClick={recommencer}>Recommencer la préparation</button>}
+    {titrePropose && <p>Titre proposé : <strong>{titrePropose}</strong></p>}
     <fieldset disabled={verrou}>
+      {fichierInitial && !fichiers.some(element => (element.fichier?.name ?? element.nom) === fichierInitial.name) &&
+        <button type="button" className="mb-2" onClick={() => ajouterFichiers([fichierInitial], 'visuel')}>
+          Ajouter le fichier déjà sélectionné aux pages
+        </button>}
       <div className="d-flex flex-wrap gap-3">
         <label>Ajouter des PDF ou des images<input className="form-control" type="file" multiple accept={webp}
           onChange={event=>ajouter(event.target,'visuel')} /></label>

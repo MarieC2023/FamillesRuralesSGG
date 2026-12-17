@@ -1,5 +1,5 @@
 import {
-  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
+  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, nomFichierValide, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
 import { instantValide, lireInstant } from './dates.js'
 import { cleAlerteValide, MAX_ALERTES, MAX_LECTURES_ALERTES, typesAlertes } from '../../shared/alertes-documentaires.js'
@@ -129,6 +129,15 @@ function validerDocuments(documents, files, version, rubriques) {
     const champs = [...CHAMPS_DOCUMENT]
     if (historique && version === 3) champs.push('anciennesVersions')
     if (version === 3 && Object.hasOwn(document ?? {}, 'emplacements')) champs.push('emplacements')
+    if (version === 3 && Object.hasOwn(document ?? {}, 'premierePublicationAt')) {
+      champs.push('premierePublicationAt')
+      exiger(instantValide(document.premierePublicationAt), 'DOCUMENT_INVALIDE')
+    }
+    if (version === 3 && Object.hasOwn(document ?? {}, 'rangsRubriques')) {
+      champs.push('rangsRubriques')
+      exiger(objet(document.rangsRubriques) && Object.entries(document.rangsRubriques)
+        .every(([id, rang]) => uuidValide(id) && entier(rang)), 'ORDRE_INVALIDE')
+    }
     if (version === 3 && Object.hasOwn(document ?? {}, 'verifiedAt')) {
       champs.push('verifiedAt')
       exiger(document.category === 'administratif' && instantValide(document.verifiedAt), 'VERIFICATION_DOCUMENT_INVALIDE')
@@ -157,7 +166,9 @@ function validerDocuments(documents, files, version, rubriques) {
       const ids = new Set()
       exiger(Array.isArray(document.anciennesVersions), 'VERSION_REMPLACEE_INVALIDE')
       for (const archive of document.anciennesVersions) {
-        exiger(forme(archive, ['id', 'remplaceeLe', 'contenu']) && empreinte(archive.id) && !ids.has(archive.id) &&
+        const champsArchive = ['id', 'remplaceeLe', 'contenu']
+        if (archive?.corbeille === true) champsArchive.push('corbeille')
+        exiger(forme(archive, champsArchive) && empreinte(archive.id) && !ids.has(archive.id) &&
           instantValide(archive.remplaceeLe) && objet(archive.contenu) &&
           lireInstant(archive.contenu.startAt) <= lireInstant(archive.remplaceeLe), 'VERSION_REMPLACEE_INVALIDE')
         validerContenu(archive.contenu, files, id, true, document.slot, version)
@@ -172,8 +183,10 @@ function validerDocuments(documents, files, version, rubriques) {
 
 function validerFichiers(files, documents, version) {
   for (const [id, fichier] of Object.entries(files)) {
-    exiger(uuidValide(id) && forme(fichier, ['documentId', 'pathname', 'mediaType', 'sizeBytes',
-      'sha256', 'etag', 'createdAt']), 'FICHIER_INVALIDE')
+    const champs = ['documentId', 'pathname', 'mediaType', 'sizeBytes', 'sha256', 'etag', 'createdAt']
+    if (Object.hasOwn(fichier ?? {}, 'nomOriginal')) champs.push('nomOriginal')
+    exiger(uuidValide(id) && forme(fichier, champs) &&
+      (!Object.hasOwn(fichier, 'nomOriginal') || nomFichierValide(fichier.nomOriginal)), 'FICHIER_INVALIDE')
     exiger(uuidValide(fichier.documentId) && Object.hasOwn(documents, fichier.documentId) &&
       fichier.pathname === cheminFichier(fichier.documentId, id) &&
       (TYPES_FICHIER.includes(fichier.mediaType) || version >= 2 && fichier.mediaType === TYPE_DOCX) &&
@@ -306,16 +319,26 @@ export function validerCatalogue(catalogue) {
   if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'notificationsMetier')) {
     champs.push('notificationsMetier')
     const bloc = catalogue.notificationsMetier
-    exiger(objet(bloc) && forme(bloc,['evenements','lectures']) &&
+    exiger(objet(bloc) && forme(bloc, ['evenements','lectures',
+      ...(bloc.incidentsTechniques === undefined ? [] : ['incidentsTechniques'])]) &&
       Array.isArray(bloc.evenements) && bloc.evenements.length <= MAX_ALERTES &&
       Array.isArray(bloc.lectures) && bloc.lectures.length <= MAX_LECTURES_ALERTES &&
-      bloc.evenements.every(ev=>objet(ev) && forme(ev,['id','type','categorie','documentId','at']) &&
+      bloc.evenements.every(ev=>objet(ev) && forme(ev, ['id','type','categorie','documentId','at',
+        ...(ev.resolueLe === undefined ? [] : ['resolueLe']), ...(ev.titre === undefined ? [] : ['titre'])]) &&
+        (ev.titre === undefined || typeof ev.titre === 'string' && ev.titre.trim().length > 0) &&
+        (ev.resolueLe === undefined || (ev.type === 'visuel_absent' && instantValide(ev.resolueLe))) &&
         cleAlerteValide(ev.id) && typesAlertes.includes(ev.type) && categorieConnue(ev.categorie) &&
         (ev.documentId === null || uuidValide(ev.documentId)) && instantValide(ev.at)), 'NOTIFICATIONS_INVALIDES')
     const ids = new Set(bloc.evenements.map(ev=>ev.id))
     exiger(ids.size === bloc.evenements.length && bloc.lectures.every(ligne=>objet(ligne) &&
-      forme(ligne,['id','acteur']) && ids.has(ligne.id) && uuidValide(ligne.acteur)) &&
+      forme(ligne, ['id','acteur', ...(ligne.lueLe === undefined ? [] : ['lueLe'])]) &&
+      (ligne.lueLe === undefined || instantValide(ligne.lueLe)) && ids.has(ligne.id) && uuidValide(ligne.acteur)) &&
       new Set(bloc.lectures.map(ligne=>ligne.acteur+'/'+ligne.id)).size === bloc.lectures.length, 'NOTIFICATIONS_INVALIDES')
+    if (bloc.incidentsTechniques !== undefined) {
+      exiger(Array.isArray(bloc.incidentsTechniques) && bloc.incidentsTechniques.every(incident =>
+        forme(incident, ['code', 'detecteeLe', 'resolueLe']) && ['echec', 'partiel', 'retard'].includes(incident.code) &&
+        instantValide(incident.detecteeLe) && dateOptionnelle(incident.resolueLe)), 'NOTIFICATIONS_INVALIDES')
+    }
   }
   exiger(!avecRubriques || objet(catalogue.rubriques) && Object.entries(rubriques)
     .every(([id, rubrique]) => uuidValide(id) && objet(rubrique) && estRubriqueValide(rubrique)), 'RUBRIQUES_INVALIDES')

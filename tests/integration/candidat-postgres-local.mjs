@@ -49,7 +49,7 @@ async function installerComptes(pool) {
   })
 }
 
-async function ouvrirStockage(pool, initial, octets, modeCatalogue) {
+async function ouvrirStockage(pool, initial, octets, modeCatalogue, horloge = () => new Date().toISOString()) {
   await dansTransaction(pool, async client => {
     await client.query("SELECT pg_catalog.pg_advisory_xact_lock(5098015)")
     await client.query(`CREATE TABLE IF NOT EXISTS recette_locale.catalogue
@@ -93,7 +93,7 @@ async function ouvrirStockage(pool, initial, octets, modeCatalogue) {
     async deposerFichier(chemin, contenu) {
       const buffer = Buffer.from(contenu)
       const sha256 = createHash('sha256').update(buffer).digest('hex')
-      const meta = { pathname: chemin, sizeBytes: buffer.length, sha256, etag: '"' + sha256 + '"', createdAt: new Date().toISOString() }
+      const meta = { pathname: chemin, sizeBytes: buffer.length, sha256, etag: '"' + sha256 + '"', createdAt: horloge() }
       const resultat = await pool.query('INSERT INTO recette_locale.fichier VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [chemin, buffer, meta])
       if (!resultat.rowCount) throw new ErreurDocumentaire('OBJET_EXISTANT')
     },
@@ -129,7 +129,7 @@ export async function chargerConfigCandidatPersistante(stockage) {
   return { ...configCandidat(), authSecret: valeurs[0], limiteSecret: Buffer.from(valeurs[1], 'hex'), cleActivation: Buffer.from(valeurs[2], 'hex') }
 }
 
-export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique } = {}) {
+export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique, horloge } = {}) {
   const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth: true })
   const stockage = ouvrirPoolPostgresLocal('postgres')
   const preparations = qualifier && ouvrirPoolPostgresLocal()
@@ -145,7 +145,7 @@ export async function lancerCandidatPostgresLocal({ config, port = 0, persistant
       VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }, () => runtime)
     const modeCatalogue = persistant ? 'v3' : 'v1'
     const recette = await lancerRecetteLocale({ port, modeCatalogue, racineStatique, pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
-      ...(persistant && { horloge: () => new Date().toISOString(), lireJournal: async () => {
+      ...(persistant && { horloge: horloge ?? (() => new Date().toISOString()), lireJournal: async () => {
         const { rows } = await stockage.query(`SELECT id, enregistre_le AS at, action, acteur_id AS acteur, cible_id AS cible
           FROM app_auth.journal_securite ORDER BY enregistre_le DESC LIMIT 100`)
         return rows.map(({ at, ...ligne }) => ({ ...ligne, at: at.toISOString() }))
@@ -153,7 +153,7 @@ export async function lancerCandidatPostgresLocal({ config, port = 0, persistant
       ...(qualifier && { validateurFichier: qualifier.validerFichier,
         deposerPdfLocal: creerDepotPdfLocal(qualifier), compositionLocale: creerCompositionPersistanteLocale(qualifier, preparations) }),
       fixtureAuth: { runtime, handler, journal: [] },
-      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue) })
+      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue, horloge) })
     async function fermer() {
       await new Promise((resolve, reject) => recette.hote.close(erreur => erreur ? reject(erreur) : resolve()))
       await fermerPools()

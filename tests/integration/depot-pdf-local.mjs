@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
+import { titreComposition } from '../../shared/titre-import.js'
 import { ErreurDocumentaire } from '../../server/documents/catalogue.js'
 import { composerDossierValide } from '../../server/documents/composer-dossier.js'
 import { reserverDepot } from '../../server/documents/operations.js'
 import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { lireCatalogueOrigine } from '../../server/documents/stockage.js'
+import { identifierTypeFichier } from '../../server/documents/validation-contenu.js'
 import { categoriesVisuelles } from '../../server/documents/visuels-publics.js'
 
 const PDF = 'application/pdf'
@@ -21,7 +23,7 @@ export async function verifierBrouillonLocal(stockage, { documentId, version, op
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const document = catalogue.documents[documentId]
   const categorie = document?.category
-  if (!categoriesVisuelles.includes(categorie) || document.slot) return null
+  if (!(categoriesVisuelles.includes(categorie) || categorie === 'restauration.fermetures') || document.slot) return null
   if (!await autoriser({ categorie, action:'composer_dossier', documentId })) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
   const recu = catalogue.recentOperations.find(operation => operation.id === operationId)
   if (recu && recu.result.documentId !== documentId) throw new ErreurDocumentaire('CLE_OPERATION_DEJA_UTILISEE')
@@ -31,7 +33,7 @@ export async function verifierBrouillonLocal(stockage, { documentId, version, op
 }
 
 export async function rattacherRendusLocaux(stockage, { documentId, version, operationId, horloge,
-  reconcilierSeulement, expire, ...contexte }, { sources, selection, annexes }) {
+  reconcilierSeulement, expire, ...contexte }, { sources, selection, annexes, nommer = false }) {
   const { categorie,recu } = await verifierBrouillonLocal(stockage,{ documentId,version,operationId,...contexte }) ?? {}
   if (!categorie) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
   const uniques = new Map()
@@ -81,6 +83,7 @@ export async function rattacherRendusLocaux(stockage, { documentId, version, ope
   }
   return composerDossierValide(stockage, {
     documentId, categorie, version, annexes:annexesUniques, originauxPublics:[],
+    ...(nommer && { title: titreComposition(sources, selection) || undefined }),
     fichiersVerifies:[...uniques.values()].map(({ id,nom,sha256,octets,type,nombrePages }) =>
       ({ id,nom,sha256,taille:octets.length,mediaType:type,nombrePages })),
     pages:pages.map(({ fichier,numero,apercu })=>({ fichier,numero,apercu })),
@@ -89,10 +92,12 @@ export async function rattacherRendusLocaux(stockage, { documentId, version, ope
 }
 
 export function creerDepotPdfLocal(qualifier) {
-  return async (stockage, { octets, fileId, ...options }) => {
-    if (!octets.subarray(0,5).equals(Buffer.from('%PDF-')) || !await verifierBrouillonLocal(stockage,options)) return null
-    const qualification = await qualifier(octets)
-    const sources = [{ ...qualification,id:fileId,nom:'document.pdf',octets }]
+  return async (stockage, { octets, fileId, nomOriginal, ...options }) => {
+    const type = identifierTypeFichier(octets)
+    const extension = { [PDF]: 'pdf', [WEBP]: 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' }[type]
+    if (!extension || !await verifierBrouillonLocal(stockage,options)) return null
+    const qualification = await qualifier(octets, type === PDF ? 'pdf' : 'visuel')
+    const sources = [{ ...qualification,id:fileId,nom:nomOriginal ?? 'document.' + extension,octets }]
     const selection = qualification.derives.map(({ numero })=>({ fichier:fileId,numero }))
     return rattacherRendusLocaux(stockage,options,{ sources,selection,annexes:[] })
   }

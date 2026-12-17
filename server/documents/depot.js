@@ -12,7 +12,7 @@ function exigerOctets(octets) {
 
 // Le validateur choisi côté serveur renvoie seulement des octets acceptés et un type constaté.
 export async function deposerDocumentValide(stockage, options) {
-  const { octets, valider, horloge, reconcilierSeulement = false, ...reservation } = options
+  const { octets, valider, horloge, nomOriginal, reconcilierSeulement = false, ...reservation } = options
   exigerOctets(octets)
   const demande = { ...reservation, reconcilierSeulement }
   await reserverDepot(stockage, { ...demande, maintenant: horloge(), controleReprise: {} })
@@ -40,7 +40,7 @@ export async function deposerDocumentValide(stockage, options) {
   if (!meta) throw new ErreurDocumentaire('DEPOT_A_RECONCILIER')
   const { documentId, fileId, version, acteur, operationId, scopeKey, autoriser } = reservation
   return executerIntention(stockage, {
-    commande: { action: 'rattacher', documentId, fileId, version, meta },
+    commande: { action: 'rattacher', documentId, fileId, version, meta: { ...meta, ...(nomOriginal && { nomOriginal }) } },
     acteur, operationId, scopeKey, maintenant: horloge(), autoriser
   })
 }

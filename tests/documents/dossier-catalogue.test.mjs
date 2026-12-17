@@ -127,13 +127,16 @@ test('la composition réutilise l’original, conserve l’ordre et sépare l’
   await docx.body.cancel()
   assert.equal((await obtenir(ecarte)).status, 404)
   assert.equal((await obtenir(id(102))).status, 404)
+  await assert.rejects(agir('mettre_corbeille', 4), { code: 'DOCUMENT_ACTIF' })
+  instant = fin
   await agir('mettre_corbeille', 4)
   assert.equal((await obtenir(coupon)).status, 404)
   await agir('restaurer', 5)
+  assert.equal((await obtenir(coupon)).status, 404)
+  await agir('publier', 6)
   const restaure = await obtenir(coupon)
   assert.equal(restaure.status, 200)
   await restaure.body.cancel()
-  instant = fin
   assert.equal((await obtenir(original)).status, 404)
 })
 
@@ -257,7 +260,7 @@ test('la promotion v1 vers v2 est atomique, reprenable et interdite par défaut'
   assert.equal(publication.status, 200)
   await publication.body.cancel()
   await assert.rejects(executerIntention(reprise, { ...profil, operationId: id(402),
-    commande: { action: 'mettre_corbeille', documentId: id(1), version: 2 } }), { code: 'CATALOGUE_LECTURE_SEULE' })
+    commande: { action: 'retirer', documentId: id(1), version: 2 } }), { code: 'CATALOGUE_LECTURE_SEULE' })
   assert.deepEqual(reprise.lireEtat(), apres)
   assert(!reprise.traces.includes('ecriture-conditionnelle'))
 
@@ -299,15 +302,13 @@ test('le téléchargement choisi se termine quand la version suivante garde le m
     { href: new URL(chemin).pathname, mediaType: 'application/pdf' }
   ])
 
-  await agir('mettre_corbeille', 3)
-  assert.equal((await obtenir()).status, 404)
-  await agir('restaurer', 4)
-  const restaure = await obtenir()
-  assert.equal(restaure.status, 200)
-  await restaure.body.cancel()
-  await agir('modifier', 5, { title: 'Nouvelle version', altText: 'Programme' })
-  await composerDossierValide(stockage, { ...demande, version: 6 }, { ...profil, operationId: id(411) })
-  await agir('publier', 7, { startAt: debut, endAt: fin })
+  await assert.rejects(agir('mettre_corbeille', 3), { code: 'DOCUMENT_ACTIF' })
+  const encorePublic = await obtenir()
+  assert.equal(encorePublic.status, 200)
+  await encorePublic.body.cancel()
+  await agir('modifier', 3, { title: 'Nouvelle version', altText: 'Programme' })
+  await composerDossierValide(stockage, { ...demande, version: 4 }, { ...profil, operationId: id(411) })
+  await agir('publier', 5, { startAt: debut, endAt: fin })
   const partage = stockage.lireEtat()
   assert(partage.documents[id(1)].current.dossier.originaux.some(source => source.id === original))
   assert(partage.documents[id(1)].next.dossier.originaux.some(source => source.id === original))

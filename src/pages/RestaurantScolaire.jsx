@@ -7,6 +7,7 @@ import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import CardDocument from "@partials/CardDocument";
 import VisuelCatalogue from '@partials/VisuelCatalogue';
+import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
 
 import extCantine from '@/assets/cantine.webp';
 import intCantine from '@/assets/cantine2.webp';
@@ -65,6 +66,7 @@ const RestaurantScolaire = () => {
                         categorie="restauration.allergenes"
                         images={[allergenes]}
                     />
+                    <ProjectionsCatalogue categorie="restauration.fermetures" titre="Fermetures de la restauration" presentation="visuels" />
                 </div>
             </section>
 

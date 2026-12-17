@@ -1,6 +1,6 @@
 import { ajouterReferencesContenu, ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant } from './dates.js'
-import { identifiantsChemin } from './referentiel.js'
+import { identifiantsChemin, JOUR_MS } from './referentiel.js'
 import { normaliserPublication, publicationVisible } from './regles.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { versionsRecuperables } from './versions.js'
@@ -55,8 +55,8 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
     }
     for (const version of versionsRecuperables(effectif, maintenant)) {
       for (const id of ajouterReferencesContenu(version.contenu)) {
-        if (rapportMaintenance && document.trash) corbeille.add(id)
-        archives.add(id)
+        if (version.corbeille || document.trash) corbeille.add(id)
+        else archives.add(id)
         usages.set(id, (usages.get(id) ?? 0) + 1)
       }
     }
@@ -85,7 +85,9 @@ export async function lireIndicateursStockage(stockage, { maintenant, autoriser,
       marquesEligibles: garbage.filter(marqueur => exigerInstant(marqueur.eligibleAt) <= borne).length,
       dernierInventaireReussi: catalogue.maintenance.lastSuccessfulAt } : {}),
     ...(maintenanceAutorisee ? {
-      suppressionsLogiquesEnAttente: Object.values(documents).filter(doc => doc.trash?.purgeAnticipee).length
+      suppressionsLogiquesEnAttente: Object.values(documents).filter(doc => doc.trash?.purgeAnticipee).length,
+      incidentsTechniques: (catalogue.notificationsMetier?.incidentsTechniques ?? []).filter(incident =>
+        !incident.resolueLe || exigerInstant(incident.resolueLe) + 30 * JOUR_MS > borne)
     } : {}),
     nettoyage: catalogue.maintenance.purge?.lastRun ? { status: catalogue.maintenance.purge.lastRun.status,
       at: catalogue.maintenance.purge.lastRun.at } : null,

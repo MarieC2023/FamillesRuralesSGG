@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CATEGORIES_DOCUMENTAIRES } from '../../../shared/categories-documentaires.js'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { sourceDocuments } from './clientDocuments.js'
+import ModaleGestion from '../ModaleGestion.jsx'
 import ConfirmationIdentite from '../ConfirmationIdentite.jsx'
 import { appelAuth, messageAuth } from '../client.js'
 
@@ -41,6 +42,7 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
     const definitive = demande.definitive
     try {
       await sourceDocuments.publier({ documentId: demande.document.id, version: demande.document.version,
+        ...(demande.document.versionCorbeille && { versionCorbeille: demande.document.versionCorbeille }),
         ...(definitive ? { action: 'supprimer_definitivement', confirmer: true } : { action: 'restaurer' }) }, demande.operation)
       setDemande(null)
       setErreur(false)
@@ -54,7 +56,9 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
       }
       if (echec.statut >= 400 && echec.statut < 500) setDemande(null)
       if (echec.statut === 409) actualiser()
-      setMessage(echec.statut === 404 && definitive ?
+      setMessage(echec.code === 'BROUILLON_A_CONFIRMER' ?
+        'Un brouillon de remplacement existe. Choisissez de le conserver ou de l’abandonner dans l’éditeur avant de restaurer cette version.' :
+        echec.statut === 404 && definitive ?
         'Ce document n’est plus accessible pour cette action. Vérifiez vos droits et actualisez la corbeille.' :
         echec.statut === 409 ? 'Le document a changé ou son délai de récupération est écoulé.' :
           'L’action reste à vérifier. Réutilise la même demande si elle est encore affichée.')
@@ -63,16 +67,17 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
 
   return <section className="gestion-carte" aria-label="Documents en corbeille">
     {message && <p role={erreur ? 'alert' : 'status'}>{message}</p>}
-    {demande && <section className="gestion-carte" aria-labelledby="titre-action-corbeille">
-      <h2 id="titre-action-corbeille">{demande.definitive ? 'Confirmer la suppression définitive' : 'Confirmer la restauration'}</h2>
+    {demande && !confirmation && <ModaleGestion titre={demande.definitive ? 'Confirmer la suppression définitive' : 'Confirmer la restauration'}
+      icone="corbeille" attente={attente} fermer={() => setDemande(null)}>
       <p>{demande.document.title}</p>
       <p>{demande.definitive ? 'Le document ne pourra plus être restauré.' : demande.document.publicationRetablie ?
         'La publication pourra redevenir visible immédiatement.' : 'La restauration ne remettra pas le document en ligne.'}</p>
       {!confirmation && <div className="d-flex flex-wrap gap-2">
-        <ActionPrincipale disabled={attente} onClick={agir}>{erreur ? 'Vérifier la même demande' : 'Confirmer'}</ActionPrincipale>
+        <ActionPrincipale disabled={attente} onClick={agir}>{erreur ? 'Vérifier la même demande' :
+          demande.definitive ? 'Supprimer définitivement' : 'Restaurer le document'}</ActionPrincipale>
         {!erreur && <button type="button" disabled={attente} onClick={() => setDemande(null)}>Annuler</button>}
       </div>}
-    </section>}
+    </ModaleGestion>}
     {confirmation && <ConfirmationIdentite role={role} attente={attente} confirmer={confirmerIdentite}
       annuler={() => { setConfirmation(false); setDemande(null); setErreur(false); setMessage('') }} />}
     {documents.length > 0 && <div className="gestion-filtres">
@@ -84,7 +89,7 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
     </div>}
     <p className="gestion-note">Conservation : sept jours à partir de la mise en corbeille.</p>
     {!visibles.length ? <p role="status">{documents.length ? 'Aucun résultat.' : 'La corbeille est vide.'}</p> : <ul className="gestion-liste">
-      {visibles.map(document => <li key={document.id}>
+      {visibles.map(document => <li key={document.versionCorbeille ?? document.id}>
         <div><strong>{document.title}</strong><p>{CATEGORIES_DOCUMENTAIRES[document.category]}</p>
           <p>Placé en corbeille le {dates.format(new Date(document.trashedAt))}</p>
           {document.recuperable ? <p>Récupérable jusqu’au {dates.format(new Date(document.recuperableJusqua))}

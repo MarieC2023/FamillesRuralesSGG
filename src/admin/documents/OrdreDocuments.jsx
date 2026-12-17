@@ -1,66 +1,67 @@
 import { useState } from 'react'
+import ModaleGestion from '../ModaleGestion.jsx'
+import { ActionPrincipale } from '@/components/partials/Buttons'
+import Icone from '@/components/partials/Icone.jsx'
+import { sourceDocuments } from './clientDocuments.js'
+import './documents.css'
 
-export default function OrdreDocuments({ categorie, documents, source, confirmer, desactive }) {
-  const elements = documents.filter(doc => doc.category === categorie && !doc.trashedAt)
-    .sort((a, b) => (a.manualRank ?? Infinity) - (b.manualRank ?? Infinity) || a.title.localeCompare(b.title))
+export default function OrdreDocuments({ documents, espace, fermer, actualiser }) {
+  const [ordre, setOrdre] = useState(documents)
   const [demande, setDemande] = useState(null)
-  const [etat, setEtat] = useState('')
-  const [actif, setActif] = useState(false)
-  const ids = demande?.ids ?? elements.map(doc => doc.id)
+  const [attente, setAttente] = useState(false)
+  const [message, setMessage] = useState('')
+  const [conflit, setConflit] = useState(false)
 
   function deplacer(index, sens) {
-    const ordre = [...ids]
-    const destination = index + sens
-    ;[ordre[index], ordre[destination]] = [ordre[destination], ordre[index]]
-    setDemande({ ids: ordre })
-    setEtat('')
+    const copie = [...ordre]
+    const [element] = copie.splice(index, 1)
+    copie.splice(index + sens, 0, element)
+    setOrdre(copie)
   }
 
-  async function enregistrer(chronologique) {
-    if (actif || desactive) return
-    const action = demande?.operation ? demande : {
-      ids: chronologique ? [] : ids, operation: source.creerOperation({}),
-      version: elements[0].categoryRevision
-    }
-    setDemande(action)
-    setActif(true)
-    setEtat('')
+  async function enregistrer() {
+    const reference = [...documents].sort((a, b) => a.category.localeCompare(b.category))[0]
+    const operation = demande ?? sourceDocuments.creerOperation({})
+    setDemande(operation)
+    setAttente(true)
+    setMessage('')
     try {
-      confirmer(await source.reordonner(categorie, action.ids, action.version, action.operation))
-      setDemande(null)
-      setEtat('Ordre enregistré.')
+      await sourceDocuments.reordonner(reference.category, ordre.map(doc => doc.id),
+        reference.categoryRevision, operation, espace)
+      actualiser()
+      fermer()
     } catch (echec) {
-      if (echec.statut >= 400 && echec.statut < 500) setDemande(null)
-      setEtat(echec.code === 'CONFLIT_ORDRE'
-        ? 'L’ordre a changé. Rechargez les documents avant de recommencer.'
-        : 'Ordre non confirmé.')
-    } finally { setActif(false) }
+      if (echec.statut >= 400 && echec.statut < 500) {
+        setConflit(true)
+        actualiser()
+        setMessage('L’ordre ou les publications ont changé. Fermez puis rouvrez la fenêtre.')
+      } else setMessage('Enregistrement non confirmé. Vous pouvez vérifier la même demande.')
+    } finally { setAttente(false) }
   }
 
-  if (!elements.length) return null
-  return <section className="mt-4" aria-label="Ordre de la catégorie">
-    <h3 className="h5">Ordre de la catégorie</h3>
-    <ol>
-      {(ids.length ? ids : elements.map(doc => doc.id)).map((id, index) => {
-        const document = elements.find(doc => doc.id === id)
-        if (!document) return null
-        return <li key={id}>
-          <div className="d-flex align-items-center justify-content-between gap-2 py-1">
-            <span className="text-break">{document.title}</span>
-            <div className="d-flex flex-shrink-0">
-              <button type="button" className="btn btn-link btn-sm" aria-label={'Monter ' + document.title}
-                disabled={desactive || actif || Boolean(demande?.operation) || index === 0} onClick={() => deplacer(index, -1)}>↑</button>
-              <button type="button" className="btn btn-link btn-sm" aria-label={'Descendre ' + document.title}
-                disabled={desactive || actif || Boolean(demande?.operation) || index === ids.length - 1} onClick={() => deplacer(index, 1)}>↓</button>
-            </div>
+  return <ModaleGestion titre="Modifier l’ordre des documents" icone="ordre" fermer={fermer} attente={attente}>
+    <ol>{ordre.map((doc, index) => {
+      const titre = doc.titrePublie ?? doc.title
+      return <li key={doc.id}>
+        <div className="d-flex align-items-center justify-content-between gap-2 py-1">
+          <span className="text-break">{titre}</span>
+          <div className="d-flex flex-shrink-0">
+            <button type="button" className="btn btn-link btn-sm" aria-label={'Monter ' + titre}
+              disabled={Boolean(demande) || index === 0} onClick={() => deplacer(index, -1)}>
+              <span className="gestion-fleche-ordre"><Icone nom="monter" taille={14} /></span>
+            </button>
+            <button type="button" className="btn btn-link btn-sm" aria-label={'Descendre ' + titre}
+              disabled={Boolean(demande) || index === ordre.length - 1} onClick={() => deplacer(index, 1)}>
+              <span className="gestion-fleche-ordre"><Icone nom="descendre" taille={14} /></span>
+            </button>
           </div>
-        </li>
-      })}
-    </ol>
-    <button type="button" className="btn btn-outline-dark" disabled={desactive || actif || !demande}
-      onClick={() => enregistrer(false)}>{demande?.operation ? 'Vérifier l’ordre' : 'Enregistrer l’ordre manuel'}</button>{' '}
-    <button type="button" className="btn btn-outline-dark" disabled={desactive || actif || Boolean(demande?.operation)}
-      onClick={() => enregistrer(true)}>Classer par date de publication</button>
-    {etat && <p role="status">{etat}</p>}
-  </section>
+        </div>
+      </li>
+    })}</ol>
+    {message && <p role="alert">{message}</p>}
+    <div className="d-flex flex-wrap gap-2">
+      <button type="button" disabled={attente} onClick={fermer}>Annuler</button>
+      <ActionPrincipale disabled={attente || conflit} onClick={enregistrer}>Enregistrer l’ordre</ActionPrincipale>
+    </div>
+  </ModaleGestion>
 }

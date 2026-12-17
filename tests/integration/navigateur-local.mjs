@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+
+async function ouvrir(t, moteur) {
+  const firefox = moteur === 'firefox'
+  const profil = await mkdtemp(join(tmpdir(), 'fr-navigateur-auth-'))
+  if (firefox) await writeFile(join(profil, 'user.js'), [
+    'user_pref("network.proxy.type", 1);',
+    'user_pref("network.proxy.http", "127.0.0.1");',
+    'user_pref("network.proxy.http_port", 9);',
+    'user_pref("network.proxy.ssl", "127.0.0.1");',
+    'user_pref("network.proxy.ssl_port", 9);',
+    'user_pref("network.proxy.no_proxies_on", "127.0.0.1");',
+    'user_pref("datareporting.healthreport.uploadEnabled", false);'
+  ].join('\n'))
+  const executable = firefox ? process.env.FR_FIREFOX_LOCAL : process.env.FR_CHROME_LOCAL
+  assert(executable, 'Navigateur local requis')
+  const args = firefox ? ['-headless', '-no-remote', '-profile', profil, '--remote-debugging-port', '0']
+    : ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
+      '--proxy-server=http://127.0.0.1:9', '--user-data-dir=' + profil, '--remote-debugging-port=0', 'about:blank']
+  const navigateur = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  t.after(() => navigateur.kill())
+  const adresse = await new Promise((ok, non) => {
+    let sortie = ''
+    const delai = setTimeout(() => non(new Error('Débogage local indisponible')), 10000)
+    function lire(contenu) {
+      sortie += contenu
+      const url = sortie.match(/(?:BiDi|DevTools) listening on (ws:\/\/127\.0\.0\.1:\d+)/)
+      if (url) { clearTimeout(delai); ok(url[1]) }
+    }
+    navigateur.stdout.on('data', lire)
+    navigateur.stderr.on('data', lire)
+    navigateur.once('error', non)
+  })
+  const cible = firefox ? adresse + '/session' :
+    (await fetch(adresse.replace('ws:', 'http:') + '/json/list').then(r => r.json()))[0].webSocketDebuggerUrl
+  const ws = new WebSocket(cible)
+  await once(ws, 'open')
+  t.after(() => ws.close())
+  let compteur = 0
+  function envoyer(method, params = {}) {
+    const id = ++compteur
+    return new Promise((ok, non) => {
+      const delai = setTimeout(() => {
+        ws.removeEventListener('message', reception)
+        non(new Error('Délai du navigateur pour ' + method))
+      }, method === 'browsingContext.navigate' ? 20000 : 7000)
+      function reception(evenement) {
+        const reponse = JSON.parse(evenement.data)
+        if (reponse.id !== id) return
+        clearTimeout(delai)
+        ws.removeEventListener('message', reception)
+        if (reponse.type === 'error' || reponse.error) non(new Error('Commande refusée : ' + method + ' (' + (reponse.error ?? reponse.message) + ')'))
+        else ok(reponse.result)
+      }
+      ws.addEventListener('message', reception)
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  }
+  let context
+  if (firefox) {
+    await envoyer('session.new', { capabilities: { alwaysMatch: {} } })
+    const { contexts } = await envoyer('browsingContext.getTree')
+    context = contexts[0].context
+  } else await envoyer('Page.enable')
+  async function touche(nom) {
+    const { code, value } = {
+      Tab: { code: 9, value: '\uE004' },
+      Enter: { code: 13, value: '\uE006' },
+      Escape: { code: 27, value: '\uE00C' },
+      ArrowDown: { code: 40, value: '\uE015' }
+    }[nom]
+    if (firefox) {
+      await envoyer('input.performActions', { context, actions: [{ type: 'key', id: 'clavier',
+        actions: [{ type: 'keyDown', value }, { type: 'keyUp', value }] }] })
+      return
+    }
+    for (const type of ['keyDown', 'keyUp']) {
+      await envoyer('Input.dispatchKeyEvent', { type, key: nom, code: nom, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code,
+        ...(type === 'keyDown' && nom === 'Enter' ? { text: '\r' } : {}) })
+    }
+  }
+  return {
+    envoyer,
+    naviguer: url => firefox ? envoyer('browsingContext.navigate', { context, url, wait: 'interactive' }) :
+      envoyer('Page.navigate', { url }),
+    taille: (width, height) => firefox ? envoyer('browsingContext.setViewport', { context, viewport: { width, height } }) :
+      envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    touche,
+    toucheTab: () => touche('Tab'),
+    async evaluer(expression, attendrePromesse = false) {
+      const res = firefox ? await envoyer('script.evaluate', { target: { context }, expression, awaitPromise: attendrePromesse }) :
+        await envoyer('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: attendrePromesse })
+      if (res.type === 'exception' || res.exceptionDetails) throw new Error('Évaluation locale refusée')
+      return res.result.value
+    },
+    async capture(nom) {
+      const dossier = process.env.FR_CAPTURES_AUTH
+      if (!dossier) return
+      const { data } = firefox ? await envoyer('browsingContext.captureScreenshot', { context }) :
+        await envoyer('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(dossier, moteur + '-' + nom + '.png'), Buffer.from(data, 'base64'))
+    }
+  }
+}
+
+async function attendre(evaluer, expression, message, delai = 12000) {
+  const fin = Date.now() + delai
+  while (Date.now() < fin) {
+    if (await evaluer(expression)) return
+    await pause(120)
+  }
+  assert.fail(message)
+}
+
+export { ouvrir, attendre }

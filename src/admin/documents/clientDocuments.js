@@ -30,12 +30,13 @@ export const sourceRubriques = {
 export const sourceDocuments = {
   creerOperation,
   lister: () => appeler(),
+  publications: (categorie, signal) => appeler('?categorie=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   visuel: (categorie, signal) => appeler('?visuel=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   stockage: () => appeler('/stockage'),
   maintenance: signal => appeler('/maintenance', { signal }),
-  alertes: () => appeler('', { base:'/api/admin/notifications' }),
+  alertes: signal => appeler('', { base:'/api/admin/notifications', signal }),
   marquerLues: ids => appeler('', { base:'/api/admin/notifications', method:'POST', objet:{ ids } }),
-  versions: document => appeler('/' + document.id + '/versions'),
+  archives: signal => appeler('/maintenance/archives', { signal }),
   journal: () => appeler('', { base: '/api/admin/journal' }),
   enregistrer(document, operation) {
     const contenu = { title: document.title.trim() }
@@ -47,16 +48,17 @@ export const sourceDocuments = {
       }
     }).then(relire)
   },
-  async previsualiser(document) {
-    const chemin = '/' + document.id + '/previsualisation?version=' + document.version + '&vue=draft'
+  async previsualiser(document, { vue = 'draft', archive } = {}) {
+    const parametres = new URLSearchParams({ version: document.version, vue, ...(archive && { archive }) })
+    const chemin = '/' + document.id + '/previsualisation?' + parametres
     const resultat = await appeler(chemin)
     return { ...resultat, href: resultat.mediaType ? racine + chemin + '&fichier=1' : null }
   },
-  async reordonner(categorie, documentIds, categoryRevision, operation) {
+  async reordonner(categorie, documentIds, categoryRevision, operation, espace) {
     const reponse = await fetch('/api/admin/categories/' + encodeURIComponent(categorie) + '/ordre', {
       method: 'PUT', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
       headers: { 'content-type': 'application/json', 'idempotency-key': operation.id },
-      body: JSON.stringify({ documentIds, categoryRevision })
+      body: JSON.stringify({ documentIds, categoryRevision, espace })
     })
     if (!reponse.ok) {
       const diagnostic = await reponse.json().catch(() => null)
@@ -106,6 +108,7 @@ export const sourceDocuments = {
     return appeler('/' + document.id + '/fichier', {
       method: 'POST', corps: fichier, operation,
       headers: { 'x-document-file-id': operation.fileId, 'x-document-version': document.version,
+        'x-document-nom-original': encodeURIComponent(fichier.name),
         ...(reprendre ? { 'x-document-reprise': 'lecture' } : {}) }
     }).then(relire)
   }

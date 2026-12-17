@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pathToFileURL } from 'node:url'
 import { password } from '../auth/fixture-integration.mjs'
 import { pdfVierge } from '../documents/fixtures-migration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
+import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
 
-const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
+import { ouvrir, attendre as attendreNavigateur } from './navigateur-local.mjs'
 
 test('Chrome programme une publication et affiche la cloche, son activation et son expiration', { timeout:45_000 }, async t => {
+  const qualifier = await ouvrirQualificationPdf()
   let maintenant = '2026-12-10T12:59:50Z'
   const { hote, origine, releverCatalogue } = await lancerRecetteLocale({
-    modeCatalogue:'v3', pdfHistoriques:true, cataloguePublic:true, horloge:() => maintenant
+    modeCatalogue:'v3', pdfHistoriques:true, cataloguePublic:true, horloge:() => maintenant, validateurFichier: qualifier.validerFichier
   })
   t.after(() => hote.close())
-  const { envoyer, evaluer } = await ouvrirChromeRecette(t)
+  const navigateur = await ouvrir(t, 'chrome')
+  const { envoyer } = navigateur
+  const evaluer = expression => navigateur.evaluer(expression, true)
+  const attendre = (condition, message) => attendreNavigateur(condition, null, message)
   const titre = 'Menu programmé de qualification'
   await envoyer('Page.enable')
   await envoyer('Page.navigate',{ url:origine+'/' })
@@ -30,8 +34,6 @@ test('Chrome programme une publication et affiche la cloche, son activation et s
   }
   await cliquer('Ajouter un menu')
   await attendre(()=>evaluer('Boolean(document.querySelector("#document-titre:not(:disabled)"))'),'Formulaire de publication')
-  await evaluer('document.querySelector("#document-titre").focus()')
-  await envoyer('Input.insertText',{ text:titre })
   await evaluer(`(() => {
     const fichier = document.querySelector('#document-fichier');
     const transfert = new DataTransfer();
@@ -43,6 +45,9 @@ test('Chrome programme une publication et affiche la cloche, son activation et s
       [...document.querySelectorAll('label')].find(label => label.textContent.trim() === mot).querySelector('input').click();
     }
   })()`)
+  assert.equal(await evaluer('document.querySelector("#document-titre").value'), 'menu-qualification')
+  await evaluer('document.querySelector("#document-titre").select()')
+  await envoyer('Input.insertText',{ text:titre })
   await attendre(()=>evaluer('document.querySelectorAll(".atelier-documents input[type=date]").length===2'),'Deux dates disponibles')
   await evaluer(`(() => {
     const direct = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
@@ -65,8 +70,11 @@ test('Chrome programme une publication et affiche la cloche, son activation et s
   const badge = JSON.stringify('[aria-label="1 non lues"]')
   await attendre(()=>evaluer('Boolean(document.querySelector('+badge+'))'),'Notification non lue')
   await attendre(()=>evaluer('document.querySelector(".gestion-panneau")?.textContent.includes("Programmation enregistrée")'),'Programmation dans la cloche')
-  await cliquer('Marquer comme lu','.gestion-panneau button')
-  await attendre(()=>evaluer('!document.querySelector('+badge+')'),'Lecture enregistrée')
+  await evaluer(`[...document.querySelectorAll(".gestion-panneau .gestion-notification")]
+    .find(b=>b.querySelector("strong").textContent === "Programmation enregistrée").click()`)
+  await attendre(()=>evaluer('Boolean(document.querySelector("#document-titre:not(:disabled)")) && !document.querySelector('+badge+')'),
+    'La notification ouvre la publication et enregistre la lecture')
+  await evaluer('document.querySelector(".gestion-modale[open] .gestion-fermer").click()')
   async function statut(nom, chemin) {
     await cliquer('Tableau de bord','#gestion-lateral nav button')
     await attendre(()=>evaluer(`Boolean(document.querySelector('[data-statut="${nom}"] strong'))`),'Tableau de bord')
@@ -74,10 +82,30 @@ test('Chrome programme une publication et affiche la cloche, son activation et s
     await attendre(()=>evaluer(`document.querySelector('.gestion-contenu')?.textContent.includes(${JSON.stringify(chemin)})`),'Liste actualisée')
   }
   await statut('programme',titre)
+  await evaluer('document.querySelector(".gestion-ligne:has([data-statut=programme])").click()')
+  await attendre(()=>evaluer('Boolean(document.querySelector("#document-titre:not(:disabled)"))'), 'Programmation rouverte')
+  assert.equal(await evaluer('document.querySelector("#document-titre").value'), titre)
+  assert.equal(await evaluer('document.querySelector(".atelier-documents input[type=date]").value'), '2026-12-10')
+  await evaluer(`(() => {
+    const fichier = document.querySelector('#document-fichier');
+    const transfert = new DataTransfer();
+    transfert.items.add(new File([Uint8Array.from(${JSON.stringify([...Buffer.from(pdfVierge(3))])})],
+      'Programme révisé.pdf', { type:'application/pdf' }));
+    fichier.files = transfert.files;
+    fichier.dispatchEvent(new Event('change', { bubbles:true }));
+  })()`)
+  assert.equal(await evaluer('document.querySelector("#document-titre").value'), 'Programme révisé')
+  await cliquer('Prévisualiser','button[type=submit]')
+  await attendre(()=>evaluer('Boolean(document.querySelector(".atelier-documents-apercu, .atelier-documents [role=alert]"))'), 'Aperçu du remplacement programmé')
+  assert.equal(await evaluer('document.querySelector(".atelier-documents [role=alert]")?.textContent ?? ""'), '')
+  assert(await evaluer('Boolean(document.querySelector(".atelier-documents-apercu"))'))
+  assert.equal(releverCatalogue().documents[documentId].next.title, titre)
+  assert.equal(releverCatalogue().documents[documentId].draft.title, 'Programme révisé')
+  await evaluer('document.querySelector(".gestion-modale[open] .gestion-fermer").click()')
   maintenant = document.next.startAt
   assert.equal(await publicStatus(),200)
   maintenant = document.next.endAt
   assert.equal(await publicStatus(),404)
   await envoyer('Page.reload',{ ignoreCache:true })
-  await statut('expire',titre)
+  await statut('expire','Programme révisé')
 })

@@ -12,6 +12,9 @@ export function contenuBrouillon(publication) {
 }
 
 export function remplacerPublication(document, publication, remplaceeLe, conserver) {
+  if (conserver && !document.premierePublicationAt && (document.current || publication)) {
+    document.premierePublicationAt = premierePublication(document, document.current ?? publication)
+  }
   if (conserver && document.current && exigerInstant(document.current.startAt) <= exigerInstant(remplaceeLe)) {
     const contenu = document.current
     const id = createHash('sha256').update(JSON.stringify([contenu, remplaceeLe])).digest('hex')
@@ -22,6 +25,12 @@ export function remplacerPublication(document, publication, remplaceeLe, conserv
   }
   document.current = publication
   return document
+}
+
+export function premierePublication(document, publication) {
+  return document.premierePublicationAt ?? (document.anciennesVersions ?? []).reduce((debut, version) =>
+    exigerInstant(version.contenu.startAt) < exigerInstant(debut) ? version.contenu.startAt : debut,
+  document.current?.startAt ?? publication.startAt)
 }
 
 export function versionsRecuperables(document, maintenant) {

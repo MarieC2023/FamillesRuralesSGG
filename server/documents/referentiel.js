@@ -17,6 +17,11 @@ export const documentAdministratifPermanent = slot => typeof slot === 'string' &
   Object.hasOwn(EMPLACEMENTS, slot) && slot !== 'coupon-inscription'
 
 export const TYPE_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+export function nomFichierValide(nom) {
+  return typeof nom === 'string' && nom.length > 0 && nom.length <= 255 &&
+    [...nom].every(caractere => caractere.charCodeAt(0) >= 32 && !['/', '\\', String.fromCharCode(127)].includes(caractere))
+}
+
 export const OCTETS_MAX = 4_000_000
 export const OCTETS_MAX_DIRECT = 60_000_000
 export const DUREE_DEPOT_DIRECT_MS = 10 * 60_000

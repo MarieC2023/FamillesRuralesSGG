@@ -2,8 +2,9 @@ import { ErreurDocumentaire } from './catalogue.js'
 import { exigerInstant, lireInstant } from './dates.js'
 import { categorieConnue, EMPLACEMENTS, JOUR_MS } from './referentiel.js'
 import { categoriesVisuelles, visuelDejaActif } from './visuels-publics.js'
-import { remplacerPublication } from './versions.js'
+import { premierePublication, remplacerPublication } from './versions.js'
 import { BLOCS_PUBLICS, rubriqueVisible } from './emplacements.js'
+import { comparerOrdreDocumentaire } from '../../shared/ordre-documentaire.js'
 
 function selectionPublication(document, maintenant) {
   if (document.next && lireInstant(document.next.startAt) <= maintenant) return document.next
@@ -31,14 +32,12 @@ export function corbeilleRestaurable(document, maintenant) {
   return instant >= supprime && instant < supprime + 7 * JOUR_MS
 }
 
-function comparerDocuments(a, b) {
-  const rangA = a.document.manualRank ?? Infinity
-  const rangB = b.document.manualRank ?? Infinity
-  if (rangA !== rangB) return rangA - rangB
-  const dateA = a.publication ? lireInstant(a.publication.startAt) : -Infinity
-  const dateB = b.publication ? lireInstant(b.publication.startAt) : -Infinity
-  if (dateA !== dateB) return dateB - dateA
-  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1
+function comparerDocuments(a, b, rubrique) {
+  const ordonnable = ({ id, document, publication }) => ({
+    id, rang: rubrique ? document.rangsRubriques?.[rubrique] : document.manualRank,
+    debut: premierePublication(document, publication)
+  })
+  return comparerOrdreDocumentaire(ordonnable(a), ordonnable(b))
 }
 
 export function projeterVisuel(catalogue, categorie, maintenant, { prive = false } = {}) {
@@ -67,18 +66,18 @@ export function projeterEmplacement(catalogue, emplacement, maintenant, { prive 
     .filter(([, rubrique]) => rubriqueVisible(rubrique, maintenant))
     .sort(([idA, a], [idB, b]) => a.rang - b.rang || idA.localeCompare(idB))
     .map(([id, rubrique]) => ({ id, titre: rubrique.titre,
-      publications: publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(id), prive) }))
+      publications: publicationsSelectionnees(catalogue, maintenant, doc => doc.emplacements?.includes(id), prive, id) }))
     .filter(rubrique => rubrique.publications.length) : []
   return { publications, rubriques }
 }
 
-function publicationsSelectionnees(catalogue, maintenant, filtrer, prive = false) {
+function publicationsSelectionnees(catalogue, maintenant, filtrer, prive = false, rubrique) {
   exigerInstant(maintenant)
   return Object.entries(catalogue.documents)
     .filter(([, document]) => filtrer(document))
     .map(([id, document]) => ({ id, document, publication: publicationVisible(document, maintenant) }))
     .filter(element => element.publication !== null)
-    .sort(comparerDocuments)
+    .sort((a, b) => comparerDocuments(a, b, rubrique))
     .map(({ id, document, publication }) => {
       const base = '/api/admin/documents/' + id + '/previsualisation?version=' + document.version +
         '&vue=' + (publication === document.next ? 'next' : 'current')

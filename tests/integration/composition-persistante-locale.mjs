@@ -53,7 +53,7 @@ export function creerCompositionPersistanteLocale(qualifier, pool, profilRendu =
       await verifier(stockage, options)
       const commande = await preparations.figer({ ...options, profilRendu }, revision)
       const sources = await preparations.sources(options, commande)
-      return rattacherRendusLocaux(stockage, options, { sources, selection: commande.pages, annexes: commande.annexes })
+      return rattacherRendusLocaux(stockage, options, { sources, selection: commande.pages, annexes: commande.annexes, nommer: true })
     },
     async recommencer(stockage, options) {
       await verifier(stockage, options)

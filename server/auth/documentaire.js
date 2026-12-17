@@ -28,17 +28,17 @@ export async function contexteDocumentaire(lirePreuve, cle, fraicheurSecondes) {
       return peutGererDocuments(actuelle, [categorie]) &&
         (action !== 'supprimer_definitivement' ||
           [ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actuelle.role) &&
-          ((actuelle.role === ROLES.ADMIN && slot === null) || sessionFraiche(actuelle, fraicheurSecondes)))
+          (slot === null || sessionFraiche(actuelle, fraicheurSecondes)))
     },
     async confirmationDocumentNecessaire({ categorie, slot }) {
       const actuelle = await relirePreuveCourante()
       return Boolean(fraicheurSecondes) && peutGererDocuments(actuelle, [categorie]) &&
-        (actuelle.role === ROLES.SUPER_ADMIN || actuelle.role === ROLES.ADMIN && slot !== null) &&
+        [ROLES.SUPER_ADMIN, ROLES.ADMIN].includes(actuelle.role) && slot !== null &&
         !sessionFraiche(actuelle, fraicheurSecondes)
     },
     async autoriserAlerte(categorie) {
       const actuelle = await relirePreuveCourante()
-      return actuelle?.role !== ROLES.SUPER_ADMIN && peutGererDocuments(actuelle,[categorie])
+      return peutGererDocuments(actuelle, [categorie])
     },
     async autoriserMaintenance() {
       return (await relirePreuveCourante())?.role === ROLES.SUPER_ADMIN

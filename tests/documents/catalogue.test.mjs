@@ -75,12 +75,12 @@ test('Europe/Paris signale les heures inexistantes et propose les deux décalage
   assert.deepEqual(instantsParis('2026-12-09', '14:15'), [{ instant: '2026-12-09T13:15:00.000Z', decalageMinutes: 60 }])
 })
 
-test('le tri place le rang manuel en tête, puis la publication récente et l’UUID', () => {
+test('le tri place le rang manuel en tête, puis la première publication et l’UUID', () => {
   const catalogue = documentaire({ nombre: 4 })
   catalogue.documents[id(4)].manualRank = 0
   catalogue.documents[id(3)].current.startAt = maintenant
   const publications = listerPublications(catalogue, 'restauration.menus', maintenant)
-  assert.deepEqual(publications.map(p => p.id), [id(4), id(3), id(1), id(2)])
+  assert.deepEqual(publications.map(p => p.id), [id(4), id(1), id(2), id(3)])
   assert(!('pathname' in publications[0]) && !('fileId' in publications[0]) && !('actor' in publications[0]))
   assert.deepEqual(listerPublications(catalogue, 'loisirs.camps', maintenant), [])
 })
@@ -152,9 +152,12 @@ test('la corbeille masque le document et sa restauration laisse l’expiration a
   const initial = documentaire()
   initial.documents[id(1)].current.endAt = '2026-12-10T12:00:00Z'
   const stockage = portMemoire(initial)
-  await intention(stockage, 501, { action: 'mettre_corbeille', documentId: id(1), version: 1 })
+  await assert.rejects(intention(stockage, 501, { action: 'mettre_corbeille', documentId: id(1), version: 1 }), { code: 'DOCUMENT_ACTIF' })
+  assert(publicationVisible(stockage.lireEtat().documents[id(1)], maintenant))
+  await intention(stockage, 501, { action: 'retirer', documentId: id(1), version: 1 })
+  await intention(stockage, 504, { action: 'mettre_corbeille', documentId: id(1), version: 2 })
   assert.equal(publicationVisible(stockage.lireEtat().documents[id(1)], maintenant), null)
-  const commande = { action: 'restaurer', documentId: id(1), version: 2 }
+  const commande = { action: 'restaurer', documentId: id(1), version: 3 }
   await assert.rejects(executerIntention(stockage, { commande, acteur, operationId: id(502),
     maintenant: '2026-12-16T12:00:00Z', autoriser }), { code: 'CORBEILLE_EXPIREE' })
   await executerIntention(stockage, { commande, acteur, operationId: id(503),
