@@ -1,0 +1,125 @@
+.gestion-modale-espaces {
+  width: min(750px, calc(100vw - 1.5rem));
+  max-width: none;
+}
+body:has(.gestion-modale-espaces[open]) { overflow: hidden; }
+
+.gestion-espaces-liste {
+  display: grid;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gestion-espaces-ligne {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 3.25rem 2.5rem 2.5rem;
+  align-items: center;
+  gap: .65rem;
+  border: 1px solid var(--gestion-ligne);
+  border-radius: var(--rayon-bouton);
+  padding: .5rem .8rem;
+  margin: 0;
+}
+
+.gestion-espaces-fleches {
+  display: grid;
+  gap: .2rem;
+}
+
+.gestion-espaces-identite {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gestion-espaces-identite strong { display: block; font-size: 1.05rem; }
+.gestion-espaces-identite small { display: block; }
+.gestion-espaces-identite small span { white-space: nowrap; }
+.gestion-espaces-modifier { grid-column: 4; }
+.gestion-espaces-supprimer { grid-column: 5; }
+
+.gestion-modale-espaces .gestion-espaces-ligne button {
+  min-height: 36px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+  text-decoration: none;
+}
+
+.gestion-modale-espaces .gestion-espaces-ligne button:not(:disabled):hover {
+  background: var(--gestion-surface-bleue);
+  text-decoration: none;
+}
+
+@media (min-width: 521px) {
+  .gestion-modale-espaces .gestion-espaces-fleches button { min-height: 30px; }
+}
+
+.gestion-espaces-interrupteur {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+
+.gestion-espaces-interrupteur input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.gestion-espaces-interrupteur span {
+  width: 34px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.gestion-espaces-interrupteur span::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gestion-espaces-interrupteur input:checked + span { background: var(--color-secondary); }
+.gestion-espaces-interrupteur input:checked + span::before { transform: translateX(14px); }
+.gestion-espaces-interrupteur input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 3px; }
+.gestion-espaces-interrupteur input:disabled { cursor: not-allowed; }
+.gestion-espaces-interrupteur input:disabled + span { opacity: .64; }
+
+.gestion-modale-espaces button.gestion-espaces-reaffecter {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  margin-top: .65rem;
+}
+
+@media (max-width: 520px) {
+  .gestion-espaces-ligne {
+    grid-template-columns: 2rem minmax(0, 1fr) 2.5rem 2.25rem 2.25rem;
+    gap: .25rem;
+    padding: .4rem;
+  }
+  .gestion-espaces-identite strong { font-size: 1rem; }
+}
+
+@media (max-width: 360px) {
+  .gestion-modale-espaces .gestion-modale-contenu { padding-inline: .55rem; }
+  .gestion-espaces-ligne {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 2.25rem 2rem 2rem;
+    gap: .125rem;
+    padding-inline: .3rem;
+  }
+}

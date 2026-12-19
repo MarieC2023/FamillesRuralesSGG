@@ -1,14 +1,23 @@
 .planning-agrandissement {
+  --planning-bord: 2px;
+  --planning-marge: 2rem;
+  --planning-remplissage: clamp(.5rem, 2vmin, 1.25rem);
+  --planning-entete: 2.5rem;
+  --planning-ecart: .5rem;
+  --planning-hauteur-image-max: max(1px, calc(100dvh - var(--planning-marge) -
+    2 * (var(--planning-remplissage) + var(--planning-bord)) -
+    var(--planning-hauteur-entete, var(--planning-entete)) - var(--planning-ecart)));
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(80rem, calc(100dvw - 2rem));
-  height: calc(100dvh - 2rem);
-  max-width: none;
-  max-height: none;
-  padding: clamp(.5rem, 2vmin, 1.25rem);
+  width: max-content;
+  height: auto;
+  min-width: min(8rem, calc(100dvw - var(--planning-marge)));
+  max-width: min(80rem, calc(100dvw - var(--planning-marge)));
+  max-height: calc(100dvh - var(--planning-marge));
+  padding: var(--planning-remplissage);
   overflow: hidden;
-  border: 2px solid var(--color-primary);
+  border: var(--planning-bord) solid var(--color-primary);
   border-radius: var(--rayon-bouton);
   color: var(--color-text);
   background: var(--color-background-opaque);
@@ -17,12 +26,13 @@
 .planning-agrandissement[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: .5rem;
+  gap: var(--planning-ecart);
 }
 .planning-agrandissement::backdrop { background: rgb(0 0 0 / 50%); }
 body:has(.planning-agrandissement[open]) { overflow: hidden; }
 
 .planning-agrandissement header {
+  contain: inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -42,7 +52,7 @@ body:has(.planning-agrandissement[open]) { overflow: hidden; }
   align-items: center;
   gap: .5rem;
 }
-.planning-agrandissement button { min-height: 2.5rem; }
+.planning-agrandissement button { min-height: var(--planning-entete); }
 .planning-agrandissement .close-btn {
   min-width: 2.5rem;
   background: none;
@@ -53,7 +63,11 @@ body:has(.planning-agrandissement[open]) { overflow: hidden; }
 }
 
 .planning-agrandissement .carousel {
+  display: grid;
+  align-content: start;
+  gap: var(--planning-ecart);
   min-width: 0;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -61,15 +75,13 @@ body:has(.planning-agrandissement[open]) { overflow: hidden; }
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 100%;
 }
 .planning-agrandissement .planning-page img {
   display: block;
   max-width: 100%;
-  max-height: 100%;
-  width: auto;
+  width: min(var(--planning-largeur-image, 12rem),
+    calc(var(--planning-hauteur-image-max) * var(--planning-ratio-image, 1)));
   height: auto;
-  object-fit: contain;
 }
 .planning-wrapper {
   display: flex;

@@ -1431,3 +1431,60 @@ Les notifications métier conservent le titre de la publication concernée et ap
 Points restant ouverts. Finaliser la politique de conservation des archives documentaires et décider séparément d’un éventuel passage de sept à trente jours pour la récupération de la version précédente. Qualifier à distance l’exécution automatique du nettoyage des notifications ainsi que les contrôles de santé des fournisseurs. Les autres qualifications techniques et distantes indiquées dans la feuille de route restent ouvertes.
 
 Point de reprise. Attendre la validation du périmètre et des modalités de la recette du Centre de loisirs. [Commande et conditions de reprise](DEMARRER-RECETTE-LOCALE.md).
+
+## Centre de loisirs — lot 01, corrections graphiques locales
+
+Le Centre de loisirs et la restauration scolaire partagent les mêmes cartes documentaires et la même grille responsive. Le Centre de loisirs conserve ses actions de gestion d’espaces et l’ordre configuré des espaces personnalisés.
+
+L’agrandissement commun dimensionne le cadre selon les proportions réelles des images. Pour un document de plusieurs pages, la page la plus large détermine la largeur du cadre et toutes les pages sont consultables par défilement vertical.
+
+La responsable technique a validé manuellement les agrandissements publics et la présentation commune des deux pages d’administration.
+
+## Centre de loisirs — lot 02, gestion unifiée des espaces
+
+La modale « Gérer les espaces » présente ensemble les espaces standards et personnalisés. Le catalogue V3 reçoit une configuration JSON facultative pour l’ordre et la désactivation des espaces standards. Les espaces standards restent actifs en l’absence de configuration. Les dates de visibilité publique restent propres aux espaces personnalisés. La configuration ne nécessite pas de migration SQL.
+
+La désactivation conserve les documents et leurs échéances. La suppression d’un espace personnalisé et les réaffectations facultatives sont enregistrées ensemble avec le contrôle de révision du catalogue. Voir la règle de corbeille ci-dessous.
+
+Le bloc historique des inscriptions et tous ses liens restent visibles lorsque l’espace standard Inscriptions est inactif. Le coupon continue de relever exclusivement des documents administratifs.
+
+La première présentation de la modale a été refusée. La refonte sépare le bandeau, la liste et le pied fixe. Les interrupteurs en ligne préparent les changements d’état, appliqués par le bouton Enregistrer. Les lignes et les commandes gardent leur alignement en largeur réduite. La validation graphique a été effectuée manuellement en clôture.
+
+### Compatibilité et retour arrière du lot 02
+
+Le lecteur courant accepte les catalogues V1 à V3 sans configuration des espaces. Après le premier enregistrement, le lecteur de `ab417ab` rejette le champ `espacesLoisirs` par `CATALOGUE_INVALIDE`. La diffusion documentaire renvoie alors HTTP 503. Retirer le champ ferait perdre l’ordre et les états et pourrait rouvrir l’accès à une publication masquée. Le format reste donc intact. Le lecteur du lot 02 antérieur à la refonte graphique accepte ce même catalogue et applique ses règles de diffusion.
+
+Pour revenir sur la présentation après un enregistrement, utiliser le build statique compatible du lot 02 antérieur à la refonte, en conservant le serveur compatible et le catalogue le plus récent.
+
+1. Après autorisation, mettre en pause les écritures et les traitements de maintenance le temps de la bascule. Relever la révision du catalogue et conserver une copie vérifiée de l’état courant et des fichiers référencés.
+2. Basculer le build servi sur l’artefact statique de repli déjà qualifié. Conserver le serveur du lot 02 et ses réglages d’accès au stockage. Le lanceur local standard recompile les sources courantes, donc la bascule doit servir l’artefact choisi sans lancer cette recompilation.
+3. Vérifier la révision conservée, l’ordre des espaces, une lecture publique autorisée, le refus d’accès à un document masqué et l’accès à une modification postérieure au premier enregistrement. Reprendre les écritures après ces contrôles.
+4. Pour revenir à la nouvelle présentation, basculer de nouveau le seul artefact statique et reprendre le catalogue courant. La copie de sauvegarde sert de protection en cas d’incident de données. Le retour de présentation conserve ainsi les écritures effectuées pendant le repli.
+
+Sur catalogue jetable, le lecteur de repli a relu une modification postérieure à la configuration et a continué à refuser la diffusion masquée. Le lecteur courant a ensuite relu une modification effectuée pendant le repli. Dans Chrome, la bascule entre les deux builds statiques a conservé le même catalogue et les mêmes règles publiques. La bascule du volume persistant reste réservée à une intervention expressément autorisée.
+
+Le worktree candidat conserve l’archive statique de repli sous `REPLI-STATIQUE-LOT02.local` (ZIP exclu de Git par la règle `*.local`). Vérifier son SHA-256 `9BE505137C961A5110F8E14421F1817058194986E3191AEA42BCFB6A862C6B00` avant de l’extraire dans un nouveau dossier. Servir ce dossier avec le backend compatible et le catalogue courant. Archiver cette copie avec les artefacts du candidat avant une mise en production. La version de secours du backend compatible avec le catalogue courant et la qualification complète du retour arrière restent à réaliser.
+
+#### Audit transversal des parcours documentaires
+
+Le dépôt local partage désormais la règle de préparation des visuels. L’aperçu utilise le carrousel validé pour les visuels et un lien privé pour les fichiers destinés au téléchargement. La grille d’administration dimensionne toutes ses rangées à partir de la carte la plus haute. Les 237 tests de référence, les 7 scénarios du Centre de loisirs et les 2 tests de compatibilité ont réussi localement. Ces vérifications précèdent les contrôles de clôture ci-dessous. Voir [l’audit documentaire](AUDIT-DOCUMENTAIRE-LOT02.md) pour la matrice et les limites de qualification.
+
+Le reclassement de l’espace dynamique « Inscriptions au centre de loisirs » est réalisé sur le candidat local et testé sur catalogue jetable. Les quatre espaces standards sont les mercredis, les vacances scolaires, l’ouverture vacances scolaires et les camps. Une ancienne occurrence conserve la clé `loisirs.inscriptions`, ses rattachements, son rang et son état. Son titre et sa période de diffusion sont modifiables. Une suppression enregistrée est conservée au redémarrage. Le coupon, le dossier d’inscription, la fiche sanitaire et le règlement intérieur relèvent des documents administratifs.
+
+Au premier enregistrement explicite de la configuration où l’ancien espace est présent, `espacesLoisirs.inscriptions` contient ses paramètres. Après suppression, la valeur `null` conserve cette décision. Le lecteur du lot 02 antérieur au reclassement refuse ce champ. Le repli graphique peut servir l’archive statique qualifiée avec le backend qui comprend le reclassement et le catalogue le plus récent. La qualification du repli complet du backend reste ouverte. Aucune intervention sur le volume persistant n’a été effectuée.
+
+Le reclassement a été validé manuellement en clôture. L’origine du nom ou du titre UUID signalé reste à confirmer. La relecture et la reprise avec un nom absent conservent le titre et affichent « Nom original indisponible ».
+
+#### Suppression d’un espace personnalisé et corbeille
+
+La confirmation intégrée prépare la suppression. Le bouton Enregistrer applique l’effacement de l’espace et le traitement des documents dans une seule écriture conditionnelle du catalogue. Les documents propres à un espace supprimé et leurs versions sont placés en corbeille. Les publications cessent immédiatement d’être accessibles et les programmations concernées sont annulées. Une version ou un document déjà en corbeille conserve son échéance. Pour un document partagé, seul le rattachement à l’espace supprimé est retiré. Les emplacements historiques et les documents administratifs gardent leurs versions et leurs états. La réaffectation avant suppression est facultative.
+
+La restauration rend les contenus disponibles sous forme de brouillon ou de version à récupérer, sans recréer l’espace. La republication exige une destination. La fenêtre de sept jours pour les versions placées en corbeille est évaluée à partir de `corbeilleLe`. Le catalogue reste V3. Les lecteurs antérieurs à ce champ ne sont pas compatibles avec les catalogues qui le contiennent. L’archive statique de repli demeure utilisable avec le backend qui comprend ce champ. Le repli complet du backend reste ouvert.
+
+La responsable technique a validé manuellement la présentation et les dimensions des cartes, l’activation et la réorganisation, la création et la suppression des espaces, le reclassement d’Inscriptions, la suppression d’un espace occupé, le visuel de la confirmation, l’import avec le nom et le titre corrects, l’aperçu WebP et l’ajout de plusieurs documents. Le symptôme UUID n’a pas été reproduit lors du dernier essai. La couverture des annexes Word reste automatisée. Voir [le rapport d’audit](AUDIT-DOCUMENTAIRE-LOT02.md).
+
+Le candidat reprend les deux visuels de production de `6a76baa` pour janvier 2027. Le référentiel d’initialisation reprend leurs empreintes exactes. Sur un catalogue vierge, le site affiche ces visuels historiques. Une version dynamique déjà publiée reste prioritaire et un retrait reste masqué. Avant la bascule, contrôler les deux catégories du catalogue cible. Si une version active est obsolète, publier les fichiers de janvier conformément au parcours autorisé, avec conservation des versions existantes. Aucune réinitialisation de catalogue ou écriture dans le volume persistant n’est nécessaire pour intégrer les assets.
+
+**Qualification obligatoire avant mise en production.** Valider un backend de secours lisant le catalogue courant, notamment `espacesLoisirs`, ses paramètres `inscriptions` et la date `corbeilleLe`. Le repli graphique ne change que les fichiers statiques et a été testé en consultation avec le backend courant. Pour un repli complet, figer temporairement les écritures et les nettoyages, protéger la révision courante et ses objets, puis qualifier sur copie le lecteur de secours et la reprise de service sur cette même révision. Contrôler les retraits, programmations, échéances de corbeille, associations, fichiers, autorisations, sessions et écritures postérieures à la mise à jour. La restauration d’une ancienne copie exige de réintégrer les changements intervenus depuis cette copie et de rejouer ces contrôles avant reprise. La procédure complète reste à qualifier.
+
+**Clôture locale du Centre de loisirs.** Les 243 tests de référence (242 cas existants et un contrôle supplémentaire des menus), les 5 scénarios navigateur avec PostgreSQL jetable, les 7 scénarios navigateur du Centre de loisirs, les 2 vérifications du site public comparé au build de `6a76baa`, le test automatisé de composition avec annexe Word, les 4 contrôles de compatibilité et le scénario du repli graphique ont réussi. Lint, build et contrôle du diff ont réussi. La qualification du retour arrière complet reste obligatoire avant mise en production. Attendre la décision de la responsable technique avant le lot suivant.

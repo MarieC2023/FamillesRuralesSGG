@@ -14,8 +14,9 @@ import LignesDocuments from './documents/LignesDocuments.jsx'
 import { bilanCorbeille, correspondAuStatut, filtresDocuments, vuesStatut } from './documents/etatDocuments.js'
 import Icone from '@/components/partials/Icone'
 import { ActionPrincipale } from '@/components/partials/Buttons'
-import { sourceDocuments } from './documents/clientDocuments.js'
+import { sourceDocuments, sourceRubriques } from './documents/clientDocuments.js'
 import { CATEGORIES_DOCUMENTAIRES } from '../../shared/categories-documentaires.js'
+import { inscriptionsLoisirs } from '../../shared/espaces-loisirs.js'
 
 const affichageDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })
 const tailles = new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 2 })
@@ -32,6 +33,10 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const [visuels, setVisuels] = useState(null)
   const [alertes, setAlertes] = useState(null)
   const [publicationFermetures, setPublicationFermetures] = useState([])
+  const [rubrique, setRubrique] = useState(null)
+  const [espacesLoisirs, setEspacesLoisirs] = useState(null)
+  const [erreurEspacesLoisirs, setErreurEspacesLoisirs] = useState(false)
+  const [visuelsLoisirs, setVisuelsLoisirs] = useState({})
   const [remplacement, setRemplacement] = useState(false)
   const [filtre, setFiltre] = useState('')
   const [tous, setTous] = useState(false)
@@ -43,6 +48,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const categorieAutorisee = id => !id.startsWith('restauration.') ||
     ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures'].includes(id)
   const categories = Object.fromEntries(Object.entries(CATEGORIES_DOCUMENTAIRES).filter(([id]) =>
+    id !== 'loisirs.ponctuel' && (vue === 'Corbeille' || id !== inscriptionsLoisirs) &&
     categorieAutorisee(id) && (vue === 'Corbeille' || id.startsWith(prefixeVue[vue] ?? ''))))
   useEffect(() => {
     let actif = true
@@ -97,7 +103,26 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     return () => controleur.abort()
   }, [vue, relecture])
 
-  function ajouter(categorie) {
+  useEffect(() => {
+    if (vue !== 'Centre de loisirs') return
+    const controleur = new AbortController()
+    const { signal } = controleur
+    sourceRubriques.lire().then(donnees => {
+      if (!signal.aborted) {
+        setEspacesLoisirs(donnees.espaces)
+        setErreurEspacesLoisirs(false)
+      }
+    }).catch(() => { if (!signal.aborted) setErreurEspacesLoisirs(true) })
+    Promise.allSettled([sourceDocuments.emplacement('loisirs', signal), sourceDocuments.publications('loisirs.camps', signal),
+      sourceDocuments.publications('loisirs.inscriptions', signal)]).then(([espaces, camps, inscriptions]) => {
+      if (!signal.aborted) setVisuelsLoisirs({ ...Object.fromEntries((espaces.value?.rubriques ?? []).map(r => [r.id, r.publications])),
+        'loisirs.camps': camps.value ?? [], 'loisirs.inscriptions': inscriptions.value ?? [] })
+    })
+    return () => controleur.abort()
+  }, [vue, relecture, espaceLoisirs])
+
+  function ajouter(categorie, destination = null) {
+    setRubrique(destination)
     setRemplacement(false)
     setDocumentInitial(null)
     setCategorieInitiale(categorie)
@@ -144,6 +169,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   function ouvrirDocument(doc) {
     const entree = Object.keys(prefixeVue).find(nom => doc.category.startsWith(prefixeVue[nom]))
     if (!entrees.includes(entree)) return
+    setRubrique(null)
     setRemplacement(Boolean(doc.historique))
     setCategorieInitiale('')
     setAjout(Boolean(doc.historique))
@@ -155,7 +181,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' de documents gérés' :
     'Mesure indisponible'
 
-  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRemplacement(false); changerVue(entree) }} role={libelleRole}
+  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRubrique(null); setRemplacement(false); changerVue(entree) }} role={libelleRole}
     alertesTechniques={role === 'SUPER_ADMIN' && donnees ? alertesMaintenance(donnees) : []}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
     alertes={alertes} ouvrirAlerte={ouvrirAlerte} sujetAlerte={sujetAlerte} marquerLues={marquerLues}
@@ -168,27 +194,30 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
           <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
       vue !== 'Tableau de bord' ? <>
-        {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs') && espaceLoisirs === 'Documents' &&
+        {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs') &&
           <ContenusPage categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
             actualiser={actualiserDocuments}
-            fermetures={publicationFermetures}
-            repliable={vue === 'Centre de loisirs'}
+            fermetures={publicationFermetures} visuelsLoisirs={visuelsLoisirs} espaces={vue === 'Centre de loisirs' ? espacesLoisirs ?? [] : null}
             avancé={vue === 'Centre de loisirs' && <>
               <ActionPrincipale onClick={() => setEspaceLoisirs('Creation')}>Ajouter un nouvel espace</ActionPrincipale>
-              <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Options avancées des rubriques</button>
+              <button type="button" onClick={() => setEspaceLoisirs('Rubriques')}>Gérer les espaces</button>
             </>} />}
+        {vue === 'Centre de loisirs' && (erreurEspacesLoisirs ? <p role="alert">La liste des espaces est indisponible.</p> :
+          !espacesLoisirs && <p role="status">Chargement des espaces…</p>)}
         {vue === 'Documents administratifs' && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
           <p role="alert">Les documents administratifs sont indisponibles.</p> :
           <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />)}
         {(documentInitial || ajout) && espaceLoisirs === 'Documents' && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
-          categories={documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
+          categories={rubrique ? { ...categories, 'loisirs.ponctuel': 'Espace du centre de loisirs' } :
+            documentInitial && !Object.hasOwn(categories, documentInitial.category) ?
               { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
-          remplacement={remplacement} initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale
+          rubrique={rubrique} remplacement={remplacement} initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale
           retour={() => { setDocumentInitial(null); setAjout(false); setRelecture(valeur => valeur + 1) }} />}
         {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
-          <><button type="button" className="mb-3" onClick={() => setEspaceLoisirs('Documents')}>Retour aux contenus du site</button>
-            <EcranRubriques key={espaceLoisirs} previsualisation={false} creationImmediate={espaceLoisirs === 'Creation'} /></>}
+          <EcranRubriques key={espaceLoisirs} creation={espaceLoisirs === 'Creation'}
+            fermer={() => setEspaceLoisirs('Documents')} actualiser={actualiserDocuments}
+            ajouterDocument={id => { ajouter('loisirs.ponctuel', id); setEspaceLoisirs('Documents') }} />}
       </> :
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :
@@ -220,7 +249,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
               {[
                 ['Ajouter un menu', 'Restauration scolaire', 'restauration.menus'],
                 ['Ajouter une fiche d’allergènes', 'Restauration scolaire', 'restauration.allergenes'],
-                ['Ajouter un planning', 'Centre de loisirs', ''],
+                ['Ajouter un planning', 'Centre de loisirs', 'loisirs.vacances'],
                 ['Actualiser un document', 'Documents administratifs', '']
               ].filter(([, entree]) => entrees.includes(entree)).map(([nom, entree, categorie]) =>
                 <ActionPrincipale key={nom} onClick={() => {
@@ -228,7 +257,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
                   setEspaceLoisirs('Documents')
                   if (courant) ouvrirDocument(courant)
                   else if (categorie) { ajouter(categorie); changerVue(entree) }
-                  else { setDocumentInitial(null); setAjout(entree === 'Centre de loisirs'); setCategorieInitiale(''); changerVue(entree) }
+                  else { setDocumentInitial(null); setAjout(false); setRubrique(null); changerVue(entree) }
                 }}>
                   <Icone nom={categorie ? 'plus' : 'fichier'} />{nom}</ActionPrincipale>)}
             </section>

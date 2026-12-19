@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import './centre.css';
@@ -6,6 +6,7 @@ import './centre.css';
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import VisuelCatalogue from '@partials/VisuelCatalogue';
+import ProjectionsCatalogue, { VisuelsPublications } from '@partials/ProjectionsCatalogue';
 import CardDocument from "@partials/CardDocument"; 
 
 import entreePeri from '@/assets/entreePeri.webp';
@@ -22,7 +23,36 @@ import vac3 from '@/assets/planning/vac3.webp';
 // import camp1 from '@/assets/planning/camp1.webp';
 // import camp2 from '@/assets/planning/camp2.webp';
 
+const planningsHistoriques = {
+    'loisirs.mercredis': [merc1, merc2],
+    'loisirs.ouvertures': [date],
+    'loisirs.vacances': [vac1, vac2, vac3]
+};
+const titresProjections = {
+    'loisirs.camps': 'Camps',
+    'loisirs.inscriptions': 'Informations pour les inscriptions'
+};
+const ordreHistorique = [...Object.keys(planningsHistoriques), ...Object.keys(titresProjections)];
+
 const Centre = () => {
+    const [configuration, setConfiguration] = useState(null);
+    useEffect(() => {
+        if (!document.querySelector('meta[name="catalogue-public"][content="actif"]')) return;
+        const controleur = new AbortController();
+        fetch('/api/documents?espaces=loisirs', {
+            credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controleur.signal
+        }).then(reponse => {
+            if (!reponse.ok) throw new Error('Configuration des espaces indisponible');
+            return reponse.json();
+        }).then(donnees => {
+            if (!controleur.signal.aborted) setConfiguration(donnees);
+        }).catch(() => {
+            if (!controleur.signal.aborted) setConfiguration(null);
+        });
+        return () => controleur.abort();
+    }, []);
+
+    const rubriques = new Map((configuration?.rubriques ?? []).map(rubrique => [rubrique.id, rubrique]));
     return (
         <div className="wrapper centre-page">
 
@@ -98,22 +128,19 @@ const Centre = () => {
             <section className="plannings mt-5">
                 <h2>Nos plannings d’activités</h2>
                 <div className="plannings-container d-flex justify-content-center  flex-wrap">
-                    <VisuelCatalogue
-                        categorie="loisirs.mercredis"
-                        images={[merc1, merc2]}
-                    />
-                    <VisuelCatalogue
-                        categorie="loisirs.ouvertures"
-                        images={[date]}
-                    />
-                    <VisuelCatalogue
-                        categorie="loisirs.vacances"
-                        images={[vac1, vac2, vac3]}
-                    />
-                     {/* <PlanningCarrousel
-                        titre="Nouveauté 2026 : Nuit au centre"
-                        images={[camp1, camp2]}
-                    /> */}
+                    {(configuration?.ordre ?? ordreHistorique).map(id => {
+                        if (Object.hasOwn(planningsHistoriques, id)) {
+                            return <VisuelCatalogue key={id} categorie={id} images={planningsHistoriques[id]} />;
+                        }
+                        if (Object.hasOwn(titresProjections, id)) {
+                            const titre = id === 'loisirs.inscriptions' ? configuration?.titreInscriptions ?? titresProjections[id] : titresProjections[id];
+                            return <ProjectionsCatalogue key={id} categorie={id} titre={titre} presentation="visuels" />;
+                        }
+                        const rubrique = rubriques.get(id);
+                        return rubrique && <section key={id} aria-label={rubrique.titre}>
+                            <VisuelsPublications publications={rubrique.publications} titre={rubrique.titre} />
+                        </section>;
+                    })}
                 </div>
             </section>
 
@@ -125,6 +152,7 @@ const Centre = () => {
                     <CardDocument
                         emoji="🧒"
                         titre="Accueil de Loisirs"
+                        complement={<ProjectionsCatalogue categorie="loisirs.inscriptions" presentation="inscriptions" />}
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
                         fichiers={[
                              {
@@ -147,6 +175,8 @@ const Centre = () => {
                     />
                 </div>
             </section>
+            <ProjectionsCatalogue emplacement="loisirs" titre="Publications du centre de loisirs" presentation="espaces"
+                inclureRubriques={!configuration?.ordre} />
 
         </div>
     );

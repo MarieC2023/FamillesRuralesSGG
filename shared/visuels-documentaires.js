@@ -5,3 +5,8 @@ export const titresVisuels = Object.freeze({
   'loisirs.ouvertures': 'Ouverture vacances scolaires',
   'loisirs.vacances': 'Planning des vacances scolaires'
 })
+
+export function exigeVisuelDocumentaire(categorie) {
+  return categorie === 'restauration.fermetures' || categorie?.startsWith('loisirs.') ||
+    Object.hasOwn(titresVisuels, categorie)
+}

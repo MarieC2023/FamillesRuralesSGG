@@ -3,12 +3,21 @@ import './planningCarrousel.css'
 
 function Agrandissement({ images, titre, fermer }) {
   const dialogue = useRef(null)
+  const entete = useRef(null)
   const titreId = useId()
 
   useEffect(() => {
     const element = dialogue.current
+    const bandeau = entete.current
     element.showModal()
-    return () => element.close()
+    const mesurerEntete = () => element.style.setProperty('--planning-hauteur-entete', bandeau.getBoundingClientRect().height + 'px')
+    mesurerEntete()
+    const mesure = new ResizeObserver(mesurerEntete)
+    mesure.observe(bandeau)
+    return () => {
+      mesure.disconnect()
+      element.close()
+    }
   }, [])
 
   return <dialog ref={dialogue} className="modal-overlay planning-agrandissement" aria-labelledby={titreId}
@@ -22,7 +31,7 @@ function Agrandissement({ images, titre, fermer }) {
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) fermer()
     }}>
-    <header>
+    <header ref={entete}>
       <h3 id={titreId}>{titre}</h3>
       <div>
         <button type="button" className="close-btn" aria-label="Fermer l’agrandissement" autoFocus onClick={fermer}>×</button>
@@ -30,7 +39,11 @@ function Agrandissement({ images, titre, fermer }) {
     </header>
     <div className="carousel" tabIndex={0} role="region" aria-label="Pages du visuel">
       {images.map((src, index) => <div className="planning-page" key={index}>
-        <img src={src} alt={`Page\u00A0${index + 1}\u00A0du planning\u00A0${titre}`} />
+        <img key={src} src={src} alt={`Page\u00A0${index + 1}\u00A0du planning\u00A0${titre}`}
+          onLoad={({ currentTarget: image }) => {
+            image.style.setProperty('--planning-largeur-image', image.naturalWidth + 'px')
+            image.style.setProperty('--planning-ratio-image', image.naturalWidth / image.naturalHeight)
+          }} />
       </div>)}
     </div>
   </dialog>

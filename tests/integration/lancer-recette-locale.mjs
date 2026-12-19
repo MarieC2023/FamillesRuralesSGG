@@ -13,7 +13,7 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 const instant = '2026-12-10T13:00:00Z'
 
 export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue, lireJournal,
-  racineStatique = process.env.FR_CANDIDAT_DIST ?? 'dist' } = {}) {
+  racineStatique = process.env.FR_CANDIDAT_DIST ?? 'dist', preparerCatalogue } = {}) {
   assert(['ADMIN', 'MANAGER', 'SUPER_ADMIN'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
@@ -59,6 +59,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
       octets.set(fichier.pathname, octetsHistoriques)
     }
   }
+  await preparerCatalogue?.(catalogue, octets)
   const memoire = portMemoire(catalogueRecupere ?? catalogue)
   const stockagePersistant = ouvrirCatalogue && await ouvrirCatalogue(catalogueRecupere ?? catalogue,octets)
   const reference = pdfVierge(2)

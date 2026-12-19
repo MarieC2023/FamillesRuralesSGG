@@ -35,8 +35,8 @@ export function premierePublication(document, publication) {
 
 export function versionsRecuperables(document, maintenant) {
   const borne = exigerInstant(maintenant)
-  return (document.anciennesVersions ?? []).filter(({ remplaceeLe }) => {
-    const date = exigerInstant(remplaceeLe)
+  return (document.anciennesVersions ?? []).filter(({ remplaceeLe, corbeilleLe }) => {
+    const date = exigerInstant(corbeilleLe ?? remplaceeLe)
     return date <= borne && borne < date + DUREE_VERSION_REMPLACEE_MS
   })
 }

@@ -3,7 +3,7 @@ import { exigerInstant, lireInstant } from './dates.js'
 import { categorieConnue, EMPLACEMENTS, JOUR_MS } from './referentiel.js'
 import { categoriesVisuelles, visuelDejaActif } from './visuels-publics.js'
 import { premierePublication, remplacerPublication } from './versions.js'
-import { BLOCS_PUBLICS, rubriqueVisible } from './emplacements.js'
+import { BLOCS_PUBLICS, categorieLoisirsVisible, rubriqueVisible } from './emplacements.js'
 import { comparerOrdreDocumentaire } from '../../shared/ordre-documentaire.js'
 
 function selectionPublication(document, maintenant) {
@@ -42,6 +42,7 @@ function comparerDocuments(a, b, rubrique) {
 
 export function projeterVisuel(catalogue, categorie, maintenant, { prive = false } = {}) {
   if (!categoriesVisuelles.includes(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  if (!prive && !categorieLoisirsVisible(catalogue, categorie, maintenant)) return { etat: 'masque' }
   const publications = listerPublications(catalogue, categorie, maintenant, { prive })
   const images = publications.flatMap(({ id, dossier, mediaType, href }) => dossier?.pages.length ? dossier.pages.map(p => p.href) :
     mediaType.startsWith('image/') ? [href ?? '/api/documents/' + id] : [])
@@ -56,6 +57,7 @@ export function projeterVisuel(catalogue, categorie, maintenant, { prive = false
 
 export function listerPublications(catalogue, categorie, maintenant, { prive = false } = {}) {
   if (!categorieConnue(categorie)) throw new ErreurDocumentaire('CATEGORIE_INCONNUE')
+  if (!prive && !categorieLoisirsVisible(catalogue, categorie, maintenant)) return []
   return publicationsSelectionnees(catalogue, maintenant, document => document.category === categorie && !document.emplacements, prive)
 }
 

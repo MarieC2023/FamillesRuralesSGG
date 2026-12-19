@@ -1,152 +1,222 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ActionPrincipale } from '@/components/partials/Buttons'
+import Icone from '@/components/partials/Icone'
 import ModaleGestion from '../ModaleGestion.jsx'
-import { CartesPubliques } from '@/components/partials/ProjectionsCatalogue'
+import ConfirmationGestion from '../ConfirmationGestion.jsx'
 import { instantParDefautParis } from '../../../server/documents/dates.js'
+import { inscriptionsLoisirs } from '../../../shared/espaces-loisirs.js'
 import { sourceRubriques } from './clientDocuments.js'
+import FlechesOrdre from './FlechesOrdre.jsx'
+import './espaces-loisirs.css'
 
-const vide = { titre: '', rang: 0, visible: true, debut: null, fin: null }
+const vide = { titre: '', actif: true, debut: null, fin: null }
 const heureParis = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })
 const champDate = date => date ? heureParis.format(new Date(date)).replace(' ', 'T') : ''
 const lireDate = texte => texte ? instantParDefautParis(...texte.split('T')) : null
 
-export default function EcranRubriques({ previsualisation = false, creationImmediate = false }) {
+function ChampsEspace({ espace, appliquer, ajouterDocument }) {
+  return <form onSubmit={event => {
+    event.preventDefault()
+    const saisie = new FormData(event.currentTarget)
+    appliquer({
+      ...espace, actif: espace.id ? espace.actif : saisie.has('actif'), titre: saisie.get('titre').trim(),
+      debut: lireDate(saisie.get('debut')), fin: lireDate(saisie.get('fin'))
+    })
+  }}>
+    <label className="form-label" htmlFor="rubrique-titre">Titre</label>
+    <input className="form-control mb-2" id="rubrique-titre" name="titre" maxLength={120} required defaultValue={espace.titre} />
+    <p>Les dates limitent uniquement la visibilité sur le site public.</p>
+    <div className="row">
+      <div className="col-sm"><label className="form-label" htmlFor="rubrique-debut">Visible à partir de (Paris)</label>
+        <input className="form-control" id="rubrique-debut" type="datetime-local" name="debut" defaultValue={champDate(espace.debut)} /></div>
+      <div className="col-sm"><label className="form-label" htmlFor="rubrique-fin">Visible jusqu’au (Paris)</label>
+        <input className="form-control" id="rubrique-fin" type="datetime-local" name="fin" defaultValue={champDate(espace.fin)} /></div>
+    </div>
+    {!espace.id && <label className="my-2 d-block"><input type="checkbox" name="actif" defaultChecked={espace.actif} /> Espace actif</label>}
+    <div className="d-flex flex-wrap gap-2 mt-3">
+      <ActionPrincipale type="submit">{espace.id ? 'Appliquer à la liste' : 'Créer l’espace'}</ActionPrincipale>
+      {ajouterDocument && <button type="button" onClick={ajouterDocument}>Ajouter un document à cet espace</button>}
+    </div>
+  </form>
+}
+
+function Associations({ espaces, documents, associations, appliquer }) {
+  const [id, setId] = useState('')
+  const document = documents[id]
+  const destinations = document?.categorie === 'administratif' ? [
+    { id: 'loisirs', titre: 'Bloc public du centre de loisirs' },
+    { id: 'documents-administratifs', titre: 'Bloc des documents administratifs' }
+  ] : []
+  const selection = associations[id] ?? document?.emplacements ?? []
+  return <form onSubmit={event => {
+    event.preventDefault()
+    appliquer(id, new FormData(event.currentTarget).getAll('emplacements'))
+  }}>
+    <label className="form-label" htmlFor="rubrique-document">Document à réaffecter</label>
+    <select className="form-select mb-2" id="rubrique-document" value={id} onChange={event => setId(event.target.value)}>
+      <option value="">Sélectionner un document</option>
+      {Object.entries(documents).map(([idDocument, element]) => <option key={idDocument} value={idDocument}>{element.titre}</option>)}
+    </select>
+    {document && <fieldset key={id}>
+      <legend className="fs-6">Destinations du document</legend>
+      {document.emplacements?.includes(inscriptionsLoisirs) && <p>
+        Ce document vient de l’ancien espace Inscriptions. Enregistrer ses nouvelles destinations le détache de cet espace.
+      </p>}
+      {[...destinations, ...espaces.filter(espace => !espace.standard && espace.id !== inscriptionsLoisirs)].map(espace => <label key={espace.id} className="d-block">
+        <input type="checkbox" name="emplacements" value={espace.id} defaultChecked={selection.includes(espace.id)} /> {espace.titre}
+      </label>)}
+      <ActionPrincipale type="submit" className="mt-2">Appliquer les associations</ActionPrincipale>
+    </fieldset>}
+  </form>
+}
+
+export default function EcranRubriques({ creation, fermer, actualiser, ajouterDocument }) {
   const [donnees, setDonnees] = useState(null)
+  const [espaces, setEspaces] = useState([])
+  const [suppressions, setSuppressions] = useState([])
+  const [suppression, setSuppression] = useState(null)
+  const enregistrerRef = useRef(null)
+  const declencheurSuppression = useRef(null)
+  const [associations, setAssociations] = useState({})
+  const [edition, setEdition] = useState(null)
+  const [afficherAssociations, setAfficherAssociations] = useState(false)
   const [erreur, setErreur] = useState('')
-  const [message, setMessage] = useState('')
-  const [courante, setCourante] = useState(creationImmediate ? '' : null)
-  const [association, setAssociation] = useState(false)
-  const [document, setDocument] = useState('')
-  const [apercu, setApercu] = useState(null)
   const [attente, setAttente] = useState(false)
-  const [aVerifier, setAVerifier] = useState(null)
+  const [reprise, setReprise] = useState(null)
+  const [conflit, setConflit] = useState(false)
 
   useEffect(() => {
     let actif = true
-    sourceRubriques.lire().then(resultat => { if (actif) setDonnees(resultat) })
-      .catch(() => { if (actif) setErreur('Les rubriques sont indisponibles.') })
+    sourceRubriques.lire().then(resultat => {
+      if (actif) {
+        setDonnees(resultat)
+        setEspaces(resultat.espaces)
+      }
+    }).catch(() => { if (actif) setErreur('Les espaces sont indisponibles.') })
     return () => { actif = false }
   }, [])
 
-  async function enregistrer(commande, operation) {
+  async function enregistrer(commande, operation = { id: crypto.randomUUID() }) {
     setAttente(true)
     setErreur('')
-    setMessage('')
     try {
       await sourceRubriques.ecrire(commande, operation)
-      setAVerifier(null)
-      setDonnees(await sourceRubriques.lire())
-      setApercu(null)
-      setMessage('Modification enregistrée.')
-      setCourante(null)
+      actualiser()
+      fermer()
     } catch (echec) {
-      if (echec.code === 'RUBRIQUE_UTILISEE') setErreur('Retirez les associations à cette rubrique avant de la supprimer.')
-      else if (echec.statut === 409) {
-        setErreur('Les rubriques ont changé. Vérifiez la liste actualisée avant de recommencer.')
-        setDonnees(await sourceRubriques.lire().catch(() => donnees))
-      } else if (echec.code === 'CATALOGUE_LECTURE_SEULE') setErreur('Le catalogue est en lecture seule.')
-      else if (echec.statut >= 400 && echec.statut < 500) setErreur('Vérifiez les champs et vos droits avant de recommencer.')
+      if (echec.statut >= 400 && echec.statut < 500) setReprise(null)
+      if (echec.code === 'CONFLIT_VERSION') {
+        setConflit(true)
+        setErreur('La liste a changé. Fermez puis rouvrez la modale pour la consulter à jour.')
+      } else if (echec.statut >= 400 && echec.statut < 500) setErreur('Vérifiez les champs et vos droits.')
       else {
-        setAVerifier({ commande, operation })
-        setErreur('La modification reste à confirmer.')
+        setReprise({ commande, operation })
+        setErreur('Enregistrement incertain. Vérifiez la même demande.')
       }
     } finally { setAttente(false) }
   }
 
-  function envoyer(action, id, champs = {}) {
-    return enregistrer({ action, id, revision: donnees.revision, ...champs }, { id: crypto.randomUUID() })
+  function deplacer(index, sens) {
+    const ordre = [...espaces]
+    const [espace] = ordre.splice(index, 1)
+    ordre.splice(index + sens, 0, espace)
+    setEspaces(ordre)
   }
 
-  const rubrique = donnees?.rubriques[courante] ?? vide
-  const publications = donnees?.emplacements[document]
-  const rubriques = Object.entries(donnees?.rubriques ?? {}).sort(([, a], [, b]) => a.rang - b.rang)
+  function confirmerSuppression() {
+    setSuppressions([...suppressions, suppression.id])
+    setEspaces(espaces.filter(courant => courant.id !== suppression.id))
+    setSuppression(null)
+    setErreur('')
+    requestAnimationFrame(() => enregistrerRef.current?.focus())
+  }
 
-  const contenu = <section className="gestion-carte" aria-labelledby="titre-rubriques">
-    <h2 id="titre-rubriques">Rubriques du centre de loisirs</h2>
+  function annulerSuppression() {
+    setSuppression(null)
+    requestAnimationFrame(() => declencheurSuppression.current?.focus())
+  }
+
+  function configurer() {
+    enregistrer({
+      action: 'configurer_espaces', revision: donnees.revision, suppressions,
+      espaces: espaces.map(({ id, standard, actif, titre, debut, fin }) => ({
+        id, actif, ...(standard ? {} : { titre, debut, fin })
+      })),
+      associations: Object.entries(associations).map(([document, emplacements]) => ({ document, emplacements }))
+    })
+  }
+
+  function appliquer(espace) {
+    if (!espace.titre || espace.debut && espace.fin && espace.debut >= espace.fin) {
+      setErreur('Vérifiez le titre et les dates de visibilité publique.')
+      return
+    }
+    setErreur('')
+    if (creation) {
+      const rang = 1 + Math.max(-1, ...Object.values(donnees.rubriques).map(rubrique => rubrique.rang))
+      enregistrer({ action: 'enregistrer_rubrique', id: crypto.randomUUID(), revision: donnees.revision,
+        rubrique: { titre: espace.titre, rang, visible: espace.actif, debut: espace.debut, fin: espace.fin } })
+    } else {
+      setEspaces(espaces.map(courant => courant.id === espace.id ? espace : courant))
+      setEdition(null)
+    }
+  }
+
+  const verrou = attente || Boolean(reprise) || conflit
+  const pied = <>
+    <button type="button" disabled={attente} onClick={fermer}>Annuler</button>
+    {!creation && (edition || afficherAssociations) && <button type="button" disabled={verrou}
+      onClick={() => { setEdition(null); setAfficherAssociations(false) }}>Retour à la liste</button>}
+    {reprise && <ActionPrincipale disabled={attente} onClick={() => enregistrer(reprise.commande, reprise.operation)}>Vérifier la même demande</ActionPrincipale>}
+    {!creation && !edition && !afficherAssociations && !reprise &&
+      <ActionPrincipale ref={enregistrerRef} disabled={!donnees || verrou} onClick={configurer}>Enregistrer</ActionPrincipale>}
+  </>
+
+  return <><ModaleGestion titre={creation ? 'Créer un nouvel espace' : 'Gérer les espaces'}
+    classe={creation ? undefined : 'gestion-modale-espaces'} fermer={fermer} attente={attente} pied={pied}>
     {erreur && <p role="alert">{erreur}</p>}
-    {message && <p role="status">{message}</p>}
-    {!donnees && !erreur && <p role="status">Chargement des rubriques…</p>}
-    {aVerifier && <button type="button" disabled={attente} onClick={() =>
-      enregistrer(aVerifier.commande, aVerifier.operation)}>Vérifier la même demande</button>}
-    {donnees && <fieldset disabled={attente || Boolean(aVerifier)}>
-      {!previsualisation && courante === null && !association && <>
-        <button type="button" onClick={() => setCourante('')}>Ajouter une rubrique</button>
-        <button type="button" onClick={() => setAssociation(true)}>Gérer les associations</button>
-        <ul className="gestion-liste">{rubriques.map(([id, r], index) => <li key={id}>
-          <div><strong>{r.titre}</strong><p>{r.visible ? 'Visible selon sa période' : 'Masquée'}
-            {r.debut && ' · Début ' + champDate(r.debut).replace('T', ' ')}
-            {r.fin && ' · Fin ' + champDate(r.fin).replace('T', ' ')}</p>
-            <p>{Object.values(donnees.emplacements).filter(doc => doc.emplacements?.includes(id)).map(doc => doc.titre).join(', ') || 'Aucun document associé'}</p>
-          </div>
-          <div><button type="button" onClick={() => setCourante(id)}>Modifier</button>
-            {[-1, 1].map(sens => <button key={sens} type="button" disabled={!rubriques[index + sens]}
-              onClick={() => envoyer('deplacer_rubrique', id, { voisin: rubriques[index + sens][0] })}>
-              {sens < 0 ? 'Monter' : 'Descendre'}</button>)}</div>
-        </li>)}</ul>
-      </>}
-      {!previsualisation && courante !== null && <form key={courante + ':' + donnees.revision} onSubmit={event => {
-        event.preventDefault()
-        const champs = new FormData(event.currentTarget)
-        envoyer('enregistrer_rubrique', courante || crypto.randomUUID(), { rubrique: {
-          titre: champs.get('titre').trim(), rang: courante ? rubrique.rang : 1 + Math.max(-1, ...rubriques.map(([, r]) => r.rang)), visible: champs.has('visible'),
-          debut: lireDate(champs.get('debut')), fin: lireDate(champs.get('fin'))
-        } })
-      }}>
-        <label className="form-label" htmlFor="rubrique-titre">Titre</label>
-        <input className="form-control mb-2" id="rubrique-titre" name="titre" maxLength={120} required defaultValue={rubrique.titre} />
-        <div className="row">
-          <div className="col-sm"><label className="form-label" htmlFor="rubrique-debut">Visible à partir de (Paris)</label>
-            <input className="form-control" id="rubrique-debut" type="datetime-local" name="debut" defaultValue={champDate(rubrique.debut)} /></div>
-          <div className="col-sm"><label className="form-label" htmlFor="rubrique-fin">Visible jusqu’au (Paris)</label>
-            <input className="form-control" id="rubrique-fin" type="datetime-local" name="fin" defaultValue={champDate(rubrique.fin)} /></div>
-        </div>
-        <label className="my-2 d-block"><input type="checkbox" name="visible" defaultChecked={rubrique.visible} /> Afficher cette rubrique</label>
-        <button type="submit">Enregistrer la rubrique</button>
-        {courante && <button className="ms-2" type="button" onClick={async () => {
-          if (!window.confirm('Supprimer cette rubrique vide ?')) return
-          await envoyer('supprimer_rubrique', courante)
-          setCourante(null)
-        }}>Supprimer la rubrique</button>}
-        <button type="button" onClick={() => setCourante(null)}>Retour aux rubriques</button>
-      </form>}
-      {!previsualisation && association && <form className="mt-4" key={document + ':' + donnees.revision} onSubmit={event => {
-        event.preventDefault()
-        envoyer('associer_emplacements', document, { emplacements: new FormData(event.currentTarget).getAll('emplacements') })
-      }}>
-        <label className="form-label" htmlFor="rubrique-document">Document à associer</label>
-        <select className="form-select mb-2" id="rubrique-document" value={document} onChange={event => setDocument(event.target.value)}>
-          <option value="">Sélectionner un document</option>
-          {Object.entries(donnees.emplacements).map(([id, doc]) => <option key={id} value={id}>{doc.titre}</option>)}
-        </select>
-        {publications && <>
-          {publications.categorie === 'administratif' && [['loisirs', 'Bloc public du centre de loisirs'],
-            ['documents-administratifs', 'Bloc des documents administratifs']].map(([id, titre]) => <label key={id} className="d-block">
-            <input type="checkbox" name="emplacements" value={id} defaultChecked={publications.emplacements?.includes(id)} /> {titre}
-          </label>)}
-          {rubriques.map(([id, r]) => <label key={id} className="d-block">
-            <input type="checkbox" name="emplacements" value={id} defaultChecked={publications.emplacements?.includes(id)} /> {r.titre}
-          </label>)}
-          <button type="submit">Enregistrer les associations</button>
+    {!donnees && !erreur && <p role="status">Chargement des espaces…</p>}
+    {donnees && <fieldset disabled={verrou}>
+      {creation || edition ? <ChampsEspace espace={edition ?? vide} appliquer={appliquer}
+        ajouterDocument={edition && !edition.standard && edition.id !== inscriptionsLoisirs &&
+          espaces === donnees.espaces && !Object.keys(associations).length ?
+          () => ajouterDocument(edition.id) : undefined} /> :
+        afficherAssociations ? <Associations espaces={espaces} documents={donnees.emplacements} associations={associations}
+          appliquer={(id, emplacements) => { setAssociations({ ...associations, [id]: emplacements }); setAfficherAssociations(false) }} /> : <>
+          <ul className="gestion-espaces-liste" aria-label="Espaces du centre de loisirs">{espaces.map((espace, index) => <li key={espace.id} className="gestion-espaces-ligne">
+            <FlechesOrdre compactes titre={espace.titre} monter={index > 0 ? () => deplacer(index, -1) : undefined}
+              descendre={index < espaces.length - 1 ? () => deplacer(index, 1) : undefined} />
+            <div className="gestion-espaces-identite">
+              <strong>{espace.titre}</strong>
+              <small>{espace.standard ? 'Standard' : 'Personnalisé'} · <span>{espace.actif ? 'Actif' : 'Inactif'}</span></small>
+            </div>
+            <label className="gestion-espaces-interrupteur">
+              <input type="checkbox" role="switch" aria-label={'Activer ' + espace.titre} checked={espace.actif}
+                onChange={event => {
+                  const actif = event.target.checked
+                  setEspaces(courants => courants.map(courant => courant.id === espace.id ? { ...courant, actif } : courant))
+                }} />
+              <span aria-hidden="true" />
+            </label>
+            {!espace.standard && <>
+              <button type="button" className="gestion-espaces-modifier" aria-label={'Modifier ' + espace.titre}
+                title={'Modifier ' + espace.titre} onClick={() => setEdition(espace)}><Icone nom="crayon" taille={18} /></button>
+              <button type="button" className="gestion-espaces-supprimer" aria-label={'Supprimer ' + espace.titre}
+                title={'Supprimer ' + espace.titre} onClick={event => {
+                  declencheurSuppression.current = event.currentTarget
+                  setSuppression(espace)
+                }}><Icone nom="corbeille" taille={18} /></button>
+            </>}
+          </li>)}</ul>
+          <button type="button" className="gestion-espaces-reaffecter" onClick={() => setAfficherAssociations(true)}>Réaffecter un document existant</button>
         </>}
-        <button type="button" onClick={() => setAssociation(false)}>Retour aux rubriques</button>
-      </form>}
-      {previsualisation && <form className="mt-4" onSubmit={async event => {
-        event.preventDefault()
-        const date = lireDate(new FormData(event.currentTarget).get('date'))
-        try { setApercu((await sourceRubriques.previsualiser(date)).loisirs); setErreur('') }
-        catch { setErreur('L’aperçu est indisponible.'); setApercu(null) }
-      }}>
-        <label className="form-label" htmlFor="rubrique-apercu">Date de prévisualisation (Paris)</label>
-        <input className="form-control mb-2" id="rubrique-apercu" type="datetime-local" name="date" required />
-        <button type="submit">Voir la composition publique</button>
-      </form>}
-      {previsualisation && apercu && <section><h3>Composition des rubriques</h3>
-        <CartesPubliques publications={apercu.publications} />
-        {apercu.rubriques.length ? apercu.rubriques.map(r => <section key={r.id}><h4>{r.titre}</h4>
-          <CartesPubliques publications={r.publications} />
-        </section>) : <p>Aucune rubrique visible à cette date.</p>}
-      </section>}
     </fieldset>}
-  </section>
-  return courante === '' ? <ModaleGestion titre="Créer un nouvel espace" icone="loisirs" attente={attente || Boolean(aVerifier)}
-    fermer={() => setCourante(null)}>{contenu}</ModaleGestion> : contenu
+  </ModaleGestion>
+    {suppression && <ConfirmationGestion titre="Supprimer l’espace" icone="corbeille" libelle="Supprimer l’espace"
+      annuler={annulerSuppression} valider={confirmerSuppression}>
+      <p><strong>Êtes-vous sûr de vouloir supprimer l’espace « {suppression.titre} » ?</strong></p>
+      <p>Les documents associés seront placés dans la corbeille pendant 7 jours. Les documents partagés avec d’autres espaces seront conservés.</p>
+      <p><em>La suppression sera effective après enregistrement.</em></p>
+    </ConfirmationGestion>}
+  </>
 }

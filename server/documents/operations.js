@@ -7,6 +7,7 @@ import { categorieConnue, documentAdministratifPermanent, emplacementValide, JOU
 import { exigerEcritureCatalogue, lireCatalogueOrigine, modifierCatalogue } from './stockage.js'
 import { corbeilleRestaurable, normaliserPublication, publicationVisible, publierReferences } from './regles.js'
 import { categoriesVisuelles, imagesPublication, memoriserVisuel } from './visuels-publics.js'
+import { emplacementsValides, rubriqueVisible } from './emplacements.js'
 import { contenuBrouillon, premierePublication, remplacerPublication, versionsRecuperables } from './versions.js'
 
 function exiger(condition, code) {
@@ -27,7 +28,11 @@ function intentionNormalisee(commande, scopeKey) {
     const contenu = { title: title.trim(), ...(altText === undefined ? {} : { altText: altText?.trim() ?? null }) }
     if (action === 'creer') {
       exiger(categorieConnue(commande.category) && emplacementValide(commande.category, commande.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
-      return { action, documentId, category: commande.category, slot: commande.slot, ...contenu }
+      const { rubrique } = commande
+      exiger(rubrique === undefined || uuidValide(rubrique) && commande.category.startsWith('loisirs.') && !commande.slot,
+        'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
+      return { action, documentId, category: commande.category, slot: commande.slot, ...contenu,
+        ...(rubrique && { rubrique }) }
     }
     exiger(Number.isSafeInteger(commande.version) && commande.version > 0, 'VERSION_INVALIDE')
     return { action, documentId, version: commande.version, ...contenu }
@@ -107,6 +112,13 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
       category: intention.category, slot: intention.slot, version: 1, manualRank: null,
       draft: { title, altText: altText ?? null, fileId: null }, current: null, next: null, withdrawnAt: null, trash: null,
       createdBy: acteur, updatedBy: acteur, createdAt: maintenant, updatedAt: maintenant
+    }
+    if (intention.rubrique) {
+      const emplacements = [intention.rubrique]
+      exiger(activerV3 && emplacementsValides(catalogue.documents[documentId], catalogue.rubriques ?? {}, emplacements),
+        'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
+      catalogue.schemaVersion = 3
+      catalogue.documents[documentId].emplacements = emplacements
     }
     catalogue.categoryRevisions[intention.category] = (catalogue.categoryRevisions[intention.category] ?? 0) + 1
     return catalogue.documents[documentId]
@@ -272,9 +284,15 @@ export async function executerIntention(stockage, { commande, acteur, operationI
 
       cible = document?.category ?? intention.category
       emplacement = document?.slot
+      exiger(action !== 'publier' || document?.emplacements?.length !== 0, 'DESTINATION_PUBLIQUE_REQUISE')
       if (exigerVisuel && action === 'publier') {
         if ((categoriesVisuelles.includes(cible) || cible === 'restauration.fermetures') && document?.draft?.fileId) {
           exiger(imagesPublication(catalogue, documentId, document.draft).length > 0, 'VISUEL_PUBLIC_REQUIS')
+        }
+        if (['loisirs.ponctuel', 'restauration.vacances', 'restauration.autres'].includes(cible) || document?.emplacements) {
+          const debut = intention.startAt ?? maintenant
+          exiger(document?.emplacements?.some(id => id === 'loisirs' || id === 'documents-administratifs' ||
+            catalogue.rubriques?.[id] && rubriqueVisible(catalogue.rubriques[id], debut)), 'DESTINATION_PUBLIQUE_REQUISE')
         }
       }
       const modifie = appliquer(catalogue, intention, document, acteur, operationId, maintenant, stockage.modeCatalogue === 'v3')

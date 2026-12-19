@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { password } from '../auth/fixture-integration.mjs'
 import { configCandidat, lancerCandidatPostgresLocal } from './candidat-postgres-local.mjs'
 import { attendre, ouvrir } from './navigateur-local.mjs'
+import { standardsLoisirs } from '../../shared/espaces-loisirs.js'
 
 const api = '/api/admin/documents'
 const webp = await readFile(new URL('../../src/assets/menu/menu.webp', import.meta.url))
@@ -85,7 +86,7 @@ for (const [moteur, categorie] of [['chrome', 'restauration.menus'], ['firefox',
     await evaluer(`[...${carte}.querySelectorAll('.gestion-ligne')].find(b=>b.textContent.includes(${JSON.stringify(prefixe + 2)})).click()`)
     await attendreDom(`Boolean(${modale}?.querySelector('#document-titre:not(:disabled)') &&
       ${modale}?.querySelector('summary:not([aria-disabled="true"])'))`, 'Éditeur du deuxième fichier prêt')
-    await evaluer(`window.confirm = () => true; window.resultatRetrait = null;
+    await evaluer(`window.resultatRetrait = null;
       const requeteInitiale = window.fetch;
       window.fetch = async (...argumentsRequete) => {
         const reponse = await requeteInitiale(...argumentsRequete);
@@ -96,6 +97,10 @@ for (const [moteur, categorie] of [['chrome', 'restauration.menus'], ['firefox',
       };
       ${modale}.querySelector('summary').click()`)
     await evaluer(`[...${modale}.querySelectorAll('button')].find(b=>b.textContent==='Retirer le document du site').click()`)
+    const confirmer = `[...document.querySelectorAll('dialog.gestion-confirmation[open] button')]
+      .find(bouton => bouton.textContent === 'Confirmer')`
+    await attendreDom(`Boolean(${confirmer})`, 'Confirmation du retrait')
+    await evaluer(confirmer + '.click()')
     await attendreDom('Boolean(window.resultatRetrait)', 'Réponse de la commande de retrait')
     const resultatRetrait = JSON.parse(await evaluer('JSON.stringify(window.resultatRetrait)'))
     assert.equal(resultatRetrait.statut, 200, JSON.stringify(resultatRetrait.resultat))
@@ -120,3 +125,77 @@ for (const [moteur, categorie] of [['chrome', 'restauration.menus'], ['firefox',
       'Fermeture par Échap et retour du focus')
   })
 }
+
+test('PostgreSQL conserve les documents partagés et restaure sans republier après suppression d’un espace', async t => {
+  const horloge = () => '2027-01-05T12:00:00.000Z'
+  const qualifier = Object.assign(async octets => ({ type: 'image/webp', nombrePages: null,
+    sha256: createHash('sha256').update(octets).digest('hex'), derives: [{ numero: 1, octets }] }),
+  { profilRendu: 'a'.repeat(64) })
+  let serveur = await lancerCandidatPostgresLocal({ config, persistant: true, horloge, qualifier })
+  t.after(() => serveur.fermer())
+  const port = Number(new URL(serveur.origine).port)
+  let cookie
+  async function connecter() {
+    const reponse = await fetch(serveur.origine + '/api/auth/sign-in/username', { method: 'POST',
+      headers: { origin: serveur.origine, 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'fixture_direction', password }) })
+    assert.equal(reponse.status, 200)
+    cookie = reponse.headers.getSetCookie().map(entete => entete.split(';', 1)[0]).join('; ')
+  }
+  async function appeler(chemin, corps, supplement = {}) {
+    const bin = Buffer.isBuffer(corps)
+    const reponse = await fetch(serveur.origine + chemin, {
+      method: corps === undefined ? 'GET' : 'POST',
+      headers: { origin: serveur.origine, cookie, 'idempotency-key': randomUUID(),
+        ...(bin ? {} : { 'content-type': 'application/json' }), ...supplement },
+      body: bin || corps === undefined ? corps : JSON.stringify(corps)
+    })
+    return reponse
+  }
+  async function succes(chemin, corps, statut = 200, headers) {
+    const reponse = await appeler(chemin, corps, headers)
+    assert.equal(reponse.status, statut, await reponse.clone().text())
+    return reponse.json()
+  }
+  await connecter()
+  const rubriques = '/api/admin/rubriques'
+  const supprime = randomUUID()
+  const conserve = randomUUID()
+  for (const [id, titre] of [[supprime, 'Espace jetable'], [conserve, 'Espace conservé']]) {
+    const { revision } = await succes(rubriques)
+    await succes(rubriques, { action: 'enregistrer_rubrique', id, revision,
+      rubrique: { titre, rang: revision, visible: true, debut: null, fin: null } })
+  }
+  async function publier(title) {
+    const documentId = randomUUID()
+    await succes(api, { title, documentId, slot: null, category: 'loisirs.ponctuel', rubrique: supprime }, 201)
+    const { version } = await succes(api + '/' + documentId + '/fichier', webp, 200, {
+      'x-document-version': '1', 'x-document-file-id': randomUUID(), 'x-document-nom-original': title + '.webp'
+    })
+    await succes(api + '/actions', { action: 'publier', documentId, version })
+    return documentId
+  }
+  const exclusif = await publier('Planning de test exclusif')
+  const partage = await publier('Planning de test partagé')
+  let etat = await succes(rubriques)
+  await succes(rubriques, { action: 'associer_emplacements', id: partage, revision: etat.revision, emplacements: [supprime, conserve] })
+  etat = await succes(rubriques)
+  const avant = (await serveur.releverCatalogue()).documents[partage].current
+  const espaces = etat.espaces.filter(espace => espace.id !== supprime).map(({ id, actif, titre, debut, fin }) =>
+    ({ id, actif, ...(Object.hasOwn(standardsLoisirs, id) ? {} : { titre, debut, fin }) }))
+  await succes(rubriques, { action: 'configurer_espaces', revision: etat.revision, espaces, suppressions: [supprime] })
+  await serveur.fermer()
+  serveur = await lancerCandidatPostgresLocal({ config, persistant: true, horloge, qualifier, port })
+  const apres = await serveur.releverCatalogue()
+  assert.equal(apres.rubriques[supprime], undefined)
+  assert.equal(apres.documents[exclusif].trash.trashedAt, horloge())
+  assert.deepEqual(apres.documents[partage].current, avant)
+  assert.deepEqual(apres.documents[partage].emplacements, [conserve])
+  assert.equal((await appeler('/api/documents/' + partage)).status, 200)
+  await succes(api + '/actions', { action: 'restaurer', documentId: exclusif, version: apres.documents[exclusif].version })
+  assert.equal((await appeler('/api/documents/' + exclusif)).status, 404)
+  const restaure = (await serveur.releverCatalogue()).documents[exclusif]
+  assert.equal(restaure.draft.title, 'Planning de test exclusif')
+  assert.deepEqual(restaure.emplacements, [])
+  assert(!(await succes(rubriques)).espaces.some(espace => espace.id === supprime))
+})

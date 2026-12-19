@@ -1,5 +1,6 @@
 import { exigerInstant, instantValide, lireInstant } from './dates.js'
 import { uuidValide } from './referentiel.js'
+import { inscriptionsLoisirs, standardLoisirsActif } from '../../shared/espaces-loisirs.js'
 
 export const BLOCS_PUBLICS = Object.freeze(['loisirs', 'documents-administratifs'])
 
@@ -29,8 +30,17 @@ export function rubriqueVisible(rubrique, maintenant) {
     (rubrique.fin === null || borne < lireInstant(rubrique.fin))
 }
 
+export function categorieLoisirsVisible(catalogue, categorie, maintenant) {
+  const { inscriptions } = catalogue.espacesLoisirs ?? {}
+  if (categorie === inscriptionsLoisirs && inscriptions !== undefined) {
+    return inscriptions !== null && rubriqueVisible(inscriptions, maintenant)
+  }
+  return standardLoisirsActif(catalogue, categorie)
+}
+
 export function fichierPublicDansUnEmplacement(catalogue, document, maintenant) {
-  if (!Object.hasOwn(document, 'emplacements') || document.slot !== null) return true
+  if (document.slot !== null) return true
+  if (!Object.hasOwn(document, 'emplacements')) return categorieLoisirsVisible(catalogue, document.category, maintenant)
   return document.emplacements.some(id => BLOCS_PUBLICS.includes(id) ||
     (Object.hasOwn(catalogue.rubriques ?? {}, id) && rubriqueVisible(catalogue.rubriques[id], maintenant)))
 }

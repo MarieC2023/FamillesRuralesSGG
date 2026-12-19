@@ -106,7 +106,7 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
         await evaluer('document.querySelector(".modal-overlay .close-btn").click()')
         await attendre(() => evaluer('!document.querySelector(".modal-overlay")'), 'Fermeture agrandissement')
       }
-      if (mode === 'candidat' && process.env.FR_TELECHARGEMENTS) {
+      if (mode === 'candidat' && moteur === 'chrome' && process.env.FR_TELECHARGEMENTS) {
         const liens = await evaluer('Array.from(document.querySelectorAll("main a[download]")).map(a => a.getAttribute("href"))')
         for (const [index, href] of liens.entries()) {
           if (!href.startsWith('/docs/')) continue
@@ -171,7 +171,9 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
     })()`)
     assert.equal(await evaluer('document.querySelector("#document-fichier").files[0].name'), 'dossier-local.pdf')
     await evaluer('document.querySelector("button[value=apercu]").click()')
-    await attendre(() => evaluer('Boolean(document.querySelector(".atelier-documents-apercu object"))'), 'Aperçu privé du dossier')
+    const lienPrive = '.atelier-documents-apercu a[href$="&fichier=1"]'
+    await attendre(() => evaluer(`Boolean(document.querySelector(${JSON.stringify(lienPrive)}))`), 'Lien privé du dossier')
+    assert.equal(await evaluer('Boolean(document.querySelector(".atelier-documents-apercu :is(object,embed,iframe)"))'), false)
     assert.equal(await evaluer('document.querySelector("#document-titre").value'), 'dossier-local')
     await evaluer('document.querySelector(".atelier-documents-apercu details").open = true')
     const bilanPdf = await evaluer('document.querySelector(".atelier-documents-apercu details").innerText')

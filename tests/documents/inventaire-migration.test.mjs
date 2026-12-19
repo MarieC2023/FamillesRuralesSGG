@@ -1,11 +1,36 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { simulerMigration } from '../../scripts/documents/inventaire-migration.mjs'
+import { projeterVisuel } from '../../server/documents/regles.js'
 import { pdfVierge } from './fixtures-migration.mjs'
+import { documentaire, id, maintenant } from './fixtures.mjs'
 
 const webpStructure = Buffer.from('524946460400000057454250', 'hex')
 const lireFictif = async chemin => chemin.endsWith('.pdf') ? pdfVierge() : webpStructure
 const menu = 'src/assets/menu/menu.webp'
+
+test('l’inventaire reprend les deux visuels de janvier et le catalogue conserve les décisions dynamiques', async () => {
+  const plan = await simulerMigration(chemin => readFile(new URL('../../' + chemin, import.meta.url)))
+  assert.equal(plan.integrite, true)
+  assert.deepEqual(plan.traitements.filter(item => item.categorie.startsWith('restauration.')).map(item => item.taille),
+    [1804398, 141092])
+  assert.equal(plan.publicationPossible, false)
+
+  const catalogue = documentaire()
+  catalogue.schemaVersion = 3
+  const fichier = catalogue.files[catalogue.documents[id(1)].current.fileId]
+  fichier.mediaType = 'image/webp'
+  assert.deepEqual(projeterVisuel(catalogue, 'restauration.allergenes', maintenant), { etat: 'historique' })
+  const avant = structuredClone(catalogue)
+  assert.deepEqual(projeterVisuel(catalogue, 'restauration.menus', maintenant), {
+    etat: 'publie', images: ['/api/documents/' + id(1)]
+  })
+  assert.deepEqual(catalogue, avant)
+  catalogue.visuelsPublics = { 'restauration.menus': true }
+  catalogue.documents[id(1)].withdrawnAt = maintenant
+  assert.deepEqual(projeterVisuel(catalogue, 'restauration.menus', maintenant), { etat: 'masque' })
+})
 
 test('la simulation établit un inventaire ordonné et neuf alias sans ouvrir la publication', async () => {
   const plan = await simulerMigration(lireFictif, {})

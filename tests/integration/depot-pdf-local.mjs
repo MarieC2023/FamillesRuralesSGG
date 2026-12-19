@@ -6,7 +6,7 @@ import { reserverDepot } from '../../server/documents/operations.js'
 import { cheminFichier, TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { lireCatalogueOrigine } from '../../server/documents/stockage.js'
 import { identifierTypeFichier } from '../../server/documents/validation-contenu.js'
-import { categoriesVisuelles } from '../../server/documents/visuels-publics.js'
+import { exigeVisuelDocumentaire } from '../../shared/visuels-documentaires.js'
 
 const PDF = 'application/pdf'
 const WEBP = 'image/webp'
@@ -23,7 +23,7 @@ export async function verifierBrouillonLocal(stockage, { documentId, version, op
   const { catalogue } = await lireCatalogueOrigine(stockage)
   const document = catalogue.documents[documentId]
   const categorie = document?.category
-  if (!(categoriesVisuelles.includes(categorie) || categorie === 'restauration.fermetures') || document.slot) return null
+  if (!exigeVisuelDocumentaire(categorie) || document.slot) return null
   if (!await autoriser({ categorie, action:'composer_dossier', documentId })) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
   const recu = catalogue.recentOperations.find(operation => operation.id === operationId)
   if (recu && recu.result.documentId !== documentId) throw new ErreurDocumentaire('CLE_OPERATION_DEJA_UTILISEE')
@@ -33,7 +33,7 @@ export async function verifierBrouillonLocal(stockage, { documentId, version, op
 }
 
 export async function rattacherRendusLocaux(stockage, { documentId, version, operationId, horloge,
-  reconcilierSeulement, expire, ...contexte }, { sources, selection, annexes, nommer = false }) {
+  reconcilierSeulement, expire, ...contexte }, { sources, selection, annexes, nommer = false, conserverNoms = true }) {
   const { categorie,recu } = await verifierBrouillonLocal(stockage,{ documentId,version,operationId,...contexte }) ?? {}
   if (!categorie) throw new ErreurDocumentaire('DOCUMENT_INDISPONIBLE')
   const uniques = new Map()
@@ -82,7 +82,7 @@ export async function rattacherRendusLocaux(stockage, { documentId, version, ope
     depotsVerifies.push({ id:objet.id, meta:{ ...meta, documentId, pathname:chemin } })
   }
   return composerDossierValide(stockage, {
-    documentId, categorie, version, annexes:annexesUniques, originauxPublics:[],
+    documentId, categorie, version, annexes:annexesUniques, originauxPublics:[], conserverNoms,
     ...(nommer && { title: titreComposition(sources, selection) || undefined }),
     fichiersVerifies:[...uniques.values()].map(({ id,nom,sha256,octets,type,nombrePages }) =>
       ({ id,nom,sha256,taille:octets.length,mediaType:type,nombrePages })),
@@ -99,6 +99,6 @@ export function creerDepotPdfLocal(qualifier) {
     const qualification = await qualifier(octets, type === PDF ? 'pdf' : 'visuel')
     const sources = [{ ...qualification,id:fileId,nom:nomOriginal ?? 'document.' + extension,octets }]
     const selection = qualification.derives.map(({ numero })=>({ fichier:fileId,numero }))
-    return rattacherRendusLocaux(stockage,options,{ sources,selection,annexes:[] })
+    return rattacherRendusLocaux(stockage,options,{ sources,selection,annexes:[], conserverNoms: Boolean(nomOriginal) })
   }
 }

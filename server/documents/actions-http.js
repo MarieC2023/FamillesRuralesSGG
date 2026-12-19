@@ -10,7 +10,7 @@ const STATUTS = new Map([
   ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['CORBEILLE_EXPIREE', 409],
   ['PROGRAMMATION_A_CONFIRMER', 409], ['PROGRAMMATION_ABSENTE', 409], ['BROUILLON_A_CONSERVER', 409],
-  ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
+  ['VISUEL_PUBLIC_REQUIS', 422], ['DESTINATION_PUBLIQUE_REQUISE', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['AUCUN_FICHIER_VALIDE', 400], ['ALTERNATIVE_IMAGE_REQUISE', 400],
   ['VERSION_INDISPONIBLE', 404], ['BROUILLON_A_CONFIRMER', 409],
   ['DOCUMENT_PERMANENT_PROTEGE', 422], ['INTENTION_INVALIDE', 400], ['DOCUMENT_ACTIF', 409],
   ['ECRITURE_A_RECONCILIER', 503]
@@ -88,7 +88,7 @@ export function creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrir
             return json(403, { erreur:'PREUVE_COMPTE_ANCIENNE' })
           }
         }
-        if (echec instanceof ErreurDocumentaire && echec.code === 'VISUEL_PUBLIC_REQUIS') {
+        if (echec instanceof ErreurDocumentaire && ['VISUEL_PUBLIC_REQUIS', 'DESTINATION_PUBLIQUE_REQUISE'].includes(echec.code)) {
           // Un refus métier confirmé peut être signalé, sans confondre une réponse réseau perdue avec un échec.
           try {
             const { catalogue } = await lireCatalogueOrigine(stockage)

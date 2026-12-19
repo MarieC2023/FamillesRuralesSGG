@@ -109,6 +109,38 @@ test('programmation, annulation et activation de fermeture persistent dans les n
   assert(!(await (await appeler('/api/documents?categorie=restauration.fermetures')).json()).some(doc => doc.id === document.documentId))
 })
 
+test('un espace de loisirs vide reste invisible, son document suit l’ordre et la visibilité définis', async t => {
+  const { post, appeler, creer, api } = await ouvrir(t)
+  const lire = async () => (await appeler('/api/admin/rubriques')).json()
+  const voir = async () => (await (await appeler('/api/documents?emplacement=loisirs')).json()).rubriques
+  const creerEspace = async (id, titre, rang) => post('/api/admin/rubriques', {
+    action: 'enregistrer_rubrique', id, revision: (await lire()).revision,
+    rubrique: { titre, rang, visible: true, debut: null, fin: null }
+  })
+  const id = randomUUID()
+  const voisin = randomUUID()
+  assert.equal((await creerEspace(id, 'Première rubrique', 0)).status, 200)
+  assert.equal((await creerEspace(voisin, 'Seconde rubrique', 1)).status, 200)
+  assert.deepEqual(await voir(), [])
+  const sansDestination = await creer('loisirs.ponctuel')
+  const publier = document => post(api + '/actions', { ...document, action: 'publier' })
+  assert.equal((await publier(sansDestination)).status, 422)
+  for (const rubrique of [id, voisin]) assert.equal((await publier(await creer('loisirs.ponctuel', rubrique))).status, 200)
+  assert.deepEqual((await voir()).map(r => r.id), [id, voisin])
+  assert.equal((await post('/api/admin/rubriques', {
+    action: 'deplacer_rubrique', id: voisin, voisin: id, revision: (await lire()).revision
+  })).status, 200)
+  assert.deepEqual((await voir()).map(r => r.id), [voisin, id])
+  for (const visible of [false, true]) {
+    const donnees = await lire()
+    assert.equal((await post('/api/admin/rubriques', {
+      action: 'enregistrer_rubrique', id, revision: donnees.revision,
+      rubrique: { ...donnees.rubriques[id], titre: 'Rubrique renommée', visible }
+    })).status, 200)
+    assert.equal((await voir()).some(r => r.id === id && r.titre === 'Rubrique renommée'), visible)
+  }
+})
+
 test('une nouvelle programmation remplace la précédente et le nom original reste privé', async t => {
   const { post, appeler, creer, api, date } = await ouvrir(t)
   const nom = 'Fermeture d’été.webp'
@@ -206,4 +238,13 @@ test('annuler et retirer ciblent deux versions distinctes et les archives resten
   assert.equal((await voir()).status, 200)
   assert.equal((await act('retirer', 7, { debutPublication: courant.debutPublication })).status, 409)
   assert.equal((await voir()).status, 200)
+})
+
+test('la restauration ne peut pas créer d’espace public de loisirs', async t => {
+  const { appeler, post, api, releverCatalogue } = await ouvrir(t, 'MANAGER')
+  assert.equal((await appeler('/api/admin/rubriques')).status, 403)
+  const [documentId, document] = Object.entries(releverCatalogue().documents).find(([, doc]) => doc.category === 'administratif')
+  const apercu = api + '/' + documentId + '/previsualisation?version=' + document.version + '&vue=current'
+  assert.equal((await appeler(apercu)).status, 404)
+  assert.equal((await post(api + '/actions', { action: 'annuler_programmation', documentId, version: document.version })).status, 404)
 })

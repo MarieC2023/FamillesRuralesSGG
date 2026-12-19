@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { basename } from 'node:path'
+import { titreImport } from '../../src/admin/documents/titreImport.js'
 import { creerCompositionLocale } from './composition-locale.mjs'
 import { creerCompositionPersistanteLocale } from './composition-persistante-locale.mjs'
 import { ouvrirPoolPostgresLocal } from './ouvrir-pool-preparations-local.mjs'
@@ -10,8 +12,17 @@ import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
 import { TYPE_DOCX } from '../../server/documents/referentiel.js'
 import { password } from '../auth/fixture-integration.mjs'
+import { setTimeout as pause } from 'node:timers/promises'
+import { ouvrir } from './navigateur-local.mjs'
 
-const { attendre, ouvrirChromeRecette } = await import(pathToFileURL(process.env.FR_HARNAIS_CHROME))
+async function attendre(condition, libelle, delai = 12000) {
+  const fin = Date.now() + delai
+  while (Date.now() < fin) {
+    if (await condition()) return
+    await pause(120)
+  }
+  assert.fail(libelle)
+}
 
 test('Chrome compose des PDF réels, une image et des annexes puis publie le carrousel dans l’ordre choisi', { timeout:120_000 }, async t => {
   const { FR_PDF_REEL: menu, FR_PDF_SUPPLEMENT: allergenes, FR_ANNEXE_DOCX: docx } = process.env
@@ -25,7 +36,9 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   const { hote, origine, releverCatalogue }=await lancerRecetteLocale({ modeCatalogue:'v3', pdfHistoriques:true,
     cataloguePublic:true, exigerVisuel:true, compositionLocale })
   t.after(()=>hote.close())
-  const { envoyer, evaluer, capture } = await ouvrirChromeRecette(t)
+  const navigateur = await ouvrir(t, 'chrome')
+  const { envoyer, capture } = navigateur
+  const evaluer = expression => navigateur.evaluer(expression, true)
   await envoyer('Page.enable')
   await envoyer('DOM.enable')
   await envoyer('Page.navigate',{ url:origine+'/' })
@@ -35,13 +48,14 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
     body:JSON.stringify({username:'test_compte',password:${JSON.stringify(password)}})
   }).then(rep=>rep.status)`),200)
   await envoyer('Page.navigate',{ url:origine+'/administration' })
-  const ajouter = `[...document.querySelectorAll('.gestion-actions button')].find(b=>b.textContent.trim()==='Ajouter un menu')`
-  await attendre(()=>evaluer('Boolean('+ajouter+')'),'Raccourci du menu')
+  const ajouter = `[...document.querySelectorAll('.gestion-actions button')].find(b=>b.textContent.trim()==='Ajouter un planning')`
+  await attendre(()=>evaluer('Boolean('+ajouter+')'),'Raccourci du planning')
   await evaluer(ajouter+'.click()')
   await attendre(()=>evaluer('Boolean(document.querySelector("#document-titre:not(:disabled)"))'),'Formulaire')
   await evaluer('document.querySelector("#document-titre").focus()')
   await envoyer('Input.insertText',{ text:'Composition locale' })
-  await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent==="Préparer plusieurs pages et annexes").click()')
+  await evaluer('document.querySelector(".atelier-documents form details").open = true')
+  await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent==="Organiser les pages et les annexes").click()')
   const selecteur = '[aria-label="Pages et annexes"]'
   await attendre(()=>evaluer('Boolean(document.querySelector('+JSON.stringify(selecteur)+'))'),'Sélecteur multifichier')
   async function attendreComposition() {
@@ -68,13 +82,16 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   await choisir(1,[menu,docx])
   await attendre(()=>evaluer('Boolean(document.querySelector("[aria-label=\\"Pages et annexes\\"] fieldset:not(:disabled)"))'),'Annexes prêtes',25_000)
   assert.equal(await evaluer('document.querySelectorAll("[aria-label=\\"Pages et annexes\\"] ul li strong").length'),5)
-  await evaluer('document.querySelector("[aria-label^=\\\"Monter \\\"]:not(:disabled)").click()')
-  await attendreComposition()
+  for (let position = 0; position < pagesPdf; position++) {
+    await evaluer(`[...document.querySelectorAll('button:not(:disabled)')]
+      .find(bouton => bouton.getAttribute('aria-label')?.startsWith('Monter cantine.webp ')).click()`)
+    await attendreComposition()
+  }
   await evaluer('document.querySelector("[aria-label^=\\\"Retirer \\\"]").click()')
   await voir(pagesPdf)
   if (pool) {
     await evaluer('[...document.querySelectorAll("[aria-label=\\"Pages et annexes\\"] button")].find(b=>b.textContent==="Fermer").click()')
-    await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent.startsWith("Préparer plusieurs pages")).click()')
+    await evaluer('[...document.querySelectorAll("button")].find(b=>b.textContent.startsWith("Organiser les pages")).click()')
     await attendreComposition()
     await voir(pagesPdf)
     assert.equal(await evaluer('document.querySelectorAll("[aria-label^=\\"Restaurer \\"]").length'),1)
@@ -86,29 +103,25 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   await attendre(()=>evaluer('document.querySelector(".atelier-documents-apercu .planning-miniature")?.naturalWidth > 0 || Boolean(document.querySelector("[aria-label=\\"Pages et annexes\\"] [role=alert]"))'),'Aperçu de la composition',25_000)
   const erreur = await evaluer('document.querySelector("[aria-label=\\"Pages et annexes\\"] [role=alert]")?.textContent ?? ""')
   assert.equal(erreur,'',JSON.stringify(releverCatalogue().recentOperations.map(op=>op.action)))
-  assert.deepEqual(await (await fetch(origine+'/api/documents?visuel=restauration.menus')).json(),{ etat:'historique' })
-  await evaluer('document.querySelector(".atelier-documents details summary").click()')
-  await evaluer(`(() => {
-    const formulaire = document.querySelector('.atelier-documents details form');
-    const date = formulaire.querySelector('input[type=date]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(date,'2026-12-10');
-    date.dispatchEvent(new Event('input',{bubbles:true}));
-    date.dispatchEvent(new Event('change',{bubbles:true}));
-  })()`)
-  await evaluer('document.querySelector(".atelier-documents details form").requestSubmit()')
-  await attendre(()=>evaluer(`(() => {
-    const page=document.querySelector('iframe[title="Aperçu privé de la page choisie"]')?.contentDocument;
-    return Boolean(page?.querySelector('main h1')) && Boolean(page.querySelector('.planning-miniature[src^="/api/admin/"]'));
-  })()`),'Page publique complète et brouillon privé')
-  await capture('composition-page-privee')
+  assert.deepEqual(await (await fetch(origine+'/api/documents?visuel=loisirs.vacances')).json(),{ etat:'historique' })
+  assert(await evaluer('!document.querySelector("iframe") && !document.querySelector(".atelier-documents").textContent.includes("date choisie")'))
   const etat = releverCatalogue()
-  const [documentId, doc] = Object.entries(etat.documents).find(([,document])=>document.draft?.title==='Composition locale')
+  const [documentId, doc] = Object.entries(etat.documents).find(([,document])=>document.draft?.title===titreImport(basename(menu)))
+  const apercuDate = '/api/admin/apercu-visuel?visuel=loisirs.vacances&date=2026-12-10T12%3A00%3A00Z&brouillon=' + documentId
+  assert.equal(await evaluer('fetch(' + JSON.stringify(apercuDate) + ').then(r=>r.json()).then(r=>r.images.length)'), pagesPdf + 1)
+  await evaluer('document.querySelector(".atelier-documents-apercu details").open = true')
+  const informations = await evaluer('document.querySelector(".atelier-documents-apercu details").innerText')
+  assert(informations.includes('WebP') && informations.includes((pagesPdf + 1) + ' pages') &&
+    informations.includes('Annexes téléchargeables') && informations.includes('DOCX'))
+  assert(!informations.includes('% plus léger'))
+  await capture('composition-apercu-prive')
   assert.equal(doc.draft.dossier.pages.length,pagesPdf + 1)
   assert.equal(doc.draft.dossier.pages.some(page=>page.numero===2),pagesPdf > 2)
   assert.equal(doc.draft.dossier.originaux.length,4)
   assert.equal(doc.draft.dossier.annexes.length,2)
   const [premiere] = doc.draft.dossier.pages
   assert.notEqual(premiere.fichier,doc.draft.dossier.annexes[0])
+  assert.equal(etat.files[premiere.fichier].mediaType, 'image/webp')
   const baseAnnexe = '/api/documents/' + documentId + '/fichiers/'
   const fichierDocx = doc.draft.dossier.annexes.find(id=>etat.files[id].mediaType === TYPE_DOCX)
   assert(fichierDocx)
@@ -116,9 +129,11 @@ test('Chrome compose des PDF réels, une image et des annexes puis publie le car
   assert.equal((await fetch(origine+cheminAnnexe)).status,404)
   await evaluer('document.querySelector("button[value=publier]").click()')
   await attendre(()=>evaluer('document.querySelector(".atelier-documents [role=status]")?.textContent === "Publication enregistrée."'),'Publication atomique')
-  await envoyer('Page.navigate',{ url:origine+'/RestaurantScolaire' })
+  await envoyer('Page.navigate',{ url:origine+'/AccueilDeLoisirs' })
   await attendre(()=>evaluer('document.querySelectorAll(".plannings ul[aria-label^=Annexes] a").length===2'),'Annexes publiées')
-  await evaluer('document.querySelector(".planning-miniature-container").click()')
+  await evaluer(`[...document.querySelectorAll('.planning-wrapper')]
+    .find(el => el.querySelector('h3')?.textContent === 'Planning des vacances scolaires')
+    .querySelector('.planning-miniature-container').click()`)
   await attendre(()=>evaluer('document.querySelectorAll(".modal-overlay img").length===' + (pagesPdf + 1)), 'Carrousel complet')
   const annexe = await evaluer('document.querySelector(".plannings a[download$=docx]").getAttribute("href")')
   assert.deepEqual(Buffer.from(await (await fetch(origine+annexe)).arrayBuffer()),await readFile(docx))

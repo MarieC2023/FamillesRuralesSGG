@@ -90,10 +90,8 @@ for (const moteur of ['chrome', 'firefox']) {
     const boutonPied = pied + ' button'
     const ferme = modale + ' .gestion-fermer'
     const aucunDialogue = '!document.querySelector(".gestion-modale[open]")'
-    const jeuConfirmations = `window.confirm = message => {
-      document.body.dataset.derniereConfirmation = message
-      return document.body.dataset.confirmer === 'oui'
-    }`
+    const confirmation = 'dialog.gestion-confirmation[open]'
+    const boutonConfirmation = confirmation + ' button'
     await naviguer(origine)
     await attendreDom('Boolean(document.querySelector("main"))', 'Accueil local')
     assert.equal(await evaluer(`fetch('/api/auth/sign-in/username', {
@@ -112,7 +110,6 @@ for (const moteur of ['chrome', 'firefox']) {
     const fermetures = 'section[aria-label="Fermetures de la restauration"]'
     assert.equal((await texte(fermetures)).split('Fermetures de la restauration').length - 1, 1)
     assert((await texte(fermetures)).includes('Aucune publication programmée'))
-    await evaluer(jeuConfirmations)
     for (const [largeur, hauteur] of [[1440, 900], [768, 1024], [864, 390], [390, 844]]) {
       await taille(largeur, hauteur)
       await attendreDom(`innerWidth === ${largeur} && innerHeight === ${hauteur}`, 'Format écran')
@@ -164,11 +161,13 @@ for (const moteur of ['chrome', 'firefox']) {
     assert.equal(releverCatalogue().documents[programme.documentId].current.title, 'Menu en ligne final')
     await evaluer('document.querySelector(' + JSON.stringify(sommaire) + ').click()')
     await cliquer(boutonPied, 'Annuler la programmation')
-    assert((await evaluer('document.body.dataset.derniereConfirmation')).includes('Menu en ligne final'))
+    await attendreBouton(boutonConfirmation, 'Confirmer')
+    assert((await texte(confirmation)).includes('Menu en ligne final'))
+    await cliquer(boutonConfirmation, 'Annuler')
     assert(releverCatalogue().documents[programme.documentId].next)
-    await evaluer('document.body.dataset.confirmer = "oui"')
     await evaluer('document.querySelector(' + JSON.stringify(sommaire) + ').click()')
     await cliquer(boutonPied, 'Annuler la programmation')
+    await cliquer(boutonConfirmation, 'Confirmer')
     await attendreDom('document.querySelector(".atelier-documents [role=status]")?.textContent.startsWith("Programmation annulée.")', 'Annulation confirmée')
     assert.equal(releverCatalogue().documents[programme.documentId].next, null)
     assert.equal(releverCatalogue().documents[programme.documentId].current.title, 'Menu en ligne final')
@@ -188,6 +187,7 @@ for (const moteur of ['chrome', 'firefox']) {
     await capture('editeur-expire')
     await evaluer('document.querySelector(' + JSON.stringify(sommaire) + ').click()')
     await cliquer(boutonPied, 'Placer le document en corbeille')
+    await cliquer(boutonConfirmation, 'Confirmer')
     await attendreDom('document.querySelector(".atelier-documents [role=status]")?.textContent === "Action enregistrée."', 'Corbeille depuis le filtre Expirées')
     assert(releverCatalogue().documents[expire.documentId].trash)
     await evaluer('document.querySelector(' + JSON.stringify(ferme) + ').click()')
@@ -197,6 +197,7 @@ for (const moteur of ['chrome', 'firefox']) {
     await evaluer('document.querySelector(' + JSON.stringify(sommaire) + ').click()')
     assert(!(await texte(pied)).includes('corbeille'))
     await cliquer(boutonPied, 'Récupérer la version précédente')
+    await cliquer(boutonConfirmation, 'Confirmer')
     await attendreDom('Boolean(document.querySelector(".atelier-documents-apercu img")?.naturalWidth)', 'Version précédente prévisualisée')
     assert.equal(await evaluer('document.querySelector("#document-titre").value'), 'Menu historique 10')
     assert.equal(releverCatalogue().documents[programme.documentId].current.title, 'Menu en ligne final')

@@ -4,12 +4,13 @@ import { actionsEditeur } from './actionsEditeur.js'
 import { configurationEditeur } from './configurationEditeur.js'
 import ActionsDocument from './ActionsDocument.jsx'
 import ModaleGestion from '../ModaleGestion.jsx'
+import ConfirmationGestion from '../ConfirmationGestion.jsx'
 import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 import './documents.css'
 import { instantsParis } from '../../../server/documents/dates.js'
 import CompositionLocale from './CompositionLocale.jsx'
 import { ImportFichier, InformationsFichiers } from './FichiersDocument.jsx'
-import { titresVisuels } from '../../../shared/visuels-documentaires.js'
+import { exigeVisuelDocumentaire, titresVisuels } from '../../../shared/visuels-documentaires.js'
 import ApercuFichierDocument from './ApercuFichierDocument.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import LignesDocuments from './LignesDocuments.jsx'
@@ -24,16 +25,17 @@ const lireDateProgramme = (instant, fin = false) => instant ?
 
 const dateConfirmation = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })
 const finEdition = document => document?.programme ? document.dateFinProgramme : document?.publie ? document.dateFin : null
+const comporteVisuel = apercu => Boolean(apercu?.dossier?.pages?.length || apercu?.mediaType?.startsWith('image/'))
 
 const pourRecherche = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
 
-export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null, remplacement = false, retour, enModale = false }) {
+export default function EditeurDocuments({ source, categories, initialCategorie = '', ajout = false, documentInitial = null, rubrique = null, remplacement = false, retour, enModale = false }) {
   const [documents, setDocuments] = useState([])
   const [recherche, setRecherche] = useState('')
   const [filtreCategorie, setFiltreCategorie] = useState('')
   const [filtreEtat, setFiltreEtat] = useState('')
   const [mode, setMode] = useState(documentInitial || ajout || initialCategorie ? 'edition' : 'liste')
-  const [brouillon, setBrouillon] = useState(documentInitial ?? { ...vide, category: initialCategorie,
+  const [brouillon, setBrouillon] = useState(documentInitial ?? { ...vide, category: initialCategorie, rubrique,
     title: '' })
   const [apercu, setApercu] = useState(null)
   const [composition, setComposition] = useState(false)
@@ -51,6 +53,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const apercuRef = useRef(null)
   const [depot, setDepot] = useState(null)
   const [actionEnAttente, setActionEnAttente] = useState(null)
+  const [confirmationAction, setConfirmationAction] = useState(null)
   const titre = useRef(null)
 
   useEffect(() => {
@@ -174,8 +177,21 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         setMessage('Ajoutez un fichier pour prévisualiser ou publier.')
         return
       }
-      if (demande.action === 'apercu') setApercu(await source.previsualiser(document))
-      if (['publier', 'programmer'].includes(demande.action)) {
+      const previsualisation = demande.action === 'apercu'
+      const publication = ['publier', 'programmer'].includes(demande.action)
+      const visuelObligatoire = exigeVisuelDocumentaire(document.category)
+      const apercuAJour = apercu?.documentId === document.id && apercu.version === document.version && comporteVisuel(apercu)
+      if (previsualisation || publication && visuelObligatoire && !demande.publication && !apercuAJour) {
+        const resultat = await source.previsualiser(document)
+        if (visuelObligatoire && !comporteVisuel(resultat)) {
+          setOperation(null)
+          setEtat('erreur')
+          setMessage('Le visuel n’est pas préparé. Sélectionnez de nouveau le fichier original pour générer son aperçu.')
+          return
+        }
+        if (previsualisation) setApercu(resultat)
+      }
+      if (publication) {
         demande = { ...demande, publication: demande.publication ?? source.creerOperation(document) }
         const publie = await source.publier({ action: 'publier', documentId: document.id, version: document.version,
           startAt: demande.startAt, endAt: demande.endAt,
@@ -197,6 +213,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         setMessage(echec.statut === 409 ? 'Ce document a changé. Votre saisie a été conservée.' :
           ({
             DOCUMENT_PERMANENT_PROTEGE: 'Ce document permanent doit être remplacé pour rester disponible.',
+            DESTINATION_PUBLIQUE_REQUISE: 'Choisissez un espace public visible avant de publier ce document.',
             VISUEL_PUBLIC_REQUIS: 'Ce PDF est enregistré. Il faut des pages WebP validées pour remplacer le visuel en ligne.',
             TYPE_FICHIER_INVALIDE: 'Le contenu du fichier ne correspond pas à un format accepté.',
             STRUCTURE_FICHIER_INVALIDE: 'Le fichier ne peut pas être validé. Vérifiez qu’il est lisible et sans protection.',
@@ -323,6 +340,18 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
     }
   }
 
+  function demanderConfirmation(action, message, options = {}) {
+    const libelle = actions.actions.find(commande => commande.id === action)?.libelle
+    if (libelle) setConfirmationAction({ action, message, options, libelle })
+  }
+
+  async function confirmerAction() {
+    const { action, options } = confirmationAction
+    setConfirmationAction(null)
+    await agir(action, options)
+    requestAnimationFrame(() => titre.current?.focus())
+  }
+
   async function agirDepuisMenu(action) {
     if (action === 'recuperer_version') {
       const precedente = brouillon.versionPrecedente
@@ -332,9 +361,8 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
       const question = remplacerBrouillon ? 'Voulez-vous remplacer le brouillon en cours par la version précédente' :
         'Voulez-vous récupérer en brouillon la version précédente'
       const date = precedente.date ? ' du ' + dateConfirmation.format(new Date(precedente.date)) : ''
-      if (!window.confirm(`${question} « ${precedente.title} »${date} ?`)) return
-      await agir(action, { versionSource: precedente.id, remplacerBrouillon })
-      requestAnimationFrame(() => titre.current?.focus())
+      demanderConfirmation(action, `${question} « ${precedente.title} »${date} ?`,
+        { versionSource: precedente.id, remplacerBrouillon })
       return
     }
     const titreEnLigne = brouillon.titrePublie ?? brouillon.title
@@ -352,8 +380,11 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
         (echeance ? ` « ${titreProgramme} » reste programmé le ${echeance}.` : ''),
       mettre_corbeille: `Voulez-vous placer ${brouillon.expire || brouillon.retire ? 'le document' : 'le brouillon'} « ${brouillon.title} » en corbeille ?`
     }
-    if (confirmations[action] && !window.confirm(confirmations[action])) return
-    await agir(action, action === 'retirer' ? { debutPublication: brouillon.debutPublication } : {})
+    if (confirmations[action]) {
+      demanderConfirmation(action, confirmations[action], action === 'retirer' ? { debutPublication: brouillon.debutPublication } : {})
+      return
+    }
+    await agir(action)
     requestAnimationFrame(() => titre.current?.focus())
   }
 
@@ -371,9 +402,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   const libelleEdition = brouillon.programme ? 'Modifier la publication programmée' :
     documentInitial || remplacement ? 'Modifier ' + espace.objet : 'Ajouter un document'
   const afficherApercu = Boolean(apercu?.href)
-  const apercuImage = afficherApercu && apercu.mediaType?.startsWith('image/')
+  const apercuImage = afficherApercu && comporteVisuel(apercu)
   const apercuValide = Boolean(apercu?.bilanFichiers) && (apercuImage ||
-    (!Object.hasOwn(titresVisuels, apercu.category) && apercu.category !== 'restauration.fermetures'))
+    !exigeVisuelDocumentaire(apercu.category))
   const fichierDisponible = depot?.statut !== 'invalide' && Boolean(depot?.fichier || brouillon.avecFichier)
   const sauvegarde = documents.find(document => document.id === brouillon.id) ?? documentInitial
   const titreModifie = !sauvegarde || brouillon.title.trim() !== sauvegarde.title
@@ -514,6 +545,13 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
       </section>}
     </section>
   )
-  return enModale ? <ModaleGestion titre={libelleEdition}
-    icone="fichier" large={afficherApercu} fermer={retour} attente={occupe || incertain || composition}>{contenu}</ModaleGestion> : contenu
+  return <>
+    {enModale ? <ModaleGestion titre={libelleEdition}
+      icone="fichier" large={afficherApercu} fermer={retour} attente={occupe || incertain || composition}>{contenu}</ModaleGestion> : contenu}
+    {confirmationAction && <ConfirmationGestion titre={confirmationAction.libelle} libelle="Confirmer"
+      icone={confirmationAction.action === 'recuperer_version' ? 'fichier' : 'corbeille'}
+      annuler={() => setConfirmationAction(null)} valider={confirmerAction}>
+      <p>{confirmationAction.message}</p>
+    </ConfirmationGestion>}
+  </>
 }

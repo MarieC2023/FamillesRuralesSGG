@@ -5,6 +5,7 @@ import { instantValide, lireInstant } from './dates.js'
 import { cleAlerteValide, MAX_ALERTES, MAX_LECTURES_ALERTES, typesAlertes } from '../../shared/alertes-documentaires.js'
 import { categoriesVisuelles } from './visuels-publics.js'
 import { emplacementsValides, estRubriqueValide } from './emplacements.js'
+import { inscriptionsLoisirs, standardsLoisirs } from '../../shared/espaces-loisirs.js'
 
 export const CHEMIN_CATALOGUE = 'catalogue/v1.json'
 
@@ -168,9 +169,12 @@ function validerDocuments(documents, files, version, rubriques) {
       for (const archive of document.anciennesVersions) {
         const champsArchive = ['id', 'remplaceeLe', 'contenu']
         if (archive?.corbeille === true) champsArchive.push('corbeille')
+        const corbeilleDatee = Object.hasOwn(archive ?? {}, 'corbeilleLe')
+        if (corbeilleDatee) champsArchive.push('corbeilleLe')
         exiger(forme(archive, champsArchive) && empreinte(archive.id) && !ids.has(archive.id) &&
           instantValide(archive.remplaceeLe) && objet(archive.contenu) &&
-          lireInstant(archive.contenu.startAt) <= lireInstant(archive.remplaceeLe), 'VERSION_REMPLACEE_INVALIDE')
+          (corbeilleDatee ? archive.corbeille === true && instantValide(archive.corbeilleLe) :
+            lireInstant(archive.contenu.startAt) <= lireInstant(archive.remplaceeLe)), 'VERSION_REMPLACEE_INVALIDE')
         validerContenu(archive.contenu, files, id, true, document.slot, version)
         ids.add(archive.id)
       }
@@ -311,6 +315,19 @@ export function validerCatalogue(catalogue) {
   const avecRubriques = catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'rubriques')
   const champs = [...CHAMPS_CATALOGUE]
   if (avecRubriques) champs.push('rubriques')
+  if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'espacesLoisirs')) {
+    champs.push('espacesLoisirs')
+    const configuration = catalogue.espacesLoisirs
+    const listeValide = (liste, autorise) => Array.isArray(liste) && new Set(liste).size === liste.length &&
+      liste.every(id => typeof id === 'string' && autorise(id))
+    const avecInscriptions = Object.hasOwn(configuration ?? {}, 'inscriptions')
+    exiger(objet(configuration) && forme(configuration, avecInscriptions ? ['ordre', 'inactifs', 'inscriptions'] : ['ordre', 'inactifs']) &&
+      (!avecInscriptions || configuration.inscriptions === null || estRubriqueValide(configuration.inscriptions)) &&
+      listeValide(configuration.ordre, id => Object.hasOwn(standardsLoisirs, id) || Object.hasOwn(rubriques, id) ||
+        id === inscriptionsLoisirs && configuration.inscriptions !== null) &&
+      listeValide(configuration.inactifs, id => Object.hasOwn(standardsLoisirs, id) || !avecInscriptions && id === inscriptionsLoisirs),
+    'RUBRIQUES_INVALIDES')
+  }
   if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'visuelsPublics')) {
     champs.push('visuelsPublics')
     exiger(objet(catalogue.visuelsPublics) && Object.entries(catalogue.visuelsPublics)

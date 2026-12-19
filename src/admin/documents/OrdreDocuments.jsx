@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import ModaleGestion from '../ModaleGestion.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
-import Icone from '@/components/partials/Icone.jsx'
+import FlechesOrdre from './FlechesOrdre.jsx'
 import { sourceDocuments } from './clientDocuments.js'
-import './documents.css'
 
 export default function OrdreDocuments({ documents, espace, fermer, actualiser }) {
   const [ordre, setOrdre] = useState(documents)
@@ -45,16 +44,8 @@ export default function OrdreDocuments({ documents, espace, fermer, actualiser }
       return <li key={doc.id}>
         <div className="d-flex align-items-center justify-content-between gap-2 py-1">
           <span className="text-break">{titre}</span>
-          <div className="d-flex flex-shrink-0">
-            <button type="button" className="btn btn-link btn-sm" aria-label={'Monter ' + titre}
-              disabled={Boolean(demande) || index === 0} onClick={() => deplacer(index, -1)}>
-              <span className="gestion-fleche-ordre"><Icone nom="monter" taille={14} /></span>
-            </button>
-            <button type="button" className="btn btn-link btn-sm" aria-label={'Descendre ' + titre}
-              disabled={Boolean(demande) || index === ordre.length - 1} onClick={() => deplacer(index, 1)}>
-              <span className="gestion-fleche-ordre"><Icone nom="descendre" taille={14} /></span>
-            </button>
-          </div>
+          <FlechesOrdre titre={titre} monter={!demande && index > 0 ? () => deplacer(index, -1) : undefined}
+            descendre={!demande && index < ordre.length - 1 ? () => deplacer(index, 1) : undefined} />
         </div>
       </li>
     })}</ol>

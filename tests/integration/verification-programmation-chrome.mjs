@@ -4,6 +4,7 @@ import { password } from '../auth/fixture-integration.mjs'
 import { pdfVierge } from '../documents/fixtures-migration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
+import { creerDepotPdfLocal } from './depot-pdf-local.mjs'
 
 import { ouvrir, attendre as attendreNavigateur } from './navigateur-local.mjs'
 
@@ -11,7 +12,8 @@ test('Chrome programme une publication et affiche la cloche, son activation et s
   const qualifier = await ouvrirQualificationPdf()
   let maintenant = '2026-12-10T12:59:50Z'
   const { hote, origine, releverCatalogue } = await lancerRecetteLocale({
-    modeCatalogue:'v3', pdfHistoriques:true, cataloguePublic:true, horloge:() => maintenant, validateurFichier: qualifier.validerFichier
+    modeCatalogue:'v3', pdfHistoriques:true, cataloguePublic:true, horloge:() => maintenant,
+    validateurFichier: qualifier.validerFichier, deposerPdfLocal: creerDepotPdfLocal(qualifier)
   })
   t.after(() => hote.close())
   const navigateur = await ouvrir(t, 'chrome')

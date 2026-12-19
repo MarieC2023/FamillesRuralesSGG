@@ -16,8 +16,8 @@ const sourcesImages = [
 ]
 
 const empreintesProduction = {
-  'src/assets/menu/menu.webp': '836e5439859198c79295dcfee7d4a53d0a3e072671eccbc7f242c74407111158',
-  'src/assets/menu/allergenes.webp': 'e312d961d3f9ecd855d8a59a5a14922b4539b4b3fbc7b6e2a0ebd2325e7142c3'
+  'src/assets/menu/menu.webp': '955be383cdb06931db531fedbd8e651413aed672728644c940a338b18bdb03bc',
+  'src/assets/menu/allergenes.webp': 'bacd48f5c634093d24c2530b4b07592edcffe1e5eb15818a036e5e914f238703'
 }
 
 const sources = [

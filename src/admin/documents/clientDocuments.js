@@ -30,6 +30,7 @@ export const sourceRubriques = {
 export const sourceDocuments = {
   creerOperation,
   lister: () => appeler(),
+  emplacement: (emplacement, signal) => appeler('?emplacement=' + encodeURIComponent(emplacement), { base: '/api/documents', signal }),
   publications: (categorie, signal) => appeler('?categorie=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   visuel: (categorie, signal) => appeler('?visuel=' + encodeURIComponent(categorie), { base: '/api/documents', signal }),
   stockage: () => appeler('/stockage'),
@@ -44,7 +45,8 @@ export const sourceDocuments = {
       method: document.id ? 'PATCH' : 'POST',
       operation,
       objet: document.id ? { ...contenu, version: document.version } : {
-        ...contenu, category: document.category, slot: document.slot || null, documentId: operation.documentId
+        ...contenu, category: document.category, slot: document.slot || null, documentId: operation.documentId,
+        ...(document.rubrique && { rubrique: document.rubrique })
       }
     }).then(relire)
   },

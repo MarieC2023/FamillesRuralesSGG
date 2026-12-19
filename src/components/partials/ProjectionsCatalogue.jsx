@@ -40,7 +40,7 @@ export function VisuelsPublications({ publications, titre, modeAdministration })
   })
 }
 
-export default function ProjectionsCatalogue({ emplacement, categorie, titre, enfantsHistoriques, presentation = 'documents' }) {
+export default function ProjectionsCatalogue({ emplacement, categorie, titre, enfantsHistoriques, presentation = 'documents', inclureRubriques = true }) {
   const [donnees, setDonnees] = useState(null)
   const [indisponible, setIndisponible] = useState(false)
   const active = Boolean(document.querySelector('meta[name="catalogue-public"][content="actif"]'))
@@ -71,20 +71,27 @@ export default function ProjectionsCatalogue({ emplacement, categorie, titre, en
   // Les liens historiques restent affichés dans les blocs d’inscription du site.
   const conserverNouveaux = documents => documents.filter(document => !document.alias)
   const publications = conserverNouveaux(donnees.publications)
-  const rubriques = donnees.rubriques.map(rubrique => ({ ...rubrique,
+  const rubriques = (inclureRubriques ? donnees.rubriques : []).map(rubrique => ({ ...rubrique,
     publications: conserverNouveaux(rubrique.publications) })).filter(rubrique => rubrique.publications.length)
   if (!publications.length && !rubriques.length) return null
+  if (presentation === 'inscriptions') return publications.filter(publication => !imagesPublication(publication).length)
+    .flatMap(fichiersPublication).map(({ href, label }) => <li key={href}><LinkDoc href={href} label={label} /></li>)
   if (presentation === 'visuels') {
     const visuels = publications.filter(publication => imagesPublication(publication).length)
     if (!visuels.length) return null
     return <section aria-label={titre}><VisuelsPublications publications={visuels} titre={titre} /></section>
   }
-  return <section className="documents-section mt-5" aria-label="Publications du catalogue">
-    <h2>{emplacement === 'restauration' ? 'Restauration scolaire' :
-      emplacement === 'loisirs' ? 'Publications du centre de loisirs' : 'Autres documents administratifs'}</h2>
+  if (presentation === 'espaces') return <section aria-label={titre} className="plannings-container d-flex justify-content-center flex-wrap">
+    <VisuelsPublications publications={publications} />
+    {rubriques.map(rubrique => <section key={rubrique.id} aria-label={rubrique.titre}>
+      <VisuelsPublications publications={rubrique.publications} titre={rubrique.titre} />
+    </section>)}
+  </section>
+  return <section className="documents-section mt-4" aria-label={titre}>
+    <h3>{titre}</h3>
     <CartesPubliques publications={publications} />
     {rubriques.map(rubrique => <section key={rubrique.id}>
-      <h3>{rubrique.titre}</h3>
+      <h4>{rubrique.titre}</h4>
       <CartesPubliques publications={rubrique.publications} />
     </section>)}
   </section>

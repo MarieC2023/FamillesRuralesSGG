@@ -72,6 +72,8 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
       <p>{demande.document.title}</p>
       <p>{demande.definitive ? 'Le document ne pourra plus être restauré.' : demande.document.publicationRetablie ?
         'La publication pourra redevenir visible immédiatement.' : 'La restauration ne remettra pas le document en ligne.'}</p>
+      {!demande.definitive && demande.document.emplacements?.length === 0 &&
+        <p>Pour republier le document, affectez-le d’abord à un espace depuis « Gérer les espaces ».</p>}
       {!confirmation && <div className="d-flex flex-wrap gap-2">
         <ActionPrincipale disabled={attente} onClick={agir}>{erreur ? 'Vérifier la même demande' :
           demande.definitive ? 'Supprimer définitivement' : 'Restaurer le document'}</ActionPrincipale>

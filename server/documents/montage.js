@@ -16,7 +16,8 @@ import { creerRapportMaintenance } from './rapport-maintenance.js'
 import { simulerConservation } from './conservation-documentaire.js'
 import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
 import { categoriesVisuelles } from './visuels-publics.js'
-import { BLOCS_PUBLICS } from './emplacements.js'
+import { BLOCS_PUBLICS, categorieLoisirsVisible } from './emplacements.js'
+import { inscriptionsLoisirs, lireInscriptionsLoisirs, listerEspacesLoisirs } from '../../shared/espaces-loisirs.js'
 import { lireRubriques, modifierRubriques } from './rubriques.js'
 import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie, versionPrecedenteRecuperable } from './operations.js'
 import { anniversaireParis, instantValide } from './dates.js'
@@ -33,11 +34,11 @@ const erreur = (statut, code) => json(statut, { erreur: code })
 const trouver = (url, expression) => expression.exec(url.pathname)
 const versionValide = version => Number.isSafeInteger(version) && version > 0
 const erreursMetier = new Map([
-  ['RUBRIQUE_UTILISEE', 409], ['INTENTION_EXPIREE', 409], ['INTENTION_INVALIDE', 400],
+  ['INTENTION_EXPIREE', 409], ['INTENTION_INVALIDE', 400],
   ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
-  ['VISUEL_PUBLIC_REQUIS', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
+  ['VISUEL_PUBLIC_REQUIS', 422], ['DESTINATION_PUBLIQUE_REQUISE', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
   ['ALTERNATIVE_IMAGE_REQUISE', 400], ['EMPLACEMENT_DEJA_OCCUPE', 409], ['METADONNEES_FICHIER_INVALIDES', 400], ['TAILLE_FICHIER_INVALIDE', 400], ['TYPE_FICHIER_INVALIDE', 400],
   ['CONTENU_INVALIDE', 400], ['ORDRE_INVALIDE', 400], ['CATEGORIE_OU_EMPLACEMENT_INVALIDE', 400],
   ['RETOUR_DEPOT_REFUSE', 403], ['DEPOT_INCOMPLET', 409], ['OBJET_MODIFIE', 409], ['APERCU_NON_VERIFIE', 422],
@@ -191,7 +192,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     }
     const operationId = request.headers.get('idempotency-key')
     if (url.search || !uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
-    const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements', 'voisin'])
+    const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements', 'voisin', 'espaces', 'suppressions', 'associations'])
     if (!commande) return erreur(400, 'INTENTION_INVALIDE')
     return json(200, await modifierRubriques(await ouvrirStockage(), {
       commande, acteur: contexte.acteur, operationId, maintenant: horloge(), autoriser: contexte.autoriserDirection
@@ -292,7 +293,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
           for (const archive of doc.anciennesVersions ?? []) {
             if (!archive.corbeille) continue
             const element = { ...doc, current: null, next: null, draft: archive.contenu,
-              trash: { trashedAt: archive.remplaceeLe } }
+              trash: { trashedAt: archive.corbeilleLe ?? archive.remplaceeLe } }
             docs.push({ ...projection(cle, element, catalogue.categoryRevisions, instant, catalogue.files, true),
               versionCorbeille: archive.id })
           }
@@ -334,8 +335,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (!champs) return erreur(400, 'INTENTION_INVALIDE')
       return json(200, await reordonnerCategorie(stockage, { ...champs, ...contexte, categorie: ordre[1], operationId, maintenant }))
     }
-    const champs = await lireObjet(request, id ? ['title', 'altText', 'version'] : ['documentId', 'title', 'altText', 'category', 'slot'])
+    const champs = await lireObjet(request, id ? ['title', 'altText', 'version'] : ['documentId', 'title', 'altText', 'category', 'slot', 'rubrique'])
     if (!champs) return erreur(400, 'INTENTION_INVALIDE')
+    if (!id && champs.category === inscriptionsLoisirs) return erreur(400, 'CATEGORIE_INCONNUE')
     const commande = { ...champs, action: id ? 'modifier' : 'creer', documentId: id ?? champs.documentId }
     return json(id ? 200 : 201, await executerIntention(stockage, { ...contexte, commande, operationId, maintenant, exigerVisuel }))
   }
@@ -478,9 +480,20 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const categorie = url.searchParams.get('categorie')
         const emplacement = url.searchParams.get('emplacement')
         const visuel = url.searchParams.get('visuel')
+        const configurationLoisirs = url.searchParams.get('espaces') === 'loisirs'
         if (request.method !== 'GET' || url.searchParams.size !== 1 ||
-            !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement) && !categoriesVisuelles.includes(visuel)) return erreur(404, 'INTROUVABLE')
+            !configurationLoisirs && !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement) && !categoriesVisuelles.includes(visuel)) return erreur(404, 'INTROUVABLE')
         const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
+        if (configurationLoisirs) {
+          const maintenant = horloge()
+          const inscriptions = lireInscriptionsLoisirs(catalogue)
+          const ordre = catalogue.espacesLoisirs ? listerEspacesLoisirs(catalogue.rubriques, catalogue.espacesLoisirs, inscriptions)
+            .filter(espace => espace.actif && (espace.id !== inscriptionsLoisirs ||
+              categorieLoisirsVisible(catalogue, inscriptionsLoisirs, maintenant))).map(espace => espace.id) : null
+          return json(200, { ordre, ...projeterEmplacement(catalogue, 'loisirs', maintenant),
+            ...(ordre?.includes(inscriptionsLoisirs) && inscriptions.titre !== CATEGORIES[inscriptionsLoisirs] &&
+              { titreInscriptions: inscriptions.titre }) })
+        }
         if (visuel) return json(200, projeterVisuel(catalogue, visuel, horloge()))
         if (emplacement) return json(200, projeterEmplacement(catalogue, emplacement, horloge()))
         const options = listerPublications(catalogue, categorie, horloge()).map(doc => ({
