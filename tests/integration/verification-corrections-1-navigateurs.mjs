@@ -4,13 +4,13 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { ouvrir, attendre } from './navigateur-local.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
-import { password } from '../auth/fixture-integration.mjs'
+import { codeFictif, password } from '../auth/fixture-integration.mjs'
 import { pagesAdministratives } from '../../shared/emplacements-administratifs.js'
 import { ouvrirQualificationPdf } from '../../scripts/documents/qualifier-rendu-pdf-windows.mjs'
 import { creerDepotPdfLocal } from './depot-pdf-local.mjs'
 import { ajouterInscriptionHistorique } from './fixtures-inscriptions.mjs'
 
-async function ouvrirAdministration(navigateur, origine) {
+async function ouvrirAdministration(navigateur, origine, adminPlus = false) {
   const { naviguer, evaluer } = navigateur
   await naviguer(origine)
   await attendre(evaluer, 'Boolean(document.querySelector("main"))', 'Accueil local')
@@ -19,6 +19,10 @@ async function ouvrirAdministration(navigateur, origine) {
     method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(corps))}
   }).then(rep=>${expression})`, true)
   assert.equal(await appeler('/sign-in/username', connexion, 'rep.status'), 200)
+  if (adminPlus) {
+    const uri = await appeler('/two-factor/enable', { password }, 'rep.json().then(data=>data.totpURI)')
+    assert.equal(await appeler('/two-factor/verify-totp', { code: codeFictif(uri) }, 'rep.status'), 200)
+  }
   await naviguer(origine + '/administration')
   await attendre(evaluer, 'Boolean(document.querySelector(".gestion-compteurs"))', 'Tableau de bord', 25000)
 }
@@ -93,6 +97,26 @@ for (const moteur of ['chrome', 'firefox']) {
     }
   })
 }
+
+test('Chrome Admin+ affiche son compte, le suivi et la configuration réussie dans le journal', { timeout: 30000 }, async t => {
+  const { hote, origine } = await lancerRecetteLocale({ role: 'SUPER_ADMIN', modeCatalogue: 'v3', pdfHistoriques: true })
+  t.after(() => hote.close())
+  const navigateur = await ouvrir(t, 'chrome')
+  await navigateur.taille(1920, 1080)
+  await ouvrirAdministration(navigateur, origine, true)
+  const { evaluer, capture } = navigateur
+  await attendre(evaluer, 'Boolean(document.querySelector(".gestion-technique"))', 'État technique')
+  await attendre(evaluer, 'document.querySelector(".gestion-contenu").textContent.includes("Double authentification configurée")', 'Événement dans les dernières activités')
+  await evaluer('document.getElementById("bouton-gestion-compte").click()')
+  assert(await evaluer('document.querySelector(".gestion-panneau").textContent.includes("Compte de qualification")'))
+  assert(await evaluer('document.querySelector(".gestion-panneau").textContent.includes("Admin+")'))
+  await capture('admin-plus-suivi-compte')
+  await clic(evaluer, 'Maintenance')
+  await attendre(evaluer, 'Boolean(document.querySelector(".gestion-maintenance-services"))', 'État de la maintenance')
+  assert.equal(await evaluer('document.querySelectorAll(".gestion-maintenance-services details").length'), 4)
+  assert(await evaluer('document.querySelector(".gestion-maintenance").textContent.includes("Capacité fournisseur non mesurée")'))
+  await capture('admin-plus-maintenance')
+})
 
 test('Chrome convertit un nouveau PDF de fermeture et affiche le WebP public', { timeout: 90000 }, async t => {
   const qualifier = await ouvrirQualificationPdf()

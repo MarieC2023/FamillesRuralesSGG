@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { CATEGORIES_DOCUMENTAIRES } from '../../../shared/categories-documentaires.js'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { sourceDocuments } from './clientDocuments.js'
-import ModaleGestion from '../ModaleGestion.jsx'
+import ConfirmationGestion from '../ConfirmationGestion.jsx'
 import ConfirmationIdentite from '../ConfirmationIdentite.jsx'
 import { appelAuth, messageAuth } from '../client.js'
+
+import { formulerDelaiCorbeille } from './etatDocuments.js'
 
 const dates = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris' })
 
@@ -67,19 +69,16 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
 
   return <section className="gestion-carte" aria-label="Documents en corbeille">
     {message && <p role={erreur ? 'alert' : 'status'}>{message}</p>}
-    {demande && !confirmation && <ModaleGestion titre={demande.definitive ? 'Confirmer la suppression définitive' : 'Confirmer la restauration'}
-      icone="corbeille" attente={attente} fermer={() => setDemande(null)}>
+    {demande && !confirmation && <ConfirmationGestion titre={demande.definitive ? 'Confirmer la suppression définitive' : 'Confirmer la restauration'}
+      icone="corbeille" attente={attente} annuler={() => setDemande(null)} valider={agir}
+      secondaire={!demande.definitive} afficherAnnuler={!erreur}
+      libelle={erreur ? 'Vérifier la même demande' : demande.definitive ? 'Supprimer définitivement' : 'Restaurer le document'}>
       <p>{demande.document.title}</p>
       <p>{demande.definitive ? 'Le document ne pourra plus être restauré.' : demande.document.publicationRetablie ?
         'La publication pourra redevenir visible immédiatement.' : 'La restauration ne remettra pas le document en ligne.'}</p>
       {!demande.definitive && demande.document.emplacements?.length === 0 &&
         <p>Pour republier le document, affectez-le d’abord à un espace depuis « Gérer les espaces ».</p>}
-      {!confirmation && <div className="d-flex flex-wrap gap-2">
-        <ActionPrincipale disabled={attente} onClick={agir}>{erreur ? 'Vérifier la même demande' :
-          demande.definitive ? 'Supprimer définitivement' : 'Restaurer le document'}</ActionPrincipale>
-        {!erreur && <button type="button" disabled={attente} onClick={() => setDemande(null)}>Annuler</button>}
-      </div>}
-    </ModaleGestion>}
+    </ConfirmationGestion>}
     {confirmation && <ConfirmationIdentite role={role} attente={attente} confirmer={confirmerIdentite}
       annuler={() => { setConfirmation(false); setDemande(null); setErreur(false); setMessage('') }} />}
     {documents.length > 0 && <div className="gestion-filtres">
@@ -95,17 +94,17 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
         <div><strong>{document.title}</strong><p>{CATEGORIES_DOCUMENTAIRES[document.category]}</p>
           <p>Placé en corbeille le {dates.format(new Date(document.trashedAt))}</p>
           {document.recuperable ? <p>Récupérable jusqu’au {dates.format(new Date(document.recuperableJusqua))}
-            {Number.isInteger(document.joursRecuperationRestants) && <> · {document.joursRecuperationRestants} j restant(s)</>}</p> :
+            {Number.isInteger(document.joursRecuperationRestants) && <> · {formulerDelaiCorbeille(document)}</>}</p> :
             <p>En attente de purge</p>}</div>
         <div className="d-flex flex-wrap gap-2">
           {(document.recuperable ? [false] : []).concat(direction && document.recuperable ? [true] : []).map(definitive =>
-            <button type="button" key={String(definitive)} disabled={Boolean(demande)} onClick={() => {
+            <ActionPrincipale className={definitive ? '' : 'gestion-action-restaurer'} key={String(definitive)} disabled={Boolean(demande)} onClick={() => {
               setErreur(false)
               setMessage('')
               setDemande({ document, definitive, operation: sourceDocuments.creerOperation(document) })
             }}>
               {definitive ? 'Supprimer définitivement' : 'Restaurer'}
-            </button>)}
+            </ActionPrincipale>)}
         </div>
       </li>)}
     </ul>}

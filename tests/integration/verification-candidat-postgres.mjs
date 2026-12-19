@@ -43,7 +43,9 @@ test('les trois profils utilisent le même catalogue et conservent leurs session
       const { totpURI } = await enrôlement.json()
       assert.equal((await appeler('/api/auth/two-factor/verify-totp', { code: codeFictif(totpURI) })).status, 200)
     }
-    assert.equal((await (await appeler('/api/auth/get-session')).json()).session.role, role)
+    const session = (await (await appeler('/api/auth/get-session')).json()).session
+    assert.equal(session.role, role)
+    assert.equal(session.nom, profil.nom)
   }
   const indicateurs = await (await technique.appeler(documents + '/stockage')).json()
   assert.equal(indicateurs.suppressionsLogiquesEnAttente, 0)

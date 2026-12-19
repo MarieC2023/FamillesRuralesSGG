@@ -1,3 +1,4 @@
+import ChampMotDePasse from './ChampMotDePasse.jsx'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 
 export default function ConfirmationIdentite({ role, attente, confirmer, annuler }) {
@@ -16,7 +17,7 @@ export default function ConfirmationIdentite({ role, attente, confirmer, annuler
     <fieldset disabled={attente}>
       <legend>Confirmer votre identité</legend>
       <label className="form-label" htmlFor="confirmation-mot-de-passe">Mot de passe actuel</label>
-      <input className="form-control mb-2" id="confirmation-mot-de-passe" name="password" type="password"
+      <ChampMotDePasse inputClassName="form-control" className="mb-2" id="confirmation-mot-de-passe" name="password"
         required autoComplete="current-password" />
       {role === 'SUPER_ADMIN' && <>
         <label className="form-label" htmlFor="confirmation-totp">Code de votre application d’authentification</label>

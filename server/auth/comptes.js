@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { DUREE_RECUPERATION_SECONDES } from './limites.js'
 import { accesMetier, peutGererCompte, ROLES } from './permissions.js'
-import { lirePreuveSession, sessionFraiche } from './sessions.js'
+import { lirePreuveSession } from './sessions.js'
 import { dansTransaction } from './transaction.js'
 import { emettreActivation } from './activation-code.js'
 
@@ -64,15 +64,7 @@ async function adminDisponible(client, id = null) {
   return resultat.disponible
 }
 
-export class PreuveCompteAncienne extends Error {}
 export class ConflitCompte extends Error {}
-
-async function auteurActuel(client, session, secondes, peutRecevoirDiagnostic) {
-  const preuve = await lirePreuveSession(client, session, { verrouiller: true })
-  if (sessionFraiche(preuve, secondes)) return preuve
-  if (accesMetier(preuve) && peutRecevoirDiagnostic(preuve)) throw new PreuveCompteAncienne()
-  return null
-}
 
 export async function listerComptes(pool, session) {
   // Autorisation et données issues du même instantané de lecture.
@@ -90,12 +82,11 @@ export async function listerComptes(pool, session) {
   })
 }
 
-export async function creerCompte(pool, session, secondes, compte, cleActivation) {
+export async function creerCompte(pool, session, compte, cleActivation) {
   return dansTransaction(pool, async client => {
     await verrouillerProfils(client, [session.userId])
     const id = randomUUID()
-    const acteur = await auteurActuel(client, session, secondes,
-      preuve => peutGererCompte(preuve, { user_id:id, role:compte.role }))
+    const acteur = await lirePreuveSession(client, session, { verrouiller: true })
     if (!peutGererCompte(acteur, { user_id: id, role: compte.role })) return null
     if (compte.role === ROLES.ADMIN && !await adminDisponible(client)) return null
 
@@ -121,21 +112,33 @@ async function emettreInvitation(client, acteur, id, cleActivation) {
   return { invitation }
 }
 
-export async function agirSurCompte(pool, session, secondes, action, id, role, revision, cleActivation) {
+export async function agirSurCompte(pool, session, { action, id, role, nom, revision, cleActivation }) {
   return dansTransaction(pool, async client => {
     const profils = await verrouillerProfils(client, [session.userId, id])
     const cible = profils.find(profil => profil.user_id === id)
-    const acteur = await auteurActuel(client, session, secondes, preuve =>
-      (action !== 'role' || preuve.role === ROLES.SUPER_ADMIN) && peutGererCompte(preuve, cible))
+    const acteur = await lirePreuveSession(client, session, { verrouiller: true })
     if (!peutGererCompte(acteur, cible)) return null
     if (revision !== undefined && cible.revision_acces !== revision) throw new ConflitCompte()
 
-    if (action === 'emettre') {
-      if (!['actif', 'invite'].includes(cible.etat)) return null
-      const remise = cible.etat === 'invite'
-        ? await emettreInvitation(client, acteur.user_id, id, cleActivation)
-        : { jeton: await emettreJeton(client, acteur.user_id, id, 'recuperation'), validiteSecondes: DUREE_RECUPERATION_SECONDES }
+    if (action === 'nom') {
+      const resultat = await client.query('UPDATE app_auth."user" SET name = $2, "updatedAt" = clock_timestamp() WHERE id = $1', [id, nom])
+      if (resultat.rowCount !== 1) throw new Error('MODIFICATION_COMPTE_INCOMPLETE')
+      await journaliser(client, acteur.user_id, id, 'nom_modifie')
+      return { ok: true }
+    }
+    if (action === 'emettre' && cible.etat === 'invite') {
+      const remise = await emettreInvitation(client, acteur.user_id, id, cleActivation)
       await journaliser(client, acteur.user_id, id, 'jeton_emis')
+      return remise
+    }
+    if ((action === 'reactiver' && cible.etat === 'desactive') ||
+        (action === 'emettre' && cible.etat === 'actif')) {
+      if (!cleActivation) throw new Error('CLE_ACTIVATION_INDISPONIBLE')
+      const resultat = await client.query("UPDATE app_auth.profil_securite SET etat = 'invite' WHERE user_id = $1", [id])
+      if (resultat.rowCount !== 1) throw new Error('MODIFICATION_COMPTE_INCOMPLETE')
+      await revocation(client, id)
+      const remise = await emettreInvitation(client, acteur.user_id, id, cleActivation)
+      await journaliser(client, acteur.user_id, id, action === 'reactiver' ? 'compte_reactive' : 'acces_reinitialise')
       return remise
     }
 
@@ -222,6 +225,8 @@ export async function consommerRecuperation(pool, jeton, hash, autoriserInvitati
     const ecriture = invitation ? await client.query(`
       INSERT INTO app_auth.account (id, "accountId", "providerId", "userId", password, "updatedAt")
       VALUES ($1, $2, 'credential', $3, $4, clock_timestamp())
+      ON CONFLICT ("userId") WHERE "providerId" = 'credential'
+      DO UPDATE SET password = EXCLUDED.password, "updatedAt" = EXCLUDED."updatedAt"
     `, [randomUUID(), profil.user_id, profil.user_id, hash]) : await client.query(`
       UPDATE app_auth.account SET password = $2, "updatedAt" = clock_timestamp()
       WHERE "userId" = $1 AND "providerId" = 'credential'

@@ -1,3 +1,4 @@
+import ChampMotDePasse from './ChampMotDePasse.jsx'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import logo from '@/assets/logo.png'
@@ -64,11 +65,11 @@ export default function ActivationInvitation() {
             <input id="activation-code" name="code" className="form-control mb-2" required
               pattern="[0-9]{4}-?[0-9]{4}" maxLength={9} autoComplete="one-time-code" inputMode="numeric" placeholder="0000-0000" />
             <label className="form-label" htmlFor="activation-password">Votre mot de passe personnel</label>
-            <input id="activation-password" name="motDePasse" type="password" className="form-control mb-2"
+            <ChampMotDePasse id="activation-password" name="motDePasse" inputClassName="form-control" className="mb-2"
               required minLength={8} maxLength={128} autoComplete="new-password" />
             <label className="form-label" htmlFor="activation-confirmation">Confirmer le mot de passe</label>
-            <input id="activation-confirmation" name="confirmation" type="password" className="form-control mb-2"
-              required minLength={8} maxLength={128} autoComplete="new-password" />
+            <ChampMotDePasse id="activation-confirmation" name="confirmation" inputClassName="form-control" className="mb-2"
+              required minLength={8} maxLength={128} autoComplete="new-password" libelle="la confirmation du mot de passe" />
             <ActionPrincipale type="submit">Activer mon compte</ActionPrincipale>
           </fieldset>
         </form> : <p role="alert">Rouvrez le lien reçu ou demandez une nouvelle invitation.</p>}

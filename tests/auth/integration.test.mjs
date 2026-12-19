@@ -389,7 +389,7 @@ test('les routes directes de rôle et désactivation invalident les anciennes se
   assert.equal((await f.appel(`/api/admin/comptes/${cible}`, { etat: 'desactive' }, 'PATCH')).code, 200)
   assert.deepEqual((await f.appel('/get-session', undefined, 'GET', titulaire)).corps, { session: null })
   assert.equal((await f.appel('/sign-in/username', connexion, 'POST', titulaire)).code, 401)
-  assert.deepEqual(f.journal, ['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive'])
+  assert.deepEqual(f.journal, ['double_authentification_configuree', 'compte_cree', 'compte_active', 'role_modifie', 'compte_desactive'])
 })
 
 test('le changement du mot de passe coupe deux sessions et le moteur accepte le nouveau hachage', async () => {

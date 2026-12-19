@@ -87,10 +87,13 @@ export async function activerAvecCode(pool, { config, cle, ip, reference, code, 
         AND consomme_le IS NULL AND revoque_le IS NULL AND clock_timestamp() < expire_le
     `, [reference, profil.user_id, profil.revision_acces, attendu])
     if (rowCount !== 1) return { etat:'invalide' }
-    await client.query(`
+    const credential = await client.query(`
       INSERT INTO app_auth.account (id, "accountId", "providerId", "userId", password, "updatedAt")
       VALUES ($1, $2, 'credential', $3, $4, clock_timestamp())
+      ON CONFLICT ("userId") WHERE "providerId" = 'credential'
+      DO UPDATE SET password = EXCLUDED.password, "updatedAt" = EXCLUDED."updatedAt"
     `, [randomUUID(), profil.user_id, profil.user_id, hash])
+    if (credential.rowCount !== 1) throw new Error('CREDENTIAL_INATTENDU')
     await client.query(`
       UPDATE app_auth.profil_securite SET etat = 'actif', revision_acces = revision_acces + 1 WHERE user_id = $1
     `, [profil.user_id])

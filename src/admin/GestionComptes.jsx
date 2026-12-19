@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import { identifiantCanonique } from '../../shared/identifiant-compte.js'
-import { appelAuth, appelComptes, messageAuth } from './client.js'
-import ConfirmationIdentite from './ConfirmationIdentite.jsx'
+import { appelComptes, messageAuth } from './client.js'
 import ModaleGestion from './ModaleGestion.jsx'
 import Icone from '@/components/partials/Icone'
 
 const libellesRoles = { MANAGER: 'Responsable restauration', ADMIN: 'Direction' }
 const libellesEtats = { actif: 'Actif', invite: 'Invitation en attente', desactive: 'Désactivé' }
-const titresActions = { recuperation: 'Réinitialiser les accès', desactiver: 'Désactiver le compte', role: 'Modifier le profil' }
+const titresActions = { recuperation: 'Réinitialiser les accès', invitation: 'Réémettre le code d’activation',
+  desactiver: 'Désactiver le compte', reactiver: 'Réactiver le compte', role: 'Modifier le profil', nom: 'Modifier le nom d’affichage' }
 
 export default function GestionComptes({ role }) {
   const [comptes, setComptes] = useState(null)
@@ -21,8 +21,7 @@ export default function GestionComptes({ role }) {
   const [recherche, setRecherche] = useState('')
   const [profil, setProfil] = useState('')
   const [etat, setEtat] = useState('')
-  const [confirmation, setConfirmation] = useState(null)
-  const verrou = enCours || Boolean(confirmation)
+  const verrou = enCours
   const lienInvitation = remise && new URL('/administration/activation#' + remise.reference, location.origin).href
 
   useEffect(() => {
@@ -45,25 +44,13 @@ export default function GestionComptes({ role }) {
       setDemande(null)
       setComptes((await appelComptes()).comptes)
     } catch (erreur) {
-      if (erreur.code === 'PREUVE_COMPTE_ANCIENNE') setConfirmation({ chemin, corps, method })
-      else setMessage(messageAuth(erreur))
+      if (erreur.statut === 409 && chemin) {
+        try { setComptes((await appelComptes()).comptes); setDemande(null) } catch { /* La demande reste visible. */ }
+      }
+      setMessage(messageAuth(erreur))
     } finally {
       setEnCours(false)
     }
-  }
-
-  async function confirmerIdentite(corps) {
-    if (!confirmation || enCours) return
-    setEnCours(true)
-    setMessage('')
-    try {
-      await appelAuth('/reauthentifier', { corps })
-      const { chemin, corps:action, method } = confirmation
-      setConfirmation(null)
-      await agir(chemin, action, method)
-    } catch (erreur) {
-      setMessage(messageAuth(erreur))
-    } finally { setEnCours(false) }
   }
 
   function creer(evenement) {
@@ -100,11 +87,8 @@ export default function GestionComptes({ role }) {
   function fermerModale() {
     setInvitation(false)
     setDemande(null)
-    setConfirmation(null)
     setMessage('')
   }
-  const confirmationEnCours = confirmation && <ConfirmationIdentite role={role} attente={enCours} confirmer={confirmerIdentite}
-    annuler={() => { setConfirmation(null); setMessage('') }} />
   const erreurAffichee = message && <p role="alert" className="fr-admin-erreur">{message}</p>
 
   return (
@@ -167,7 +151,6 @@ export default function GestionComptes({ role }) {
             <ActionPrincipale type="submit">Créer l’invitation</ActionPrincipale></div>
         </fieldset>
         </form>
-        {confirmationEnCours}
       </ModaleGestion>}
 
       {comptes && <>
@@ -193,14 +176,19 @@ export default function GestionComptes({ role }) {
               </div></th>
               <td>{libellesRoles[compte.role]}</td>
               <td><span className="gestion-statut" data-etat={compte.etat}>{libellesEtats[compte.etat]}</span></td>
-              <td>{compte.etat !== 'desactive' && <div className="gestion-commandes-compte">
-                <button type="button" disabled={verrou} onClick={() => setDemande({ compte, action: 'recuperation' })}>
-                  {compte.etat === 'invite' ? 'Renouveler l’invitation' : 'Réinitialiser les accès'}</button>
-                <button type="button" className="gestion-neutre" disabled={verrou} onClick={() => setDemande({ compte, action: 'desactiver' })}>
-                  Désactiver</button>
-                {role === 'SUPER_ADMIN' && <button type="button" className="gestion-neutre" disabled={verrou}
-                  onClick={() => setDemande({ compte, action: 'role' })}>Changer le profil</button>}
-              </div>}</td>
+              <td><div className="gestion-commandes-compte">
+                <button type="button" className="gestion-neutre" disabled={verrou}
+                  onClick={() => setDemande({ compte, action: 'nom' })}>Modifier le nom</button>
+                {compte.etat === 'desactive' ? <button type="button" disabled={verrou}
+                  onClick={() => setDemande({ compte, action: 'reactiver' })}>Réactiver</button> : <>
+                  <button type="button" disabled={verrou} onClick={() => setDemande({ compte, action: compte.etat === 'invite' ? 'invitation' : 'recuperation' })}>
+                    {compte.etat === 'invite' ? 'Renouveler l’invitation' : 'Réinitialiser les accès'}</button>
+                  <button type="button" className="gestion-neutre" disabled={verrou}
+                    onClick={() => setDemande({ compte, action: 'desactiver' })}>Désactiver</button>
+                  {role === 'SUPER_ADMIN' && <button type="button" className="gestion-neutre" disabled={verrou}
+                    onClick={() => setDemande({ compte, action: 'role' })}>Changer le profil</button>}
+                </>}
+              </div></td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -210,21 +198,36 @@ export default function GestionComptes({ role }) {
       {demande && <ModaleGestion titre={titresActions[demande.action]} icone="compte" fermer={fermerModale} attente={enCours}>
         {erreurAffichee}
         <p className="gestion-note"><strong>{demande.compte.nom}</strong> · {demande.compte.identifiant}</p>
-        {demande.action === 'recuperation' && <p>{demande.compte.etat === 'invite'
-          ? 'Le nouveau code d’activation remplace le précédent. Il est valable 48 heures, immédiatement utilisable et à usage unique.'
-          : 'Le code de récupération est valable 30 minutes. Vérifiez l’identité du titulaire avant de le transmettre.'}</p>}
+        {demande.action === 'recuperation' && <p>Un nouveau code d’activation valable 48 heures sera généré.
+          Les accès précédents seront invalidés. Le titulaire devra choisir un nouveau mot de passe.</p>}
+        {demande.action === 'invitation' && <p>Le nouveau code remplace le précédent. Il est valable 48 heures et à usage unique.</p>}
         {demande.action === 'desactiver' && <p>Les sessions seront révoquées. Les publications et l’historique sont conservés.</p>}
-        {demande.action === 'role' && <p>Nouveau profil · {libellesRoles[demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN']}. Les sessions seront révoquées.</p>}
-        {!confirmation && <div className="gestion-pied-modale">
-          <button type="button" className="gestion-neutre" disabled={enCours} onClick={fermerModale}>Annuler</button>
-          <ActionPrincipale disabled={verrou} onClick={() => {
-            const { id, revision } = demande.compte
-            if (demande.action === 'recuperation') agir(`/${id}/recuperation`, { revision })
-            else if (demande.action === 'desactiver') agir(`/${id}`, { etat: 'desactive', revision }, 'PATCH')
-            else agir(`/${id}`, { role: demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN', revision }, 'PATCH')
-          }}>{demande.action === 'recuperation' ? 'Générer le code' : demande.action === 'role' ? 'Enregistrer' : 'Désactiver le compte'}</ActionPrincipale>
-        </div>}
-        {confirmationEnCours}
+        {demande.action === 'reactiver' && <p>Un nouveau code d’activation valable 48 heures sera généré.
+          Le compte sera accessible après saisie de ce code et choix d’un nouveau mot de passe.</p>}
+        {demande.action === 'role' && <p>Nouveau profil · {libellesRoles[demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN']}.
+          Les sessions seront révoquées.</p>}
+        <form onSubmit={event => {
+          event.preventDefault()
+          if (verrou) return
+          const { id, revision } = demande.compte
+          const route = '/' + id
+          if (demande.action === 'recuperation' || demande.action === 'invitation') agir(route + '/recuperation', { revision })
+          else if (demande.action === 'nom') agir(route, { nom: new FormData(event.currentTarget).get('nom'), revision }, 'PATCH')
+          else if (demande.action === 'role') agir(route, { role: demande.compte.role === 'ADMIN' ? 'MANAGER' : 'ADMIN', revision }, 'PATCH')
+          else agir(route, { etat: demande.action === 'reactiver' ? 'actif' : 'desactive', revision }, 'PATCH')
+        }}>
+          {demande.action === 'nom' && <>
+            <label className="form-label" htmlFor="modifier-nom-compte">Nouveau nom d’affichage</label>
+            <input id="modifier-nom-compte" name="nom" className="form-control" required maxLength={120}
+              defaultValue={demande.compte.nom} disabled={verrou} />
+          </>}
+          <div className="gestion-pied-modale">
+            <button type="button" className="gestion-neutre" disabled={verrou} onClick={fermerModale}>Annuler</button>
+            <ActionPrincipale type="submit" disabled={verrou}>
+              {['nom', 'role'].includes(demande.action) ? 'Enregistrer' : titresActions[demande.action]}
+            </ActionPrincipale>
+          </div>
+        </form>
       </ModaleGestion>}
     </section>
   )

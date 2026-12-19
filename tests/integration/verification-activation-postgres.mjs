@@ -118,11 +118,12 @@ async function exercerInvitationHttp(t, pool, runtime) {
   const auth = runtime?.auth ?? betterAuth(optionsBetterAuth({
     pool, origine:config.origine, authSecret:config.authSecret
   }))
+  const fraicheurSecondes = 0
   const handler = creerPointEntreeAuth({ APP_ENV:'recette', VERCEL_ENV:'preview',
-    VERCEL_GIT_COMMIT_REF:'develop', VERCEL_REGION:'fra1' }, () => ({ auth, pool, config }))
-  function requete(methode, path, corps, cookie = '', origin = ORIGINE_RECETTE) {
+    VERCEL_GIT_COMMIT_REF:'develop', VERCEL_REGION:'fra1' }, () => ({ auth, pool, config:{ ...config, fraicheurSecondes } }))
+  function requete(methode, path, corps, cookie = '', origin = ORIGINE_RECETTE, ip = '192.0.2.31') {
     return handler(new Request(ORIGINE_RECETTE + path, { method:methode,
-      headers:{ origin, cookie, 'content-type':'application/json', 'x-vercel-forwarded-for':'192.0.2.31' },
+      headers:{ origin, cookie, 'content-type':'application/json', 'x-vercel-forwarded-for':ip },
       body:JSON.stringify(corps) }))
   }
   const post = (...args) => requete('POST', ...args)
@@ -170,15 +171,20 @@ async function exercerInvitationHttp(t, pool, runtime) {
   const recuperer = await post('/api/admin/comptes/' + invitationInitiale.id + '/recuperation',{ revision:1 },cookie)
   assert.equal(recuperer.status,200)
   const recuperation = await recuperer.json()
-  assert(!('invitation' in recuperation))
-  assert.equal(recuperation.validiteSecondes,1800)
-  assert.equal((await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })).status,200)
-  const rejeuRecuperation = await post('/api/auth/recuperation/consommer',{ jeton:recuperation.jeton,password:nouveau })
-  assert.equal(rejeuRecuperation.status,400)
-  assert.deepEqual(await rejeuRecuperation.json(),{ erreur:'JETON_INVALIDE' })
+  assert(!('jeton' in recuperation))
+  assert.equal(recuperation.invitation.validiteSecondes,172800)
+  assert.match(recuperation.invitation.code,/^[0-9]{4}-[0-9]{4}$/)
+  assert.equal((await (await requete('GET','/api/auth/get-session',undefined,restauration)).json()).session,null)
+  assert.equal((await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })).status,401)
+  const nouveauMotDePasse = nouveau + ' renouvelé'
+  const refaire = { reference:recuperation.invitation.reference, code:recuperation.invitation.code, password:nouveauMotDePasse }
+  assert.equal((await post(activation,refaire)).status,200)
+  const rejeuRecuperation = await post(activation,refaire,'',ORIGINE_RECETTE,'192.0.2.32')
+  assert.equal(rejeuRecuperation.status,401)
+  assert.deepEqual(await rejeuRecuperation.json(),{ erreur:'ACTIVATION_DEJA_UTILISEE' })
   const { rows:[profil] } = await pool.query(
     'SELECT revision_acces FROM app_auth.profil_securite WHERE user_id = $1',[invitationInitiale.id])
-  const connexionActive = await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })
+  const connexionActive = await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveauMotDePasse })
   assert.equal(connexionActive.status,200)
   const cookieActif = connexionActive.headers.getSetCookie().map(entete => entete.split(';',1)[0]).join('; ')
   const desactiver = () => requete('PATCH','/api/admin/comptes/' + invitationInitiale.id,
@@ -187,7 +193,7 @@ async function exercerInvitationHttp(t, pool, runtime) {
   assert.deepEqual(resultats.map(reponse => reponse.status).sort(),[200,409])
   const sessionRevoquee = await requete('GET','/api/auth/get-session',undefined,cookieActif)
   assert.equal((await sessionRevoquee.json()).session,null)
-  assert.equal((await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveau })).status,401)
+  assert.equal((await post('/api/auth/sign-in/username',{ username:identifiant,password:nouveauMotDePasse })).status,401)
 }
 
 function configurationInvitationFictive() {

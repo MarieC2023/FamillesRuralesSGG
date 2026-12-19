@@ -74,6 +74,9 @@ export default function ProjectionsCatalogue({ emplacement, categorie, titre, en
   const rubriques = (inclureRubriques ? donnees.rubriques : []).map(rubrique => ({ ...rubrique,
     publications: conserverNouveaux(rubrique.publications) })).filter(rubrique => rubrique.publications.length)
   if (!publications.length && !rubriques.length) return null
+  if (presentation === 'liens') return publications.length > 0 && <ul aria-label={titre}>
+    {publications.flatMap(fichiersPublication).map(({ href, label }) => <li key={href}><LinkDoc href={href} label={label} /></li>)}
+  </ul>
   if (presentation === 'inscriptions') return publications.filter(publication => !imagesPublication(publication).length)
     .flatMap(fichiersPublication).map(({ href, label }) => <li key={href}><LinkDoc href={href} label={label} /></li>)
   if (presentation === 'visuels') {

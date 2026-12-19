@@ -27,7 +27,7 @@ import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_
 
 const api = '/api/admin/documents'
 const retourDepotDirect = '/api/documents/retour-depot-direct'
-const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive', 'acces_recupere'])
+const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive', 'compte_reactive', 'acces_reinitialise', 'nom_modifie', 'acces_recupere', 'double_authentification_configuree', 'mot_de_passe_modifie'])
 const prive = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 const json = (statut, data) => Response.json(data, { status: statut, headers: prive })
 const erreur = (statut, code) => json(statut, { erreur: code })
@@ -103,6 +103,8 @@ export function projection(id, doc, revisions, maintenant, fichiers = {}, conser
   }
   const verificationDueAt = doc.category === 'administratif' && publication?.endAt === null
     ? anniversaireParis(doc.verifiedAt ?? publication.startAt) : null
+  const echeanceCorbeille = doc.trash ? Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS : null
+  const delaiCorbeille = echeanceCorbeille === null ? null : echeanceCorbeille - Date.parse(maintenant)
   return { id, version: doc.version, category: doc.category, slot: doc.slot, title: contenu?.title ?? '',
     titrePublie: publication?.title ?? null, altText: contenu?.altText ?? null, avecBrouillon: Boolean(doc.draft), avecFichier: Boolean(contenu?.fileId),
     publicationRetablie: Boolean(doc.trash && publicationVisible({ ...doc, trash: null }, maintenant)),
@@ -121,8 +123,9 @@ export function projection(id, doc, revisions, maintenant, fichiers = {}, conser
     dateFin: publication?.endAt ?? fin ?? null,
     trashedAt: doc.trash?.trashedAt ?? null, suppressionConfirmee: doc.trash?.purgeAnticipee === true,
     recuperable: corbeilleRestaurable(doc, maintenant),
-    recuperableJusqua: doc.trash && new Date(Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS).toISOString(),
-    joursRecuperationRestants: doc.trash && Math.max(0, Math.ceil((Date.parse(doc.trash.trashedAt) + 7 * JOUR_MS - Date.parse(maintenant)) / JOUR_MS)),
+    recuperableJusqua: echeanceCorbeille === null ? null : new Date(echeanceCorbeille).toISOString(),
+    joursRecuperationRestants: delaiCorbeille === null ? null : Math.max(0, Math.ceil(delaiCorbeille / JOUR_MS)),
+    moinsDUnJour: delaiCorbeille > 0 && delaiCorbeille < JOUR_MS,
     ...(verificationDueAt ? { verificationDueAt, verificationARevoir: Date.parse(verificationDueAt) <= Date.parse(maintenant) } : {}),
     manualRank: doc.manualRank, categoryRevision: revisions[doc.category] ?? 0,
     ...(publication && { premierePublicationAt: premierePublication(doc, publication) }),

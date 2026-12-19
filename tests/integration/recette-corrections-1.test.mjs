@@ -7,7 +7,7 @@ import { titreImport, titreComposition } from '../../shared/titre-import.js'
 import { configurationEditeur } from '../../src/admin/documents/configurationEditeur.js'
 import { actionsEditeur } from '../../src/admin/documents/actionsEditeur.js'
 import { publicationsEspace } from '../../src/admin/documents/publicationsEspace.js'
-import { correspondAuStatut, filtresDocuments } from '../../src/admin/documents/etatDocuments.js'
+import { correspondAuStatut, filtresDocuments, formulerDelaiCorbeille } from '../../src/admin/documents/etatDocuments.js'
 import { password } from '../auth/fixture-integration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 
@@ -247,4 +247,23 @@ test('la restauration ne peut pas créer d’espace public de loisirs', async t 
   const apercu = api + '/' + documentId + '/previsualisation?version=' + document.version + '&vue=current'
   assert.equal((await appeler(apercu)).status, 404)
   assert.equal((await post(api + '/actions', { action: 'annuler_programmation', documentId, version: document.version })).status, 404)
+})
+
+test('la corbeille distingue un jour exact, une échéance plus courte et plusieurs jours', () => {
+  const ligne = maintenant => projection('fixture', { category: 'administratif', draft: null, current: null, next: null,
+    trash: { trashedAt: avant }, withdrawnAt: null }, {}, maintenant)
+  assert.equal(formulerDelaiCorbeille(ligne(avant)), 'Il reste 7 jours')
+  assert.equal(formulerDelaiCorbeille(ligne('2026-12-16T12:00:00Z')), 'Il reste 1 jour')
+  assert.match(formulerDelaiCorbeille(ligne('2026-12-16T12:00:01Z')), /moins d’une journée/)
+  assert.equal(ligne('2026-12-17T12:00:00Z').recuperable, false)
+})
+
+test('une publication immédiate n’émet pas de notification de programmation', async t => {
+  const { post, appeler, creer, api } = await ouvrir(t)
+  const document = await creer('restauration.fermetures')
+  assert.equal((await post(api + '/actions', { ...document, action: 'publier' })).status, 200)
+  const alertes = await (await appeler('/api/admin/notifications')).json()
+  const types = alertes.filter(ev => ev.documentId === document.documentId).map(ev => ev.type)
+  assert(types.includes('publication'))
+  assert(!types.includes('programmation'))
 })

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { DUREE_DEFI_SECONDES, sessionExisteDansLeDelai } from './limites.js'
 import { dansTransaction } from './transaction.js'
 import { accesMetier, profilActif, ROLES } from './permissions.js'
@@ -48,7 +48,7 @@ export async function lireSessionBetterAuth(auth, headers) {
 export async function lirePreuveSession(executeur, session, { verrouiller = false } = {}) {
   const { rows: [preuve] } = await executeur.query(`
     SELECT s.id AS session_id, s."createdAt" AS session_creee_le,
-           p.user_id, p.role, p.etat, p.enrollement_requis, p.revision_acces, a.usage, a.mot_de_passe_verifie_le,
+           p.user_id, u.name AS nom, p.role, p.etat, p.enrollement_requis, p.revision_acces, a.usage, a.mot_de_passe_verifie_le,
            CASE WHEN a.totp_verifie_le >= s."createdAt" AND a.totp_verifie_le <= clock_timestamp()
              AND u."twoFactorEnabled" = true AND EXISTS (
              SELECT 1 FROM app_auth."twoFactor" t WHERE t."userId" = u.id AND t.verified = true
@@ -218,6 +218,10 @@ export async function attesterTotp(pool, instantane, session, { cookie, enrollem
         WHERE user_id = $1 AND enrollement_requis = true
       `, [profil.user_id])
       if (resultat.rowCount !== 1) throw new Error('ENROLLEMENT_NON_ENREGISTRE')
+      await client.query(`
+        INSERT INTO app_auth.journal_securite (operation_id, acteur_id, cible_id, action, resultat)
+        VALUES ($1, $2, $3, $4, 'reussi')
+      `, [randomUUID(), profil.user_id, profil.user_id, 'double_authentification_configuree'])
     }
     return true
   })

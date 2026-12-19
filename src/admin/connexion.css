@@ -29,9 +29,6 @@ html:has(.gestion-connexion[open]) { overflow: hidden; scrollbar-gutter: stable;
 .gestion-connexion label { margin-bottom: 5px; font-weight: 700; }
 .gestion-connexion input { box-sizing: border-box; width: 100%; min-height: 46px; border: 1px solid var(--color-text); border-radius: var(--rayon-bouton); padding: 8px 12px; background: var(--color-background-opaque); color: var(--color-text); font: inherit; }
 .gestion-connexion #identifiant { margin-bottom: 11px; }
-.gestion-connexion .champ-secret { position: relative; }
-.gestion-connexion .champ-secret input { padding-right: 50px; }
-.gestion-connexion .champ-secret button { position: absolute; width: 44px; height: 44px; top: 1px; right: 2px; display: grid; place-items: center; border: 0; border-radius: var(--rayon-bouton); color: var(--color-text); background: transparent; }
 .gestion-connexion .principal { margin-top: 14px; }
 .gestion-connexion fieldset { display: grid; min-width: 0; }
 .gestion-connexion .progression-auth { font-weight: 700; }

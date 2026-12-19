@@ -12,7 +12,7 @@ const env = { APP_ENV: 'recette', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 
 
 export async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxIp = 10, apresPlugin, comptesExemple = false } = {}) {
   const date = new Date()
-  const profil = { user_id: id, role, etat: 'actif', revision_acces: 0, enrollement_requis: enrollement }
+  const profil = { user_id: id, nom: 'Compte de qualification', role, etat: 'actif', revision_acces: 0, enrollement_requis: enrollement }
   const data = {
     user: [{ id, name: 'Compte de test', email: 'compte@example.invalid', emailVerified: false,
       username: 'test_compte', displayUsername: 'test_compte', twoFactorEnabled: false, createdAt: date, updatedAt: date }],

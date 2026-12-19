@@ -132,6 +132,7 @@
 .gestion-actions h2 { grid-column: 1 / -1; }
 .gestion-cadre button.bouton-action { color: #271420; background: var(--color-accent); border-color: transparent; }
 .gestion-cadre button.bouton-action:hover { background: #ff8080; }
+.gestion-cadre button.gestion-action-restaurer, .gestion-cadre button.gestion-action-restaurer:hover { background: var(--color-secondary); border-color: var(--color-text); }
 .gestion-cadre button.gestion-neutre { background: #eeecea; border-color: #b5bdc6; }
 .gestion-cadre button:disabled { opacity: .64; }
 .gestion-entete-vue { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; }

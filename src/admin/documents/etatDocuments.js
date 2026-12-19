@@ -26,3 +26,9 @@ export function bilanCorbeille(documents) {
   const recuperables = corbeille.filter(document => document.recuperable).length
   return { recuperables, enAttente: corbeille.length - recuperables }
 }
+
+export function formulerDelaiCorbeille({ joursRecuperationRestants: jours, moinsDUnJour }) {
+  if (moinsDUnJour) return "Il reste moins d’une journée"
+  if (jours === 1) return 'Il reste 1 jour'
+  return `Il reste ${jours} jours`
+}

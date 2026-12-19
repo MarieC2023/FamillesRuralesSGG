@@ -12,7 +12,7 @@ import {
 } from './sessions.js'
 import {
   agirSurCompte, changerMotDePasse, consommerRecuperation, creerCompte, estJetonRecuperation,
-  ConflitCompte, estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes, PreuveCompteAncienne
+  ConflitCompte, estUuid, jetonRecuperable, lireMotDePasseActuel, listerComptes
 } from './comptes.js'
 
 function json(etat, statut = 200, cookies = [], autresEntetes = {}) {
@@ -303,7 +303,7 @@ async function activerInvitation(runtime, request) {
 async function sessionPublique(runtime, request) {
   const preuve = await lireAcces({ ...runtime, headers: headersPourBetterAuth(request.headers) })
   if (!accesMetier(preuve)) return json({ session: null })
-  return json({ session: { role: preuve.role, utilisateur: preuve.user_id } })
+  return json({ session: { role: preuve.role, utilisateur: preuve.user_id, nom: preuve.nom } })
 }
 
 async function deconnexion(runtime, request) {
@@ -326,22 +326,27 @@ async function comptes(runtime, request, action, id) {
     const identifiant = identifiantCanonique(corps?.identifiant)
     const nom = typeof corps?.nom === 'string' && corps.nom.length <= 120 ? corps.nom.trim() : null
     if (!identifiant || !nom || !['ADMIN', 'MANAGER'].includes(corps.role)) return saisieInvalide()
-    const resultat = await creerCompte(runtime.pool, session, runtime.config.fraicheurSecondes,
+    const resultat = await creerCompte(runtime.pool, session,
       { identifiant, nom, role: corps.role }, runtime.config.cleActivation)
     return resultat ? json(resultat, 201) : refus()
   }
-  let role
-  const corps = await lireObjet(request, action === 'modifier' ? ['role', 'etat', 'revision'] : ['revision'])
+  let role, nom
+  const corps = await lireObjet(request, action === 'modifier' ? ['role', 'etat', 'nom', 'revision'] : ['revision'])
   if (!corps || corps.revision !== undefined && (!Number.isSafeInteger(corps.revision) || corps.revision < 0)) return saisieInvalide()
   if (action === 'modifier') {
-    if (corps?.etat === 'desactive' && !Object.hasOwn(corps, 'role')) action = 'desactiver'
-    else if (['ADMIN', 'MANAGER'].includes(corps?.role) && !Object.hasOwn(corps, 'etat')) {
+    if (Object.keys(corps).filter(champ => champ !== 'revision').length !== 1) return saisieInvalide()
+    if (corps.etat === 'desactive') action = 'desactiver'
+    else if (corps.etat === 'actif') action = 'reactiver'
+    else if (typeof corps.nom === 'string' && corps.nom.length <= 120 && corps.nom.trim()) {
+      action = 'nom'
+      nom = corps.nom.trim()
+    } else if (['ADMIN', 'MANAGER'].includes(corps.role)) {
       action = 'role'
       role = corps.role
     } else return saisieInvalide()
   }
-  const resultat = await agirSurCompte(runtime.pool, session, runtime.config.fraicheurSecondes, action, id, role,
-    corps.revision, runtime.config.cleActivation)
+  const resultat = await agirSurCompte(runtime.pool, session, { action, id, role, nom,
+    revision: corps.revision, cleActivation: runtime.config.cleActivation })
   return resultat ? json(resultat) : refus()
 }
 
@@ -404,7 +409,6 @@ export function creerPointEntreeAuth(env, chargerRuntime) {
     } catch (erreur) {
       if (erreur instanceof CorpsRefuse) return json({ erreur: erreur.message }, erreur.statut)
       if (erreur instanceof ConflitCompte) return json({ erreur:'CONFLIT' }, 409)
-      if (erreur instanceof PreuveCompteAncienne) return json({ erreur:'PREUVE_COMPTE_ANCIENNE' }, 403)
       if (url.pathname === ROUTE_COMPTES && methode === 'POST' && erreur?.code === '23505') {
         return json({ erreur: 'CONFLIT' }, 409)
       }

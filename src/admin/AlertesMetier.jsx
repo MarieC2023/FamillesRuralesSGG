@@ -29,10 +29,6 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues, s
   const [listeComplete, setListeComplete] = useState(false)
 
   async function acquitter(ids, alerte) {
-    if (!ids.length) {
-      if (alerte) ouvrir(alerte)
-      return
-    }
     setAttente(true)
     setErreur(false)
     try {
@@ -42,7 +38,8 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues, s
     finally { setAttente(false) }
   }
 
-  const tout = alertes ?? []
+  const vide = <div role="status"><strong>Vous êtes à jour !</strong>
+    <p>Vous n'avez aucune nouvelle notification.</p></div>
   const afficherActions = nonLues.length > 0
   const controles = afficherActions && <button className="gestion-notification-lien" type="button" disabled={attente}
     onClick={() => acquitter(nonLues.map(alerte => alerte.id))}>Tout marquer comme lu</button>
@@ -51,8 +48,8 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues, s
     return <ul className={'gestion-notifications-liste ' + classe}>{elements.map(alerte =>
       <LigneNotification key={alerte.id} type={alerte.type} titre={messagesAlertes[alerte.type]}
         sujet={sujetAlerte(alerte) ?? CATEGORIES_DOCUMENTAIRES[alerte.categorie]}
-        date={alerte.at} nonLue={!alerte.lue} desactive={attente}
-        ouvrir={() => acquitter(alerte.lue ? [] : [alerte.id], alerte)} />
+        date={alerte.at} nonLue desactive={attente}
+        ouvrir={() => acquitter([alerte.id], alerte)} />
     )}</ul>
   }
 
@@ -61,12 +58,12 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues, s
       {!listeComplete && retourErreur}
       {!listeComplete && controles}
       {alertes === null ? <p>Les notifications de publication sont indisponibles.</p> :
-        tout.length ? <>
-          {liste(tout.slice(0, limiteApercu), 'gestion-notifications-apercu')}
+        nonLues.length ? <>
+          {liste(nonLues.slice(0, limiteApercu), 'gestion-notifications-apercu')}
           <button type="button" className="gestion-notification-lien" onClick={() => setListeComplete(true)}>
-            Voir toutes les notifications ({tout.length})
+            Voir toutes les notifications ({nonLues.length})
           </button>
-        </> : <p>Aucune notification de publication.</p>}
+        </> : !listeComplete && vide}
     </section>
     {rappels?.length > 0 && <section aria-label="Rappels documentaires">
       <ul className="gestion-notifications-liste gestion-notifications-apercu">{rappels.map(doc =>
@@ -74,9 +71,11 @@ export default function AlertesMetier({ alertes, nonLues, ouvrir, marquerLues, s
           date={doc.verificationDueAt} ouvrir={() => ouvrirDocument(doc)} />
       )}</ul>
     </section>}
-    {listeComplete && <ModaleGestion titre="Toutes les notifications" icone="cloche"
+    {listeComplete && <ModaleGestion titre="Notifications" icone="cloche"
       fermer={() => setListeComplete(false)} attente={attente}>
-      {retourErreur}{controles}{liste(tout, '')}
+      {retourErreur}{controles}
+      {alertes === null ? <p>Les notifications de publication sont indisponibles.</p> :
+        nonLues.length ? liste(nonLues, '') : vide}
     </ModaleGestion>}
   </>
 }

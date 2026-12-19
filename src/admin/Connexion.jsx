@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import logo from '@/assets/logo.png'
 import { ActionPrincipale } from '@/components/partials/Buttons'
-import Icone from '@/components/partials/Icone'
+import ChampMotDePasse from './ChampMotDePasse.jsx'
 import './connexion.css'
 
 const ConfigurationTotp = lazy(() => import('./ConfigurationTotp.jsx'))
@@ -21,7 +21,6 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
   const traitement = useRef(null)
   const [etape, setEtape] = useState('connexion')
   const [configuration, setConfiguration] = useState(null)
-  const [visible, setVisible] = useState(false)
   const [identifiant, setIdentifiant] = useState('')
   const [valeur, setValeur] = useState('')
   const [attente, setAttente] = useState(false)
@@ -37,7 +36,6 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
   function changerEtape(suivante) {
     setEtape(suivante)
     setValeur('')
-    setVisible(false)
     setErreur('')
   }
 
@@ -49,7 +47,6 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
     setAttente(true)
     setErreur('')
     setValeur('')
-    setVisible(false)
     try {
       const etapeServeur = etape === 'verification' ? 'totp' : etape
       const resultat = await authentifier({ etape: etapeServeur, identifiant, valeur, signal: controleur.signal })
@@ -115,14 +112,8 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
               value={valeur} onChange={event => setValeur(event.target.value)} required />
           </> : <>
             <label htmlFor="mot-de-passe">{etape === 'enrollement' ? 'Confirmer votre mot de passe' : 'Mot de passe'}</label>
-            <div className="champ-secret">
-              <input id="mot-de-passe" type={visible ? 'text' : 'password'} autoComplete="current-password"
-                value={valeur} onChange={event => setValeur(event.target.value)} required />
-              <button type="button" aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                aria-pressed={visible} onClick={() => setVisible(!visible)}>
-                <Icone nom="oeil" />
-              </button>
-            </div>
+            <ChampMotDePasse key={etape + String(attente)} id="mot-de-passe" autoComplete="current-password"
+              value={valeur} onChange={event => setValeur(event.target.value)} required />
           </>}
           <ActionPrincipale type="submit" className="principal">{actions[etape]}</ActionPrincipale>
         </fieldset>

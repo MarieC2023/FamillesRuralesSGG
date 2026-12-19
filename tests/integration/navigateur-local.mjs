@@ -69,9 +69,10 @@ async function ouvrir(t, moteur) {
     context = contexts[0].context
   } else await envoyer('Page.enable')
   async function touche(nom) {
-    const { code, value } = {
+    const { code, value, key = nom } = {
       Tab: { code: 9, value: '\uE004' },
       Enter: { code: 13, value: '\uE006' },
+      Space: { code: 32, value: '\uE00D', key: ' ' },
       Escape: { code: 27, value: '\uE00C' },
       ArrowDown: { code: 40, value: '\uE015' }
     }[nom]
@@ -81,7 +82,7 @@ async function ouvrir(t, moteur) {
       return
     }
     for (const type of ['keyDown', 'keyUp']) {
-      await envoyer('Input.dispatchKeyEvent', { type, key: nom, code: nom, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code,
+      await envoyer('Input.dispatchKeyEvent', { type, key, code: nom, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code,
         ...(type === 'keyDown' && nom === 'Enter' ? { text: '\r' } : {}) })
     }
   }

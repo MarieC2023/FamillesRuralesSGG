@@ -326,3 +326,7 @@ Le maintien d'un site fonctionnel, sécurisé, gratuit et maintenable prime sur 
 ## Administration et identité graphique
 
 L’administration partage l’identité visuelle du site. Réutiliser les composants React et les variables CSS existants, notamment les typographies, le bouton d’action et les couleurs. Utiliser des surfaces crème ou d’autres couleurs déjà présentes dans le site, y compris dans les menus, les champs, les modales et les aperçus. Les fichiers présentés conservent leurs couleurs. Toute nouvelle couleur ou variable graphique nécessite une justification et une validation préalable. Préserver les usages des composants publics partagés.
+
+## Gestion des comptes ordinaires — décision métier
+
+Une session métier valide et les permissions serveur suffisent pour créer un compte Direction ou Responsable restauration et modifier son nom d’affichage. La confirmation simple s’applique aux changements de profil autorisés, à la réinitialisation d’un compte actif, à la réémission du code, à la désactivation, à la réactivation et à la suppression définitive d’un document ordinaire. Ces opérations n’exigent pas de preuve supplémentaire de fraîcheur. L’authentification initiale renforcée d’Admin+, ses propres accès et son facteur, le secours technique et les opérations sensibles conservent leurs protections.

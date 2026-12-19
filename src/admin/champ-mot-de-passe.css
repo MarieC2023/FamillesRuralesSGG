@@ -1,0 +1,18 @@
+.champ-secret { position: relative; }
+.champ-secret input, .gestion-connexion .champ-secret input { min-height: 46px; padding-inline-end: 50px; }
+.champ-secret button, .gestion-cadre .champ-secret button {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--rayon-bouton);
+  color: var(--color-text);
+  background: transparent;
+}
+.champ-secret button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.champ-secret input::-ms-reveal { display: none; }

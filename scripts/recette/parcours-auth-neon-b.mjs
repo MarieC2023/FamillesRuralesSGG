@@ -134,10 +134,12 @@ async function parcours({ transports, inventaire, memoriser, journal }) {
   }
   const recuperation = await (await post(pooler,compte+'/recuperation',
     { revision:await revision() },cookieDirection,200,'RECUPERATION_REFUSEE')).json()
-  exiger(typeof recuperation.jeton === 'string' && !recuperation.invitation,'RECUPERATION_INATTENDUE')
-  const recuperer = { jeton:recuperation.jeton,password:motRecupere }
-  await post(direct,'/api/auth/recuperation/consommer',recuperer,'',200,'CONSOMMATION_REFUSEE')
-  await post(pooler,'/api/auth/recuperation/consommer',recuperer,'',400,'REJEU_RECUPERATION_ACCEPTE')
+  exiger(uuid.test(recuperation.invitation?.reference) && recuperation.invitation.validiteSecondes === 172800 &&
+    /^[0-9]{4}-[0-9]{4}$/.test(recuperation.invitation.code),'RECUPERATION_INATTENDUE')
+  memoriser('activation_invitation',recuperation.invitation.reference)
+  await post(direct,'/api/auth/sign-in/username',{ username:resto,password:motChange },'',401,'ANCIEN_ACCES_ACCEPTE')
+  const recuperer = { ...activer(recuperation.invitation),password:motRecupere }
+  await post(direct,routeActivation,recuperer,'',200,'CONSOMMATION_REFUSEE')
 
   const cookieActif = await connexion(pooler,resto,motRecupere)
   const changement = { etat:'desactive',revision:await revision() }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import MaintenanceAdmin from './MaintenanceAdmin.jsx'
 import CadreAdministration from './CadreAdministration.jsx'
 import { alertesMaintenance } from './maintenance.js'
@@ -11,6 +11,7 @@ import EditeurDocuments from './documents/EditeurDocuments.jsx'
 import EcranRubriques from './documents/EcranRubriques.jsx'
 import Corbeille from './documents/Corbeille.jsx'
 import LignesDocuments from './documents/LignesDocuments.jsx'
+import SuiviPublications from './documents/SuiviPublications.jsx'
 import { bilanCorbeille, correspondAuStatut, filtresDocuments, vuesStatut } from './documents/etatDocuments.js'
 import Icone from '@/components/partials/Icone'
 import { ActionPrincipale } from '@/components/partials/Buttons'
@@ -21,17 +22,20 @@ import { inscriptionsLoisirs } from '../../shared/espaces-loisirs.js'
 const affichageDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })
 const tailles = new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 2 })
 const actionsJournal = {
-  compte_cree: 'Compte créé', compte_active: 'Compte activé', role_modifie: 'Profil modifié',
-  compte_desactive: 'Compte désactivé', acces_recupere: 'Accès récupéré'
+  double_authentification_configuree: 'Double authentification configurée',
+  mot_de_passe_modifie: 'Mot de passe modifié', compte_cree: 'Compte créé', compte_active: 'Compte activé',
+  role_modifie: 'Profil modifié', compte_desactive: 'Compte désactivé', compte_reactive: 'Compte réactivé',
+  acces_reinitialise: 'Accès réinitialisés', nom_modifie: 'Nom d’affichage modifié', acces_recupere: 'Accès récupéré'
 }
 const actionsDocuments = { publier: 'Publication enregistrée', retirer: 'Publication retirée', annuler_programmation: 'Programmation annulée', abandonner_brouillon: 'Brouillon abandonné', mettre_corbeille: 'Document placé en corbeille', restaurer: 'Document restauré', supprimer_definitivement: 'Document définitivement supprimé', recuperer_version: 'Ancienne version récupérée' }
 const libelleActivite = event => (event.source === 'documents' ? actionsDocuments : actionsJournal)[event.action]
 const prefixeVue = { 'Restauration scolaire': 'restauration.', 'Centre de loisirs': 'loisirs.', 'Documents administratifs': 'administratif' }
 
-export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, surDeconnexion, erreurSession }) {
+export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, nom, surMotDePasseModifie, surDeconnexion, erreurSession }) {
   const [donnees, setDonnees] = useState(null)
   const [visuels, setVisuels] = useState(null)
   const [alertes, setAlertes] = useState(null)
+  const revisionLectures = useRef(0)
   const [publicationFermetures, setPublicationFermetures] = useState([])
   const [rubrique, setRubrique] = useState(null)
   const [espacesLoisirs, setEspacesLoisirs] = useState(null)
@@ -52,16 +56,36 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     categorieAutorisee(id) && (vue === 'Corbeille' || id.startsWith(prefixeVue[vue] ?? ''))))
   useEffect(() => {
     let actif = true
-    Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
-      role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal()])
-      .then(([docs, espace, journal]) => {
-        if (actif) setDonnees({
-          documents: docs.status === 'fulfilled' ? docs.value : null,
-          espace: espace.status === 'fulfilled' ? espace.value : null,
-          journal: journal.status === 'fulfilled' ? journal.value : null
-        })
+    let revision = 0
+    async function charger() {
+      const requete = ++revision
+      const [docs, espace, journal] = await Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
+        role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal()])
+      if (actif && requete === revision) setDonnees({
+        documents: docs.status === 'fulfilled' ? docs.value : null,
+        espace: espace.status === 'fulfilled' ? espace.value : null,
+        journal: journal.status === 'fulfilled' ? journal.value : null
       })
-    return () => { actif = false }
+    }
+    void charger()
+    if (vue !== 'Tableau de bord') return () => { actif = false }
+    async function siVisible() {
+      if (document.visibilityState !== 'visible') return
+      const requete = ++revision
+      try {
+        const documents = await sourceDocuments.lister()
+        if (actif && requete === revision) setDonnees(courantes => courantes && { ...courantes, documents })
+      } catch {
+        // Le prochain contrôle peut relire le catalogue après une indisponibilité passagère.
+      }
+    }
+    const intervalle = setInterval(siVisible, 30_000)
+    document.addEventListener('visibilitychange', siVisible)
+    return () => {
+      actif = false
+      clearInterval(intervalle)
+      document.removeEventListener('visibilitychange', siVisible)
+    }
   }, [role, vue, relecture])
 
   useEffect(() => {
@@ -81,11 +105,12 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       derniere?.abort()
       derniere = new AbortController()
       const { signal } = derniere
+      const revision = revisionLectures.current
       try {
         const resultat = await sourceDocuments.alertes(signal)
-        if (!signal.aborted) setAlertes(resultat)
+        if (!signal.aborted && revision === revisionLectures.current) setAlertes(resultat)
       } catch {
-        if (!signal.aborted) setAlertes(null)
+        if (!signal.aborted && revision === revisionLectures.current) setAlertes(null)
       }
     }
     void actualiser()
@@ -150,20 +175,18 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   }
   function ouvrirAlerte(alerte) {
     const doc = actifs.find(document => document.id === alerte.documentId)
-    if (doc) ouvrirDocument(doc)
-    else {
-      const espace = Object.keys(prefixeVue).find(nom => alerte.categorie.startsWith(prefixeVue[nom]))
-      if (entrees.includes(espace)) {
-        setDocumentInitial(null)
-        setAjout(false)
-        setEspaceLoisirs('Documents')
-        changerVue(espace)
-      }
-    }
+    if (!doc) return false
+    ouvrirDocument(doc)
+    return true
   }
   async function marquerLues(ids) {
     try {
-      for (let debut = 0; debut < ids.length; debut += 32) await sourceDocuments.marquerLues(ids.slice(debut, debut + 32))
+      for (let debut = 0; debut < ids.length; debut += 32) {
+        const lot = ids.slice(debut, debut + 32)
+        await sourceDocuments.marquerLues(lot)
+        revisionLectures.current += 1
+        setAlertes(actuelles => actuelles?.filter(alerte => !lot.includes(alerte.id)) ?? null)
+      }
     } finally { actualiserDocuments() }
   }
   function ouvrirDocument(doc) {
@@ -182,6 +205,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     'Mesure indisponible'
 
   return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRubrique(null); setRemplacement(false); changerVue(entree) }} role={libelleRole}
+    nom={nom} roleTechnique={role === 'SUPER_ADMIN'} surMotDePasseModifie={surMotDePasseModifie}
     alertesTechniques={role === 'SUPER_ADMIN' && donnees ? alertesMaintenance(donnees) : []}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
     alertes={alertes} ouvrirAlerte={ouvrirAlerte} sujetAlerte={sujetAlerte} marquerLues={marquerLues}
@@ -207,7 +231,21 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
         {vue === 'Documents administratifs' && (!donnees ?
           <p role="status">Chargement des documents administratifs…</p> : !donnees.documents ?
           <p role="alert">Les documents administratifs sont indisponibles.</p> :
-          <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />)}
+          <><ActionPrincipale className="mb-3" onClick={() => ajouter('administratif')}>Ajouter un document</ActionPrincipale>
+            <DocumentsAdministratifs documents={documents} ouvrir={ouvrirDocument} />
+            {documents.some(doc => doc.slot && !doc.trashedAt && (doc.programme || doc.brouillonDistinct && !doc.expire && !doc.retire)) &&
+              <section className="gestion-carte" aria-label="Suivi des documents à emplacement fixe">
+                <h2>Suivi des documents à emplacement fixe</h2>
+                <SuiviPublications documents={documents.filter(doc => doc.slot && !doc.trashedAt)}
+                  ouvrir={ouvrirDocument} />
+              </section>}
+            <section className="gestion-carte" aria-label="Documents administratifs complémentaires">
+              <h2>Documents complémentaires</h2>
+              <LignesDocuments documents={documents.filter(doc => doc.category === 'administratif' && !doc.slot && doc.publie && !doc.trashedAt)}
+                ouvrir={ouvrirDocument} vue="publie" vide="Aucun document complémentaire en ligne." />
+              <SuiviPublications documents={documents.filter(doc => doc.category === 'administratif' && !doc.slot && !doc.trashedAt)}
+                ouvrir={ouvrirDocument} />
+            </section></>)}
         {(documentInitial || ajout) && espaceLoisirs === 'Documents' && <EditeurDocuments key={vue + categorieInitiale + ajout + (documentInitial?.id ?? '')} source={sourceDocuments}
           categories={rubrique ? { ...categories, 'loisirs.ponctuel': 'Espace du centre de loisirs' } :
             documentInitial && !Object.hasOwn(categories, documentInitial.category) ?

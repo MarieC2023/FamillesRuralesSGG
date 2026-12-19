@@ -259,6 +259,13 @@ for (const [moteur, category, espace] of [
       .find(b=>b.textContent.startsWith('Voir toutes les notifications')).click()`)
     await attendreDom('Boolean(document.querySelector(".gestion-modale[open] .gestion-notification"))', 'Liste complète des notifications')
     await capture('notifications-completes')
+    assert(await evaluer("document.querySelector('.gestion-modale[open] h2')?.textContent === 'Notifications'"))
+    await navigateur.touche('Escape')
+    await attendreDom('!document.querySelector(".gestion-modale[open]")', 'Fermer ne marque rien comme lu')
+    assert.equal((await (await appeler('/api/admin/notifications')).json()).find(alerte => alerte.id === expiration.id).lue, false)
+    await evaluer(`[...document.querySelectorAll('.gestion-panneau-notifications button')]
+      .find(b=>b.textContent.startsWith('Voir toutes les notifications')).click()`)
+    await attendreDom('Boolean(document.querySelector(".gestion-modale[open] .gestion-notification"))', 'Notifications encore non lues')
     const ligneAlerte = `[...document.querySelectorAll('.gestion-modale[open] .gestion-notification')]
       .find(b=>b.querySelector('strong').textContent === 'Publication expirée' &&
         b.textContent.includes(${JSON.stringify('Version B reprogrammée ' + moteur)}))`
@@ -268,6 +275,16 @@ for (const [moteur, category, espace] of [
     const relues = await (await appeler('/api/admin/notifications')).json()
     assert.equal(relues.find(alerte => alerte.id === expiration.id).lue, true)
     assert.equal(relues.filter(alerte=>alerte.type === 'publication' && alerte.at === startAt && alerte.documentId === documentId).length, 1)
+
+    await evaluer('document.querySelector("#bouton-gestion-notifications").click()')
+    await attendreDom('Boolean(document.querySelector(".gestion-notifications-apercu button"))', 'Les autres notifications restent visibles')
+    await cliquer('.gestion-panneau-notifications button', 'Tout marquer comme lu')
+    await attendreDom("document.querySelector('.gestion-panneau-notifications [role=status]')?.textContent.includes('Vous êtes à jour !') && !document.querySelector('#bouton-gestion-notifications span')", 'Panneau vidé et compteur nul')
+    assert((await (await appeler('/api/admin/notifications')).json()).every(alerte => alerte.lue))
+    await naviguer(serveur.origine + '/administration')
+    await attendreDom('Boolean(document.querySelector(".gestion-compteurs"))', 'Actualisation du tableau de bord')
+    await evaluer('document.querySelector("#bouton-gestion-notifications").click()')
+    await attendreDom("document.querySelector('.gestion-panneau-notifications [role=status]')?.textContent.includes('Vous êtes à jour !')", 'Lecture persistante après actualisation')
 
     const navigateurAdmin = async (route, corps) => JSON.parse(await evaluer(`fetch(${JSON.stringify('/api/auth/' + route)}, {
       method:'POST', headers:{'content-type':'application/json'}, body:${JSON.stringify(JSON.stringify(corps))}
@@ -287,6 +304,8 @@ for (const [moteur, category, espace] of [
     }
     dernierCode = code
     assert.equal((await navigateurAdmin('two-factor/verify-totp', { code })).statut, 200)
+    const alertesAdminPlus = JSON.parse(await evaluer("fetch('/api/admin/notifications').then(async r=>JSON.stringify(await r.json()))", true))
+    assert.equal(alertesAdminPlus.find(alerte => alerte.id === expiration.id)?.lue, false)
     await navigateur.taille(1440, 900)
     await naviguer(serveur.origine + '/administration')
     await attendreDom('[...document.querySelectorAll("#gestion-lateral nav button")].some(b=>b.textContent.trim()==="Maintenance")', 'Maintenance Admin+')

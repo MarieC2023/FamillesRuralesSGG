@@ -58,13 +58,13 @@ export default function Administration() {
     <Link to="/">Retour au site public</Link>
   </main>
 
-  const { role, utilisateur } = acces.session
+  const { role, utilisateur, nom } = acces.session
   const entrees = ['Tableau de bord', 'Restauration scolaire']
   if (role !== 'MANAGER') entrees.push('Centre de loisirs', 'Documents administratifs')
   entrees.push('Corbeille')
   if (role !== 'MANAGER') entrees.push('Utilisateurs')
   if (role === 'SUPER_ADMIN') entrees.push('Maintenance')
   return <GestionDocumentaire key={utilisateur + ':' + role} entrees={entrees}
-    vue={entrees.includes(vue) ? vue : entrees[0]} changerVue={setVue} role={role} libelleRole={roles[role]}
-    surDeconnexion={deconnexion} erreurSession={erreur} />
+    vue={entrees.includes(vue) ? vue : entrees[0]} changerVue={setVue} role={role} libelleRole={roles[role]} nom={nom}
+    surMotDePasseModifie={() => navigate('/', { replace: true })} surDeconnexion={deconnexion} erreurSession={erreur} />
 }

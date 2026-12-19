@@ -1,3 +1,4 @@
+import ModifierMotDePasse from './ModifierMotDePasse.jsx'
 import AlertesMetier from './AlertesMetier.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -12,8 +13,9 @@ import './maquettes-administration.css'
 
 const entreesAdministration = new Set(['Utilisateurs', 'Maintenance', 'Journal d’activité'])
 
-export default function CadreAdministration({ entrees, vue, changerVue, role, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, alertesTechniques, ouvrirAlerte, sujetAlerte, marquerLues, rafraichirNotifications, children }) {
+export default function CadreAdministration({ entrees, vue, changerVue, role, nom, roleTechnique, surMotDePasseModifie, surDeconnexion, stockage, notifications, ouvrirDocument, alertes, alertesTechniques, ouvrirAlerte, sujetAlerte, marquerLues, rafraichirNotifications, children }) {
   const [menu, setMenu] = useState(false)
+  const [modifierMotDePasse, setModifierMotDePasse] = useState(false)
   const [panneau, setPanneau] = useState('')
   const bouton = useRef(null)
   const navigation = useRef(null)
@@ -42,6 +44,11 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
       setPanneau('')
     }
   }}>
+    {modifierMotDePasse && <ModifierMotDePasse confirmer={surMotDePasseModifie}
+      fermer={() => {
+        setModifierMotDePasse(false)
+        requestAnimationFrame(() => document.getElementById('bouton-gestion-compte')?.focus())
+      }} />}
     <header className="gestion-bandeau">
       <div className="gestion-marque">
         <button type="button" className="gestion-burger" ref={bouton} aria-expanded={menu} aria-controls="gestion-lateral"
@@ -59,13 +66,18 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, su
           onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>
       </div>
       {panneau && <section className={'gestion-panneau' + (panneau === 'notifications' ? ' gestion-panneau-notifications' : '')} aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
-        <strong>{panneau === 'compte' ? role : 'Notifications'}</strong>
+        <strong>{panneau === 'compte' ? nom || role : 'Notifications'}</strong>
+        {panneau === 'compte' && (nom || roleTechnique) && <p>{nom && role}
+          {roleTechnique && <><br />Le mot de passe Admin+ suit la procédure de secours technique.</>}</p>}
+        {panneau === 'compte' && !roleTechnique && <button type="button" onClick={() => {
+          setPanneau(''); setModifierMotDePasse(true)
+        }}>Modifier mon mot de passe</button>}
         {panneau === 'notifications' && alertesTechniques.length > 0 && <button type="button" onClick={() => {
           setPanneau(''); changerVue('Maintenance')
         }}>Suivi technique · {alertesTechniques.length} à consulter</button>}
         {panneau === 'notifications' && <AlertesMetier alertes={alertes} nonLues={nonLues} marquerLues={marquerLues}
           sujetAlerte={sujetAlerte} rappels={notifications}
-          ouvrir={alerte => { setPanneau(''); ouvrirAlerte(alerte) }}
+          ouvrir={alerte => { if (ouvrirAlerte(alerte)) setPanneau('') }}
           ouvrirDocument={document => { setPanneau(''); ouvrirDocument(document) }} />}
         {panneau === 'compte' && <button type="button" onClick={surDeconnexion}>Se déconnecter</button>}
       </section>}
