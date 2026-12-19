@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const dist = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + sep) : new URL('../../dist/', import.meta.url)
 
 const docs = [
   'BulletinInscriptionCantine.pdf', 'CouponInscription.pdf', 'DossierInscription.pdf',
@@ -7,13 +11,12 @@ const docs = [
   'RegleDeVie.pdf', 'ReglementInterieur.pdf', 'ReglementInterieurCentre.pdf'
 ]
 for (const fichier of docs) {
-  const contenu = readFileSync(new URL(`../../dist/docs/${fichier}`, import.meta.url))
+  const contenu = readFileSync(new URL(`docs/${fichier}`, dist))
   const original = readFileSync(new URL(`../../public/docs/${fichier}`, import.meta.url))
   assert(contenu.subarray(0, 5).toString() === '%PDF-', fichier)
   assert(contenu.equals(original), fichier)
 }
 
-const dist = new URL('../../dist/', import.meta.url)
 const fichiers = readdirSync(dist, { recursive: true })
 const prive = /DATABASE_URL|BLOB_RECETTE_READ_WRITE_TOKEN|APP_ENV|SCRAM-SHA-256-PLUS|api\/recette-(?:neon|blob)|direction-demo|Demo-Familles-2026|test_compte|Essai React sur données synthétiques/
 assert(!fichiers.some(p => /(?:^|[/\\])(?:api|scripts|server|recette)(?:[/\\]|$)/.test(p)))

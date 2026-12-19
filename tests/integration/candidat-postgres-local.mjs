@@ -49,8 +49,8 @@ async function installerComptes(pool) {
   })
 }
 
-async function ouvrirStockage(pool, initial, octets, modeCatalogue, horloge = () => new Date().toISOString()) {
-  await dansTransaction(pool, async client => {
+async function ouvrirStockage(pool, initial, octets, modeCatalogue, horloge = () => new Date().toISOString(), initialiser = true) {
+  if (initialiser) await dansTransaction(pool, async client => {
     await client.query("SELECT pg_catalog.pg_advisory_xact_lock(5098015)")
     await client.query(`CREATE TABLE IF NOT EXISTS recette_locale.catalogue
       (unique_row boolean PRIMARY KEY CHECK (unique_row), revision bigint NOT NULL, contenu jsonb NOT NULL)`)
@@ -129,7 +129,7 @@ export async function chargerConfigCandidatPersistante(stockage) {
   return { ...configCandidat(), authSecret: valeurs[0], limiteSecret: Buffer.from(valeurs[1], 'hex'), cleActivation: Buffer.from(valeurs[2], 'hex') }
 }
 
-export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique, horloge } = {}) {
+export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique, horloge, secours } = {}) {
   const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth: true })
   const stockage = ouvrirPoolPostgresLocal('postgres')
   const preparations = qualifier && ouvrirPoolPostgresLocal()
@@ -138,13 +138,14 @@ export async function lancerCandidatPostgresLocal({ config, port = 0, persistant
     const preuve = await stockage.query("SELECT to_regnamespace('recette_locale') IS NOT NULL AS fixture")
     assert.equal(preuve.rows[0].fixture, true, 'Schéma dédié à la qualification locale absent')
     const configuration = config ?? (persistant ? await chargerConfigCandidatPersistante(stockage) : configCandidat())
-    await installerComptes(pool)
+    if (!secours) await installerComptes(pool)
     const auth = betterAuth(optionsBetterAuth({ pool, origine: configuration.origine, authSecret: configuration.authSecret }))
     const runtime = { auth, pool, config: configuration }
-    const handler = creerPointEntreeAuth({ APP_ENV: 'recette', VERCEL_ENV: 'preview',
+    const handler = (secours?.creerPointEntreeAuth ?? creerPointEntreeAuth)({ APP_ENV: 'recette', VERCEL_ENV: 'preview',
       VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }, () => runtime)
     const modeCatalogue = persistant ? 'v3' : 'v1'
-    const recette = await lancerRecetteLocale({ port, modeCatalogue, racineStatique, pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
+    const recette = await lancerRecetteLocale({ port, modeCatalogue: secours ? 'lecture-seule' : modeCatalogue, racineStatique,
+      ...(secours && { monter: secours.monterDocuments, suspendreAuth: true }), pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
       ...(persistant && { horloge: horloge ?? (() => new Date().toISOString()), lireJournal: async () => {
         const { rows } = await stockage.query(`SELECT id, enregistre_le AS at, action, acteur_id AS acteur, cible_id AS cible
           FROM app_auth.journal_securite ORDER BY enregistre_le DESC LIMIT 100`)
@@ -153,7 +154,7 @@ export async function lancerCandidatPostgresLocal({ config, port = 0, persistant
       ...(qualifier && { validateurFichier: qualifier.validerFichier,
         deposerPdfLocal: creerDepotPdfLocal(qualifier), compositionLocale: creerCompositionPersistanteLocale(qualifier, preparations) }),
       fixtureAuth: { runtime, handler, journal: [] },
-      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue, horloge) })
+      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue, horloge, !secours) })
     async function fermer() {
       await new Promise((resolve, reject) => recette.hote.close(erreur => erreur ? reject(erreur) : resolve()))
       await fermerPools()

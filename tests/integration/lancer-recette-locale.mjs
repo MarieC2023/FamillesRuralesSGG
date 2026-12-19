@@ -13,7 +13,8 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 const instant = '2026-12-10T13:00:00Z'
 
 export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue, lireJournal,
-  racineStatique = process.env.FR_CANDIDAT_DIST ?? 'dist', preparerCatalogue } = {}) {
+  racineStatique = process.env.FR_CANDIDAT_DIST ?? 'dist', preparerCatalogue,
+  monter = monterDocuments, suspendreAuth = false } = {}) {
   assert(['ADMIN', 'MANAGER', 'SUPER_ADMIN'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
   const fixture = fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
@@ -69,6 +70,9 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   const hote = creerHoteDocumentaire({ racine: racineStatique, cataloguePublic, compositionLocale:Boolean(compositionLocale),
     routes: request => documents(request),
     auth(request) {
+      if (suspendreAuth && request.method !== 'GET' && request.method !== 'HEAD') {
+        return Response.json({ erreur: 'ECRITURES_SUSPENDUES' }, { status: 503 })
+      }
       const url = new URL(request.url)
       const origineRequete = request.headers.get('origin')
       if (url.origin !== origine || (origineRequete || request.method !== 'GET') && origineRequete !== origine ||
@@ -85,7 +89,7 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   hote.listen(port, '127.0.0.1')
   await once(hote, 'listening')
   origine = 'http://127.0.0.1:' + hote.address().port
-  documents = monterDocuments({
+  documents = monter({
     exigerVisuel, deposerPdfLocal, compositionLocale,
     lectureSeule: modeCatalogue === 'lecture-seule',
     actualiserAlertesEnLecture: modeCatalogue === 'v3',

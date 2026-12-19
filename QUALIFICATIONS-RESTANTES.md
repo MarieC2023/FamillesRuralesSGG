@@ -62,3 +62,136 @@ Le worktree `D:/Marie/FamillesRurales-candidat-consolide` contient le code des t
 La consolidation s'appuie sur le référentiel d'administration et les écrans déjà incorporés aux socles. Une nouvelle maquette exige une référence correspondant à la version validée. La base commune finale et la recette manuelle commenceront par Admin+, avant Direction et Responsable restauration. Le profil Bénévole reste hors périmètre.
 
 Avant la production, solder aussi le traitement distinct de GitHub Pages et du dépôt public, le retrait des anciennes Previews de sondes, le choix ou report du transport d'alertes réel, les contrôles de sauvegarde et de retour arrière et la validation de chaque document migré avant suppression des anciens accès statiques. Les approbations de projet Vercel, de déploiement, de tests connectés, de retrait et de mise en production doivent citer précisément les cibles et les opérations concernées.
+
+
+## Feuille de route opérationnelle après les recettes locales
+
+La recette manuelle de l’administration et la qualification locale du retour arrière sont acceptées. L’ordre ci-dessous distingue les commandes exécutables hors réseau, les actions à préparer sur une cible attestée et les interventions opérateur. Les commandes historiques des campagnes clôturées restent des relevés. Elles ne font pas partie de cette séquence.
+
+### 0. Prévol hors réseau
+
+Depuis `D:\Marie\FamillesRurales-candidat-consolide` dans PowerShell, exécuter chaque commande séparément et lire son résultat avant la suivante.
+
+```powershell
+git status --short --branch
+```
+
+Attendu avant une fenêtre distante. SHA du candidat et du secours identifiés, modifications hors périmètre recensées et branche de qualification à nommer dans l’autorisation. `main` et `develop` sont exclus.
+
+```powershell
+node scripts/recette/verifier-corpus-blob.mjs 'D:/Marie/FamillesRurales-reprise-locale/fixtures-blob-pages-distinctes-1214'
+```
+
+Attendu `objets=4 octets=5001838 ordre=4,1`.
+
+```powershell
+node scripts/recette/verifier-corpus-blob.mjs 'D:/Marie/FamillesRurales-reprise-locale/fixtures-blob-pages-distinctes-1214' --multipage
+```
+
+Attendu `objets=6 octets=5001956 ordre=4,1,3,2`. Ce contrôle ne réserve ni ne publie aucun document. Le second passage Blob conserve son autorisation propre.
+
+```powershell
+Get-FileHash -LiteralPath 'D:/Marie/FamillesRurales-reprise-locale/paquet-pdf-vercel-1214/paquet-webp160.tar.gz' -Algorithm SHA256
+```
+
+Attendu `AB569E7A8F07D117CF78F2572CDE0577E07239FE95E0F686D0E5A0C6ABA7C30E`. Les vérifications locales de l’archive et des PDF synthétiques ne démontrent ni le chargement natif ni les notices du bundle final Vercel.
+
+```powershell
+node --test tests/integration/mesure-pdf-preview.test.mjs tests/integration/artefact-pdf-vercel.test.mjs tests/integration/restauration-preuve.test.mjs tests/documents/inventaire-migration.test.mjs tests/documents/cible-blob.test.mjs tests/documents/adaptateur-blob.test.mjs
+```
+
+Attendu 16 tests réussis. Ils exercent notamment les mauvaises cibles, le refus des plages et ETag inattendus, les refus de manifeste et des preuves de restauration incohérentes.
+
+```powershell
+node scripts/documents/inventaire-migration.mjs --simulation .
+```
+
+Attendu `publicationPossible: false`, `integrite: true`, 17 sources et neuf alias. Aucun transfert.
+
+### 1. Attester les cibles au cours d’une seule intervention
+
+La responsable technique relève depuis les tableaux de bord autorisés, sans secret dans les captures ou le compte rendu.
+
+- **Vercel.** Projet isolé ou explicitement dédié, protection Preview observable hors session, branche de qualification, région `fra1`, alias, SHA, règles de domaines, quotas et marge. L’autorisation de créer ou publier une Preview est distincte de celle d’exécuter des mutations.
+- **Blob.** Identifiant de store **privé**, indépendant du jeton et confirmé dans Storage. Préfixes réservés aux fixtures, plafond d’objets et budget d’opérations. Aucune valeur d’accès de production dans la Preview.
+- **Neon.** Endpoint autorisé pour la Preview si elle nécessite l’authentification. Ce point reste distinct de l’enfant jetable de B destiné aux validations opérateur et à la restauration. Pour cet enfant, relever projet, ID enfant, parent, hôte direct, rétention, date UTC, budget et politique de traces. Les accès hérités doivent être neutralisés sur l’enfant. Les rotations et le retrait ne s’étendent à aucune autre branche.
+- **Autorisations à grouper dans le même message si souhaité.** Nommer chaque cible et chaque opération. Publication des Previews, essais de lecture, écritures de fixtures, activation fonctionnelle Admin+ et journal, restauration gérée, nettoyage des objets, retrait de la Preview et de la branche jetable ont des critères d’arrêt propres.
+
+### 2. Monter les Functions de la Preview et tester la coupure
+
+**Bloquant à ce jour.** Le candidat livre un `vercel.json` de SPA, sans répertoire `api/` déployable. `server/auth/configuration.js` épingle la Preview historique de `develop`, l’origine, la région et un hôte Neon. Le registre `server/documents/stores-blob-approuves.js` est vide. Ces gardes ne peuvent être remplacées par un réglage générique pour accepter une cible inconnue. Après attestation, préparer sur la seule branche de qualification l’assemblage candidat et secours avec les valeurs attestées, puis vérifier leur refus sur une autre cible avec des doubles. Fixer la stratégie de coupure des accès fournisseur avant d’ouvrir les écritures. L’inaccessibilité des anciens accès doit être démontrée depuis des instances réellement actives.
+
+Monter les fonctions Node en réutilisant `creerPointEntreeAuth`, `monterDocuments`, la garde de cible et l’adaptateur Blob. Le port public reçoit seulement le stockage et sert les alias documentaires contrôlés. La récupération d’un document public reste indépendante de l’authentification. Conserver les protections d’origine sur les routes privées et de compte. Prévoir un point d’entrée pour `/docs/*` qui respecte le contrôle de publication et exclut le repli statique sur un contenu retiré. Exclure les routes API du repli SPA. Maintenir fermés le Cron, les callbacks, les émissions de jetons et les écritures jusqu’à leurs étapes autorisées. Le module de mesure PDF tourne sur sa fenêtre et son périmètre synthétiques.
+
+1. Relever deux déploiements distincts et les preuves de protection sur l’alias **et** les URL propres aux déploiements. Vérifier depuis un navigateur sans session la protection, les ressources et le refus d’accès aux routes privées. Avec la protection ouverte à l’opératrice, relever les SHA, régions, versions de runtime et neuf alias.
+2. En présence du compte de recette autorisé, préparer une mutation idempotente synthétique depuis la version A, relever les révisions d’origine, les sessions et l’état des traitements. Laisser une instance A joignable par son URL de déploiement pour vérifier le contrôle après la bascule. Conserver des preuves expurgées.
+3. Fermer les mutations de l’authentification et des documents au runtime et **aux ressources**. Vérifier l’arrêt des tâches et l’absence de clés d’écriture encore valides. Une variable Vercel changée sur la version B ne modifie pas la version A. Le fournisseur doit empêcher l’usage d’identifiants d’écriture obsolètes, y compris les connexions SQL déjà ouvertes. Pour les dépôts directs, attendre l’expiration de toutes les autorisations existantes ou attester leur révocation. Réconcilier la dernière intention déjà acceptée et vérifier la stabilité de la révision.
+4. Appeler les chemins d’écriture en A et en B après le gel. Attendre des refus contrôlés et aucun changement des révisions, des comptes ou des objets. Vérifier de nouveau la lecture publique et l’inaccessibilité des ressources privées. Si une ancienne URL peut encore écrire ou si la lecture publique nécessite une permission d’écriture résiduelle, arrêter la qualification. Toute interruption de lecture doit être relevée lors de la bascule.
+5. Conserver cet état comme base de la répétition de secours de l’étape 6. Il faut une permission distincte avant tout élargissement de la fenêtre.
+
+### 3. Mesurer le runtime PDF avant les transferts Blob dépendants
+
+Choisir l’artefact avec la provenance approuvée. Contrôler le manifeste, les bibliothèques et leur chargement, l’architecture, l’ABI, les notices de redistribution de QPDF et des composants distribués, l’avis Poppler suivi, les polices et le poids non compressé du bundle réellement construit. Le paquet de travail `paquet-webp160.tar.gz` ne vaut pas artefact approuvé. Les limites existantes du banc restent 50 s, 512 Mio agrégés, 4 pages, 16 000 000 octets en entrée, 32 000 000 par flux et 128 000 000 cumulés. Avant l’ouverture, relever les limites réelles de la configuration Vercel approuvée et fermer la fenêtre si elles empêchent la mesure ou le confinement.
+
+Après autorisation et ouverture de la Preview de mesure, lancer les requêtes une par une dans la console du navigateur de l’opératrice **sur l’alias attesté et protégé**. Faire vérifier la réponse avant la suivante.
+
+```javascript
+await fetch('/api/mesurer-pdf/court', { method: 'POST' }).then(async r => [r.status, await r.json()])
+```
+
+```javascript
+await fetch('/api/mesurer-pdf/distinct', { method: 'POST' }).then(async r => [r.status, await r.json()])
+```
+
+```javascript
+await fetch('/api/mesurer-pdf/volume', { method: 'POST' }).then(async r => [r.status, await r.json()])
+```
+
+```javascript
+await fetch('/api/mesurer-pdf/duree', { method: 'POST' }).then(async r => [r.status, await r.json()])
+```
+
+Attendu pour les trois mesures nominales. `200 MESURE_OK`, nombre de pages, dimensions, empreintes et pic agrégé attestés. Pour la dernière, `422 BUDGET_DUREE` et preuve de l’arrêt de l’enfant et du retrait de ses temporaires. La cinquième requête éventuelle vérifie soit un rejeu à chaud, soit l’admission concurrente selon l’accord et la configuration. Le verrou du module est local à l’instance. Qualifier les sorties de tableaux d’allergènes dans un passage distinct avec fixture approuvée, contrôle des pixels et vérification humaine de la lisibilité sans données personnelles. Le corpus synthétique initial ne prouve pas cette lisibilité métier. Fermer la fenêtre et retirer la route de mesure après accord. [Procédure PDF complète](RECETTE-PDF-VERCEL.md).
+
+### 4. Blob privé, opérations bornées et retrait vérifié
+
+Prérequis. L’étape 2 exécutée, runtime de l’étape 3 qualifié pour les fichiers exercés, store privé attesté et registre épinglé, compte et chemins de fixture autorisés, manifestes et budgets fixés. Garder les callbacks, rejouages et la purge automatique fermés au premier passage. La responsable peut regrouper les accès Preview et les décisions de nettoyage dans une même fenêtre sans fusionner les autorisations.
+
+1. Relever à l’origine les références existantes et la révision. Réserver un préfixe et les quatre objets de la campagne minimale. Utiliser l’interface de test protégée, réserver et déposer directement le PDF de 5 001 362 octets et les trois fichiers dérivés ou annexes. Conserver les seules preuves de chemin, taille, ETag et empreinte. Les URL signées et autorisations restent hors des traces.
+2. Avant rattachement, demander un original et un dérivé par le chemin public, attendre le refus. Finaliser une fois et vérifier les octets à l’origine, l’ordre 4 puis 1 et l’accès contrôlé au document autorisé. Vérifier `206`, `Content-Range` et `416` sur des plages approuvées. Après retrait ou révocation, la même URL applicative doit être refusée.
+3. En cas de confirmation perdue, relire la réservation et le catalogue à l’origine et rejouer la même intention uniquement lorsque le protocole le permet. Exiger une seule version rattachée. Configurer séparément la deuxième campagne multipage et les refus négatifs créant une réservation. Les callbacks suivent leur propre autorisation.
+4. Retirer les publications synthétiques. Après expiration des autorisations, supprimer conditionnellement les seuls objets de l’inventaire par chemin et ETag. Une référence ailleurs, un résultat inconnu ou un ETag différent impose l’arrêt et la relecture. Confirmer l’absence des fixtures et l’intégrité des références antérieures depuis une lecture fraîche. [Matrice, budget et garde-fous Blob](RECETTE-BLOB-VOLUMINEUX.md).
+
+### 5. Neon, droits restants et restauration gérée dans la même fenêtre
+
+L’amorçage, les migrations 001 à 007, le pooler, le parcours Better Auth et les préparations et alertes de B ont déjà été qualifiés. Les installations DDL Admin+ et journal sont closes. Les lancer de nouveau est exclu. Seuls les parcours fonctionnels de ces deux rôles et la restauration gérée restent dans cette fenêtre. Toute nouvelle intégration Preview sur un autre endpoint a ses propres contrôles de configuration.
+
+1. Après accord, créer et attester l’enfant de B, comparer les matrices et garantir TLS `verify-full` avec `channel_binding=require`. Réutiliser `db/controles/neon-b-avant-parcours-admin-plus-journal.sql` avec `fr_recette_migration` en lecture seule sur le direct de l’enfant épinglé. Attendre `admin_plus_disponible` et `journal_vide` vrais. L’URI doit rester dans un canal masqué. Aucun lancement du script d’installation.
+2. Sur autorisations fonctionnelles distinctes, vérifier la politique d’expurgation des paramètres SQL avant activation de `fr_recette_operateur`. Exécuter le parcours synthétique de secours. Vérifier consommation unique, ancien facteur, sessions révoquées et rapprochement d’une réponse incertaine par référence. Activer ensuite le seul lecteur journal autorisé et mesurer la borne UTC de trois mois. Vérifier que le service n’accède ni à la vue ni au registre source, et que le lecteur ne peut pas écrire. Garder les UUID de fixtures exacts et retirer les accès temporaires.
+3. Préparer le compte synthétique désactivé, la remise fictive et le marqueur de préparation de `lectureRestauration`. Saisir les cinq paramètres via `parametresFixtureRestauration` dans le lanceur scellé destiné à l’enfant. Relever T0 après les révocations et la remise, puis T1 après incrément unique du dossier. Un seul geste supplémentaire est réservé à la responsable. Restaurer **l’enfant** à T0 depuis Neon, sur autorisation explicite. Le lanceur connecté ne peut être scellé qu’après attestation de l’hôte et ne doit jamais accepter le direct source ou un pooler.
+4. Relire dans une connexion fraîche. Conserver dans un JSON expurgé `{ attestation, hote, t0, t1, apres }`. L’attestation contient `projet`, `brancheId`, `brancheSource`, `hoteSource` et `hoteDirect`. Les états contiennent seulement `desactivation`, `sessions_absentes`, `defis_absents`, `alerte_remise` et `revision_dossier`. Utiliser le contrôle hors réseau ci-dessous. Il valide les formes et assertions, tandis que le registre de l’opératrice atteste l’origine réelle de ces lectures.
+5. Contrôler la matrice et la branche source. Sur nouvel accord, retirer l’enfant et les sauvegardes fournisseur spécifiquement identifiées. Vérifier la fermeture des accès et conserver uniquement les preuves expurgées. [Parcours Neon groupés](RECETTE-FONCTIONNELLE-NEON-B.md).
+
+```powershell
+node scripts/recette/preuve-restauration-neon-b.mjs --preuves-locales 'D:/chemin-atteste/preuves-restauration-expurgees.json'
+```
+
+Attendu `NEON RESTAURATION PREUVES_COHERENTES_HORS_RESEAU`. Arrêt si l’enfant, la fenêtre T0, le marqueur ou l’une des quatre preuves de sécurité divergent.
+
+### 6. Répéter le retour de code puis contrôler le catalogue cible
+
+Préserver la paire Neon/Blob dédiée et les deux artefacts contrôlés. Suivre la [procédure de retour arrière](QUALIFICATION-RETOUR-BACKEND.md). Bloquer les mutations et traitements, relever et sauvegarder le dernier état, basculer le code, puis contrôler la visibilité aux échéances, les retraits, les brouillons, les objets, les espaces masqués et supprimés, les droits et les révocations. En secours, la publication déjà en ligne et les échéances doivent rester cohérentes. Tester la reprise d’une écriture idempotente de fixture sur l’état courant. Une perte de modification, une clé d’écriture résiduelle ou un contenu retiré qui redevient public bloque toute reprise. Surveiller le Cron et son rattrapage uniquement après une autorisation propre.
+
+Ensuite, sur la cible identifiée et en lecture autorisée, vérifier `restauration.menus` et `restauration.allergenes`. Les empreintes de `6a76baa` sont dans le [rapport technique](QUALIFICATION-RETOUR-BACKEND.md). Relever titre, révision, date, visibilité et SHA-256 du document effectivement servi. Attendus sur trois cas de fixture.
+
+| État du catalogue | Comportement attendu |
+| --- | --- |
+| Catégorie sans publication dynamique et jamais remplacée | Visuel historique de janvier issu de `6a76baa`. |
+| Publication dynamique visible | La version dynamique prime, y compris si elle est différente du visuel embarqué. Vérifier ses octets et sa période. |
+| Contenu retiré et remplacement connu du catalogue | Masquage maintenu, sans retour au visuel historique. |
+
+Si une publication dynamique active sur la cible ne correspond pas au visuel métier attendu, demander une décision avant tout remplacement. Publier la version voulue depuis le parcours normal seulement avec autorisation. Toute réinitialisation du catalogue ou restauration ancienne avec perte de changements est exclue.
+
+### État et risques
+
+Le candidat Administration est commité localement. Le lot technique comprend le banc de secours éprouvé, les prévols Blob et Neon renforcés et le déroulé opérationnel. Les cibles et les autorisations restent nécessaires pour le montage réel, l’assemblage PDF publié, le recueil de mesures fournisseur, les transferts, l’activation des rôles et la restauration gérée. Le risque principal reste une écriture rémanente depuis une ancienne instance ou un ancien jeton. L’intégration Preview doit apporter une preuve de fermeture avant la répétition du secours. Aucune politique de purge nouvelle, aucun accès distant et aucune opération sur une branche de déploiement ne sont impliqués par ce prévol.

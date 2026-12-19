@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import { cibleNeonB } from './qualifier-neon-b.mjs'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -41,5 +43,19 @@ export function verifierPreuvesRestauration({ t0, t1, apres }) {
   }
   if (t1.revision_dossier !== t0.revision_dossier + 1 || apres.revision_dossier !== t0.revision_dossier) {
     throw new Error('MARQUEUR_RESTAURATION_REFUSE')
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const [option, fichier] = process.argv.slice(2)
+    if (option !== '--preuves-locales' || !fichier || process.argv.length !== 4) throw Error()
+    const { attestation, hote, t0, t1, apres } = JSON.parse(await readFile(fichier, 'utf8'))
+    verifierCibleRestauration(attestation, hote)
+    verifierPreuvesRestauration({ t0, t1, apres })
+    console.log('NEON RESTAURATION PREUVES_COHERENTES_HORS_RESEAU')
+  } catch {
+    console.error('NEON RESTAURATION PREUVES_REFUSEES')
+    process.exitCode = 1
   }
 }

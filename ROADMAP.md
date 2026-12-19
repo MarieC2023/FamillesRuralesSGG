@@ -1523,3 +1523,18 @@ Les lectures de notifications sont propres au compte. Elles sont prises en compt
 La dernière exécution fournit 245 tests de référence réussis. Les deux navigateurs ont validé les retouches de connexion, de notifications et de corbeille. Les tests PostgreSQL jetables ont réussi après préparation des fixtures propres aux parcours documentaires, comptes et activation. Les huit routes publiques, seize liens historiques et neuf PDF restent conformes à la référence locale de `6a76baa`. Voir [le rapport de recette](RECETTE-ADMINISTRATION-MAQUETTES.md#finalisation-des-autres-espaces--compte-rendu-de-recette-locale).
 
 La qualification complète du retour arrière du backend et la vérification des menus actifs du catalogue cible restent obligatoires avant la production. La responsable technique a validé entièrement la recette manuelle de l’administration courante. La clôture locale est autorisée.
+
+## Qualification technique locale du retour arrière du backend
+
+La bascule a été répétée entre les modules courants et les modules archivés de `c4cc8a2` sur PostgreSQL et stockage de test jetables. Le secours en lecture seule a servi les publications et pris en compte leurs échéances. Retraits, archives, corbeille datée, brouillon récent, espaces désactivés et supprimés, comptes, révocations, lectures et incident technique sont restés cohérents. La reprise des écritures a utilisé l’état courant. Une copie logique récente a également été restaurée et comparée sur la fixture.
+
+Les 27 contrôles ciblés du nettoyage, du Cron, de la restauration et de l’inventaire ainsi que les deux essais PostgreSQL de file technique et de notifications ont réussi. L’initialisation simulée confirme les deux visuels de `6a76baa` et les sources historiques. Le build statique est intègre et ne monte aucune Function de production.
+
+La **qualification distante du retour complet** reste obligatoire. Monter et éprouver deux artefacts sur une Preview protégée, confirmer le gel des anciennes instances, les opérations et la restauration Neon, le stockage Blob privé, le runtime PDF Vercel et les menus du catalogue cible. Préserver les données les plus récentes. La refonte de Maintenance et les nouvelles politiques de conservation restent hors périmètre. [Procédure et preuves locales](QUALIFICATION-RETOUR-BACKEND.md).
+
+
+### Dossier opérationnel des qualifications distantes
+
+Les prévols hors réseau sont regroupés et le document fixe l’ordre des dépendances, les preuves, les points d’arrêt, les autorisations et le nettoyage ciblé. Le prévol Blob vérifie désormais les deux corpus. Le relevé Neon expurgé peut être contrôlé hors réseau. Les campagnes Neon clôturées sont exclues de la nouvelle séquence.
+
+La Preview est à attester avant d’assembler les Functions protégées et leur secours. Le store privé et l’endpoint d’authentification doivent être approuvés indépendamment. Les écritures résiduelles des anciennes instances constituent un critère d’arrêt. La qualification PDF précède le Blob volumineux. Les deux parcours de rôles Neon et la restauration gérée peuvent partager une fenêtre sur un enfant jetable avec accords distincts. La dernière répétition valide le gel et le retour de code puis vérifie les menus actifs du catalogue cible. [Séquence opérationnelle](QUALIFICATIONS-RESTANTES.md#feuille-de-route-opérationnelle-après-les-recettes-locales).
