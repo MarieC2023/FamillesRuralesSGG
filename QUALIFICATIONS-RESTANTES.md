@@ -205,3 +205,8 @@ La Function Node et l’overlay Preview sont dans le candidat local. Voir [le ra
 ### Prévol renforcé du 20 décembre
 
 L’ordre opérateur, les vérifications, l’enveloppe Auth stricte, la validation hors réseau d’un relevé de reprise et les critères d’arrêt actualisés figurent dans [l’audit de déploiement](AUDIT-PREVIEW-20-DECEMBRE.md#séquence-opérateur). Préparer `FR_PREVIEW_SHA` après sélection du commit et avant publication. Le package strict du pilote et l’attestation des deux hôtes restent à valider. Les anciennes sessions et les jetons Blob doivent être fermés par des preuves fournisseur avant réouverture.
+
+
+### Attestation des cibles et package de déploiement
+
+Le [guide opérateur](GUIDE-ATTESTATION-PREVIEW.md) détaille les écrans, informations à relever et critères d’arrêt de la première intervention en lecture seule. L’archive postgres@4.3.0 est absente du cache. Un verrou préparé ne suffit pas à attester l’installation ni la taille d’une Function. Le point 0 requiert un npm ci hors réseau sur une copie propre, le contrôle du package et la vérification des artefacts avant toute activation de la cible.

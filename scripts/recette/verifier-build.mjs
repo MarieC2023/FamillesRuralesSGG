@@ -5,12 +5,15 @@ import { pathToFileURL } from 'node:url'
 
 const dist = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + sep) : new URL('../../dist/', import.meta.url)
 
+const mode = process.argv[3]
+assert(mode === undefined || mode === '--preview')
+const preview = mode === '--preview'
 const docs = [
   'BulletinInscriptionCantine.pdf', 'CouponInscription.pdf', 'DossierInscription.pdf',
   'DroitALimage.pdf', 'FicheSanitaire.pdf', 'FormulaireAdhesionFamillesRurales.pdf',
   'RegleDeVie.pdf', 'ReglementInterieur.pdf', 'ReglementInterieurCentre.pdf'
 ]
-for (const fichier of docs) {
+for (const fichier of preview ? [] : docs) {
   const contenu = readFileSync(new URL(`docs/${fichier}`, dist))
   const original = readFileSync(new URL(`../../public/docs/${fichier}`, import.meta.url))
   assert(contenu.subarray(0, 5).toString() === '%PDF-', fichier)
@@ -18,6 +21,9 @@ for (const fichier of docs) {
 }
 
 const fichiers = readdirSync(dist, { recursive: true })
+const html = readFileSync(new URL('index.html', dist), 'utf8')
+assert.equal(html.includes('<meta name="catalogue-public" content="actif">'), preview)
+if (preview) assert(!fichiers.some(chemin => /(?:^|\/)docs(?:\/|$)|\.pdf$/i.test(chemin.replaceAll('\\', '/'))))
 const prive = /DATABASE_URL|BLOB_RECETTE_READ_WRITE_TOKEN|FR_DOCUMENT_SESSION_KEY|APP_ENV|SCRAM-SHA-256-PLUS|api\/recette-(?:neon|blob)|direction-demo|Demo-Familles-2026|test_compte|Essai React sur données synthétiques/
 assert(!fichiers.some(p => /(?:^|[/\\])(?:api|scripts|server|recette)(?:[/\\]|$)/.test(p)))
 for (const fichier of fichiers.filter(p => /\.(?:html|js|css)$/.test(p))) {
@@ -38,4 +44,5 @@ assert.equal(functions, undefined)
 for (const chemin of ['api/recette-neon.js', 'api/recette-blob.js', 'server/recette/sonde.js']) {
   assert(!existsSync(new URL('../../' + chemin, import.meta.url)), chemin)
 }
-console.log('Build public : 9 PDF identiques, sondes retirées et routes API exclues du repli SPA.')
+console.log(preview ? 'Build statique Preview : marqueur présent, aucun PDF historique ni fuite repérée.' :
+  'Build public : 9 PDF identiques, sondes retirées et routes API exclues du repli SPA.')
