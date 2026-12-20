@@ -162,3 +162,8 @@ La commande de rejeu du secours et de la restauration est inchangée.
 ```powershell
 & .\scripts\recette\qualifier-retour-backend-local.ps1
 ```
+
+
+## Complément local de préparation de la Preview
+
+Le [rapport de montage et de gel](PREPARATION-PREVIEW-VERCEL.md) précise la preuve locale de drainage et de reprise par identifiant de déploiement et SHA, ainsi que l’attestation fournisseur encore nécessaire. Le code de secours ne peut être considéré prêt à basculer sur Vercel tant que les anciennes capacités d’écriture et les envois déjà engagés n’ont pas été réconciliés.

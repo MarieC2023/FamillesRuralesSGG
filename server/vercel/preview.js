@@ -1,0 +1,97 @@
+import { Buffer } from 'node:buffer'
+import { ouvrirStockageBlob } from '../documents/adaptateur-blob.js'
+import { monterDocuments } from '../documents/montage.js'
+import { lireJournalComptes } from '../auth/journal.js'
+import { creerGelPostgres } from './gel.js'
+import { creerAutorisationCron } from '../documents/cron.js'
+
+const repondre = statut => new Response(null, { status: statut, headers: { 'cache-control': 'no-store' } })
+const routeAuth = /^\/api\/(?:auth|admin\/comptes)(?:\/|$)/
+const routePublique = /^\/(?:api\/documents(?:\/|$)|docs\/)/
+const cron = '/api/maintenance/quotidienne'
+const retourDepot = '/api/documents/retour-depot-direct'
+const alertes = '/api/admin/notifications'
+const lecture = methode => methode === 'GET' || methode === 'HEAD'
+
+export function originePreview(env, cible) {
+  if (!cible || env.APP_ENV !== 'recette' || env.VERCEL_ENV !== 'preview' ||
+      env.VERCEL_REGION !== 'fra1' || !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
+      env.VERCEL_GIT_COMMIT_REF !== cible.branche ||
+      !/^[a-f0-9]{40}$/.test(cible.revision) || env.VERCEL_GIT_COMMIT_SHA !== cible.revision ||
+      !/^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine)) return null
+  return cible.origine
+}
+
+export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
+  depotsDirects, ouvrirBlob = ouvrirStockageBlob, horloge }) {
+  const origine = originePreview(env, cible)
+  if (!origine) return () => repondre(404)
+  let auth
+  let gel
+  const authentification = () => {
+    auth ??= preparerAuth?.()
+    if (typeof auth?.traiter !== 'function' || typeof auth.chargerRuntime !== 'function') {
+      throw new Error('RUNTIME_AUTH_INDISPONIBLE')
+    }
+    return auth
+  }
+  const admettre = (travail, secours) => {
+    try {
+      gel ??= creerGelPostgres({ pool: ouvrirPoolGel(), revision: cible.revision, deploiement: env.VERCEL_DEPLOYMENT_ID })
+      return gel(travail, secours)
+    } catch {
+      return secours ? secours() : repondre(503)
+    }
+  }
+  const ouvrirStockage = async () => {
+    const port = await ouvrirBlob({
+      environnement: 'recette', storeId: env.FR_BLOB_STORE_ID, token: env.BLOB_RECETTE_READ_WRITE_TOKEN
+    })
+    return { ...port, modeCatalogue: 'v3' }
+  }
+  const options = {
+    origine, ouvrirStockage, horloge, revisionDeployee: cible.revision,
+    // Ce secret distinct sert à l’autorisation des opérations documentaires.
+    cleSession: /^[a-f0-9]{64}$/.test(env.FR_DOCUMENT_SESSION_KEY) ? Buffer.from(env.FR_DOCUMENT_SESSION_KEY, 'hex') : undefined,
+    chargerAuth: () => {
+      if (!options.cleSession) throw new Error('CONFIGURATION_DOCUMENTAIRE_INCOMPLETE')
+      const runtime = authentification().chargerRuntime()
+      if (runtime?.config?.origine !== origine) throw new Error('ORIGINE_AUTH_REFUSEE')
+      return runtime
+    },
+    lireEvenementsComptes: async () => lireJournalComptes(options.chargerAuth().pool),
+    validerFichier: validerFichier ?? (() => { throw new Error('VALIDATEUR_NON_QUALIFIE') }),
+    exigerVisuel: true,
+  }
+  const documents = monterDocuments({ ...options, actualiserAlertesEnLecture: true, depotsDirects,
+    ...(cible.cron === true && ouvrirPurge && { secretCron: env.CRON_SECRET, ouvrirPurge }) })
+  const secours = monterDocuments({ ...options, lectureSeule: true })
+  const cronAutorise = creerAutorisationCron({ origine, secret: env.CRON_SECRET })
+  return async request => {
+    const url = new URL(request.url)
+    if (url.origin !== origine) return repondre(404)
+    const chemin = url.pathname
+    if (chemin === cron) {
+      // Le traitement existant contrôle son Bearer avant d’ouvrir ses ports.
+      return cible.cron === true && ouvrirPurge && cronAutorise(request)
+        ? admettre(() => documents(request)) : repondre(404)
+    }
+    if (chemin === retourDepot) {
+      return depotsDirects?.notifications === true && request.method === 'POST'
+        ? admettre(() => documents(request)) : repondre(404)
+    }
+    if (routePublique.test(chemin)) return lecture(request.method) ? secours(request) : repondre(405)
+
+    const authentifier = () => {
+      try { return authentification().traiter(request) } catch { return repondre(503) }
+    }
+    const estAuth = routeAuth.test(chemin)
+    if (!estAuth && !chemin.startsWith('/api/admin/')) return repondre(404)
+    if (chemin === alertes && request.method === 'GET') {
+      return admettre(() => documents(request), () => secours(request))
+    }
+    if (lecture(request.method)) return estAuth ? authentifier() : secours(request)
+    if (request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') === 'cross-site') return repondre(403)
+    return admettre(estAuth ? authentifier : () => documents(request))
+  }
+}

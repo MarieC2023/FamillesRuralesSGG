@@ -195,3 +195,8 @@ Si une publication dynamique active sur la cible ne correspond pas au visuel mé
 ### État et risques
 
 Le candidat Administration est commité localement. Le lot technique comprend le banc de secours éprouvé, les prévols Blob et Neon renforcés et le déroulé opérationnel. Les cibles et les autorisations restent nécessaires pour le montage réel, l’assemblage PDF publié, le recueil de mesures fournisseur, les transferts, l’activation des rôles et la restauration gérée. Le risque principal reste une écriture rémanente depuis une ancienne instance ou un ancien jeton. L’intégration Preview doit apporter une preuve de fermeture avant la répétition du secours. Aucune politique de purge nouvelle, aucun accès distant et aucune opération sur une branche de déploiement ne sont impliqués par ce prévol.
+
+
+### Montage et gel préparés localement
+
+La Function Node et l’overlay Preview sont dans le candidat local. Voir [le rapport de préparation](PREPARATION-PREVIEW-VERCEL.md) pour le raccordement encore nécessaire des ports Auth et Blob, les validations avant publication et la séquence SQL de gel et de drainage. La lecture locale a montré qu’un autre déploiement du même SHA reste bloqué à la reprise. La qualification distante doit encore montrer la fermeture des anciennes sessions et des jetons déjà délivrés côté fournisseur.

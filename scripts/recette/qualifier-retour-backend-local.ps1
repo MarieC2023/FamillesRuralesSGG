@@ -62,7 +62,8 @@ foreach ($frMigration in $frMigrations) {
 SqlCloture postgres "ALTER ROLE fr_recette_service PASSWORD '$frService'; ALTER ROLE fr_recette_preparation PASSWORD '$frService'; ALTER ROLE fr_recette_alertes PASSWORD '$frService'; CREATE SCHEMA recette_locale AUTHORIZATION postgres; CREATE SCHEMA secours_backend_jetable AUTHORIZATION postgres; REVOKE ALL ON SCHEMA recette_locale FROM PUBLIC;"
 $env:FR_FIXTURE_RETOUR_BACKEND = 'postgres-jetable-verifie'
 Write-Output "Conteneur jetable $frNom $frId, liaison $frLien"
-node --test tests/integration/verification-retour-backend-postgres.mjs
+SqlCloture postgres (Get-Content -Raw -LiteralPath 'db/propositions/gel-preview.sql')
+node --test --test-concurrency=1 tests/integration/verification-retour-backend-postgres.mjs tests/integration/verification-gel-preview-postgres.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Test de retour arrière en échec' }
 
 docker exec $frId pg_dump -U postgres -d neondb -Fc --file=/var/lib/postgresql/retour-backend.dump

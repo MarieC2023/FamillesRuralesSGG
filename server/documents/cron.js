@@ -4,17 +4,23 @@ import { traiterMaintenances } from './maintenance.js'
 const chemin = '/api/maintenance/quotidienne'
 const empreinte = valeur => createHash('sha256').update(valeur).digest()
 
-// Point d’entrée préparé localement. Le montage et le calendrier Vercel restent séparés.
-export function creerCronDocumentaire({ origine, secret, chargerPorts, horloge = () => new Date().toISOString() }) {
+export function creerAutorisationCron({ origine, secret }) {
   const valide = typeof secret === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(secret)
   const attendu = valide ? empreinte('Bearer ' + secret) : null
 
-  return async request => {
+  return request => {
     const url = new URL(request.url)
     const autorisation = request.headers.get('authorization')
-    if (!attendu || url.origin !== origine || url.pathname !== chemin || url.search ||
-        request.method !== 'GET' || !autorisation || autorisation.length > 135 ||
-        !timingSafeEqual(empreinte(autorisation), attendu)) {
+    return Boolean(attendu && url.origin === origine && url.pathname === chemin && !url.search &&
+      request.method === 'GET' && autorisation && autorisation.length <= 135 &&
+      timingSafeEqual(empreinte(autorisation), attendu))
+  }
+}
+
+export function creerCronDocumentaire({ origine, secret, chargerPorts, horloge = () => new Date().toISOString() }) {
+  const autorise = creerAutorisationCron({ origine, secret })
+  return async request => {
+    if (!autorise(request)) {
       return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
     }
 
