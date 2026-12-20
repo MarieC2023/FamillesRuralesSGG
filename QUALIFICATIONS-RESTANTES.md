@@ -200,3 +200,8 @@ Le candidat Administration est commité localement. Le lot technique comprend le
 ### Montage et gel préparés localement
 
 La Function Node et l’overlay Preview sont dans le candidat local. Voir [le rapport de préparation](PREPARATION-PREVIEW-VERCEL.md) pour le raccordement encore nécessaire des ports Auth et Blob, les validations avant publication et la séquence SQL de gel et de drainage. La lecture locale a montré qu’un autre déploiement du même SHA reste bloqué à la reprise. La qualification distante doit encore montrer la fermeture des anciennes sessions et des jetons déjà délivrés côté fournisseur.
+
+
+### Prévol renforcé du 20 décembre
+
+L’ordre opérateur, les vérifications, l’enveloppe Auth stricte, la validation hors réseau d’un relevé de reprise et les critères d’arrêt actualisés figurent dans [l’audit de déploiement](AUDIT-PREVIEW-20-DECEMBRE.md#séquence-opérateur). Préparer `FR_PREVIEW_SHA` après sélection du commit et avant publication. Le package strict du pilote et l’attestation des deux hôtes restent à valider. Les anciennes sessions et les jetons Blob doivent être fermés par des preuves fournisseur avant réouverture.

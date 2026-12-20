@@ -32,7 +32,7 @@ test('deux instances et leur stockage jetable respectent le gel, le drainage et 
   const dossier = Object.values(catalogue.documents).find(doc => doc.slot === 'dossier-inscription')
   const backend = (revision, deploiement, pool, attendre) => assemblerPreview({
     env: { APP_ENV: 'recette', VERCEL_ENV: 'preview', VERCEL_REGION: 'fra1',
-      VERCEL_GIT_COMMIT_REF: branche, VERCEL_GIT_COMMIT_SHA: revision, VERCEL_DEPLOYMENT_ID: deploiement, CRON_SECRET: 'c'.repeat(32) },
+      VERCEL_GIT_COMMIT_REF: branche, VERCEL_GIT_COMMIT_SHA: revision, FR_PREVIEW_SHA: revision, VERCEL_DEPLOYMENT_ID: deploiement, CRON_SECRET: 'c'.repeat(32) },
     cible: { origine, branche, revision, cron: true },
     ouvrirPurge: () => assert.fail('Le traitement planifié ne doit pas démarrer pendant le gel'),
     horloge: () => maintenant,

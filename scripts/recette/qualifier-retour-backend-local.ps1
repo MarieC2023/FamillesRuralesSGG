@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([switch]$AuthStricte)
+
+$ErrorActionPreference = 'Stop'
 $env:GIT_NO_LAZY_FETCH = '1'
 if ((git branch --show-current) -cne 'feature/candidat-consolide-local') { throw 'Branche du candidat requise' }
 $frSecours = 'c4cc8a228c5df61e11304579d5bdcdd82cddc63c'
@@ -91,7 +93,36 @@ if ($frApres -cnotcontains 'permissions|true:true:false:false') { throw 'Cloison
 Write-Output 'Restauration locale cohérente : catalogue, objets, comptes, profils, sessions, journal et cloisonnement de la table de sessions.'
 node --test tests/integration/verification-alertes-techniques-postgres.mjs
 $frCode = $LASTEXITCODE
+if ($frCode -eq 0 -and $AuthStricte) {
+  $frOpenSsl = 'C:/Program Files/Git/usr/bin/openssl.exe'
+  if (-not (Test-Path -LiteralPath $frOpenSsl -PathType Leaf)) { throw 'OpenSSL local absent' }
+  $frCert = Join-Path $frRacine 'fixture-auth-preview.crt'
+  $frCle = Join-Path $frRacine 'fixture-auth-preview.key'
+  node -e "const [exe,...args]=process.argv.slice(1); process.exitCode=require('node:child_process').spawnSync(exe,args,{stdio:'ignore'}).status ?? 1" $frOpenSsl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout $frCle -out $frCert
+  if ($LASTEXITCODE -ne 0) { throw 'Certificat jetable indisponible' }
+  Get-Content -Raw -LiteralPath $frCert | docker exec -i --user postgres $frId sh -c 'umask 077; cat > /var/lib/postgresql/fixture-preview.crt'
+  if ($LASTEXITCODE -ne 0) { throw 'Copie certificat en échec' }
+  Get-Content -Raw -LiteralPath $frCle | docker exec -i --user postgres $frId sh -c 'umask 077; cat > /var/lib/postgresql/fixture-preview.key'
+  if ($LASTEXITCODE -ne 0) { throw 'Copie clé synthétique en échec' }
+  SqlCloture postgres "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/fixture-preview.crt';"
+  SqlCloture postgres "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/fixture-preview.key';"
+  SqlCloture postgres "ALTER SYSTEM SET ssl = on;"
+  SqlCloture postgres "SELECT pg_reload_conf();"
+  $frTls = $false
+  for ($frEssaiTls = 0; $frEssaiTls -lt 10 -and -not $frTls; $frEssaiTls++) {
+    $frTls = (docker exec $frId psql -X -At -U postgres -d neondb -c 'SHOW ssl') -eq 'on'
+    if (-not $frTls) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $frTls) { throw 'TLS absent sur la fixture' }
+  $env:FR_CERTIFICAT_AUTH_LOCAL = $frCert
+  node --test tests/integration/verification-auth-preview-postgres.mjs
+  $frCode = $LASTEXITCODE
+}
 } finally {
+  if ($AuthStricte -and $frCle -and (Split-Path -Parent $frCle) -ceq $frRacine -and
+      (Split-Path -Leaf $frCle) -ceq 'fixture-auth-preview.key' -and (Test-Path -LiteralPath $frCle -PathType Leaf)) {
+    Remove-Item -LiteralPath $frCle
+  }
   if ((@(docker inspect $frId | ConvertFrom-Json)[0]).Config.Labels.'fr.fixture' -ceq 'retour-backend-jetable') {
     docker stop --time 2 $frId | Out-Null
   }

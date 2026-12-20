@@ -17,7 +17,7 @@ export function originePreview(env, cible) {
   if (!cible || env.APP_ENV !== 'recette' || env.VERCEL_ENV !== 'preview' ||
       env.VERCEL_REGION !== 'fra1' || !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
       env.VERCEL_GIT_COMMIT_REF !== cible.branche ||
-      !/^[a-f0-9]{40}$/.test(cible.revision) || env.VERCEL_GIT_COMMIT_SHA !== cible.revision ||
+      !/^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA) || env.VERCEL_GIT_COMMIT_SHA !== env.FR_PREVIEW_SHA ||
       !/^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine)) return null
   return cible.origine
 }
@@ -37,7 +37,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
   }
   const admettre = (travail, secours) => {
     try {
-      gel ??= creerGelPostgres({ pool: ouvrirPoolGel(), revision: cible.revision, deploiement: env.VERCEL_DEPLOYMENT_ID })
+      gel ??= creerGelPostgres({ pool: ouvrirPoolGel(), revision: env.FR_PREVIEW_SHA, deploiement: env.VERCEL_DEPLOYMENT_ID })
       return gel(travail, secours)
     } catch {
       return secours ? secours() : repondre(503)
@@ -50,7 +50,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     return { ...port, modeCatalogue: 'v3' }
   }
   const options = {
-    origine, ouvrirStockage, horloge, revisionDeployee: cible.revision,
+    origine, ouvrirStockage, horloge, revisionDeployee: env.FR_PREVIEW_SHA,
     // Ce secret distinct sert à l’autorisation des opérations documentaires.
     cleSession: /^[a-f0-9]{64}$/.test(env.FR_DOCUMENT_SESSION_KEY) ? Buffer.from(env.FR_DOCUMENT_SESSION_KEY, 'hex') : undefined,
     chargerAuth: () => {

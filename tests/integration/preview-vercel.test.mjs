@@ -10,7 +10,7 @@ import { maintenant } from '../documents/fixtures.mjs'
 
 const cible = { origine: 'https://fixture-preview.vercel.app', branche: 'feature/fixture', revision: 'a'.repeat(40) }
 const env = { APP_ENV: 'recette', VERCEL_ENV: 'preview', VERCEL_REGION: 'fra1',
-  VERCEL_GIT_COMMIT_REF: cible.branche, VERCEL_GIT_COMMIT_SHA: cible.revision, VERCEL_DEPLOYMENT_ID: 'dpl_fixture' }
+  VERCEL_GIT_COMMIT_REF: cible.branche, VERCEL_GIT_COMMIT_SHA: cible.revision, FR_PREVIEW_SHA: cible.revision, VERCEL_DEPLOYMENT_ID: 'dpl_fixture' }
 
 function appeler(serveur, path, { method = 'GET', headers, body } = {}) {
   return new Promise((ok, non) => {

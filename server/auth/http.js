@@ -391,10 +391,12 @@ function parametresRouteConformes(url) {
     attendus.every(([nom, valeur]) => url.searchParams.get(nom) === valeur)
 }
 
-export function creerPointEntreeAuth(env, chargerRuntime) {
+export function creerPointEntreeAuth(env, chargerRuntime, {
+  origine: origineAttendue = ORIGINE_RECETTE, environnementAutorise = environnementRecette,
+} = {}) {
   return async request => {
     const url = new URL(request.url)
-    if (!environnementRecette(env) || !parametresRouteConformes(url)) return introuvable()
+    if (!environnementAutorise(env) || !parametresRouteConformes(url)) return introuvable()
     const autorisees = routesAutorisees(url.pathname)
     if (!autorisees.length) return introuvable()
     const route = autorisees.find(([methode]) => methode === request.method)
@@ -402,7 +404,7 @@ export function creerPointEntreeAuth(env, chargerRuntime) {
     const [methode, executer] = route
 
     const origine = request.headers.get('origin')
-    if (url.origin !== ORIGINE_RECETTE || (origine || methode !== 'GET') && origine !== ORIGINE_RECETTE ||
+    if (url.origin !== origineAttendue || (origine || methode !== 'GET') && origine !== origineAttendue ||
         request.headers.get('sec-fetch-site') === 'cross-site') return refus()
     try {
       return await executer(chargerRuntime(), request)

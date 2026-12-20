@@ -136,3 +136,8 @@ for(const n of ['postgres','kysely-postgres-js'])console.log(n,Boolean(verrou['n
 - 249 tests de référence et d’intégration légère réussis, dont les 245 existants et les quatre cas Preview. Lint, build public et contrôle des neuf PDF réussis.
 - Le scénario jetable renforcé a d’abord refusé le DDL avant tout test en raison du texte SQL de la contrainte sur l’identifiant. La contrainte a été réécrite en texte littéral. Le rejeu complet a passé les deux scénarios de gel et de retour arrière, la restauration logique et les deux tests d’alertes.
 - Vérification finale sans commit, avec index Git vide et absence de conteneur de qualification restant.
+
+
+## Suite du 20 décembre
+
+Le SHA est désormais attesté séparément par `FR_PREVIEW_SHA`, égal à celui du déploiement. Le build Preview connecté exclut les PDF statiques. Le raccordement Auth et le vérificateur des preuves de reprise ont passé les tests locaux. [Audit et résultats du 20 décembre](AUDIT-PREVIEW-20-DECEMBRE.md). Le registre de cibles reste fermé.
