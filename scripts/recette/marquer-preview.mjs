@@ -4,16 +4,20 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cibleApprouvee } from '../../server/vercel/cible-approuvee.js'
 import { verifierPackagePreview } from './verifier-package-preview.mjs'
+import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { originePreview } from '../../server/vercel/preview.js'
 
-async function copierRessources(source, destination, ignorerDocs = false) {
+const portraitsHistoriques = new Set(equipeHistorique.map(fiche => fiche.image))
+
+async function copierRessources(source, destination, chemin = '') {
   for (const entree of await readdir(source, { withFileTypes: true })) {
-    if (ignorerDocs && entree.name.toLowerCase() === 'docs') continue
+    if ((!chemin && entree.name.toLowerCase() === 'docs') ||
+        (chemin === 'assets' && portraitsHistoriques.has(entree.name))) continue
     const origine = join(source, entree.name)
     const cible = join(destination, entree.name)
     if (entree.isDirectory()) {
       await mkdir(cible, { recursive: true })
-      await copierRessources(origine, cible)
+      await copierRessources(origine, cible, chemin ? chemin + '/' + entree.name : entree.name)
     } else {
       if (!entree.isFile() || /\.pdf$/i.test(entree.name)) throw new Error('RESSOURCE_STATIQUE_PREVIEW_REFUSEE')
       await copyFile(origine, cible, constants.COPYFILE_EXCL)
@@ -26,7 +30,7 @@ export async function finaliserStatiquePreview(publicDir, dist) {
   const html = await readFile(entree, 'utf8')
   if (!html.includes('</head>') || html.includes('name="catalogue-public"')) throw new Error('ENTREE_PREVIEW_INATTENDUE')
   if ((await readdir(dist)).some(nom => nom.toLowerCase() === 'docs')) throw new Error('PDF_STATIQUES_PREVIEW_INTERDITS')
-  await copierRessources(publicDir, dist, true)
+  await copierRessources(publicDir, dist)
   await writeFile(entree, html.replace('</head>', '<meta name="catalogue-public" content="actif"></head>'))
 }
 
@@ -35,7 +39,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE')
   }
   await verifierPackagePreview()
+  await compilerStatiquePreview()
+}
+
+export async function compilerStatiquePreview({ outDir = 'dist', configLoader, logLevel } = {}) {
   const { build } = await import('vite')
-  await build({ build: { copyPublicDir: false, emptyOutDir: true } })
-  await finaliserStatiquePreview('public', 'dist')
+  await build({ configLoader, logLevel, define: { 'import.meta.env.VITE_FR_CATALOGUE_CONNECTE': 'true' },
+    build: { copyPublicDir: false, emptyOutDir: true, outDir } })
+  await finaliserStatiquePreview('public', outDir)
 }

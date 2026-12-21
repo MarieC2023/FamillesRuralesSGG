@@ -6,6 +6,33 @@ import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
 import { consignerProgrammationDocumentaire } from '../../server/documents/alertes.js'
 import { password } from '../auth/fixture-integration.mjs'
 
+test('le secours public bloque les écritures et les sessions avant tout traitement', async t => {
+  const { hote, origine, fixture, releverCatalogue } = await lancerRecetteLocale({
+    modeCatalogue: 'lecture-seule', secoursPublic: true, cataloguePublic: true
+  })
+  t.after(() => hote.close())
+  assert.equal(fixture, null)
+  const avant = structuredClone(releverCatalogue())
+  const accueil = await fetch(origine)
+  assert.equal(accueil.status, 200)
+  assert.equal(accueil.headers.get('cache-control'), 'no-store')
+  assert.match(await accueil.text(), /name="catalogue-public" content="actif"/)
+  const admin = await fetch(origine + '/administration')
+  assert.equal(admin.status, 503)
+  assert.match(await admin.text(), /Espace de gestion temporairement indisponible/)
+  for (const chemin of ['/api/auth/get-session', '/api/admin/benevoles', '/api/admin/comptes', '/api/maintenance/quotidienne']) {
+    assert.equal((await fetch(origine + chemin)).status, 403, chemin)
+  }
+  for (const [methode, chemin] of [['POST','/api/auth/sign-in/username'], ['POST','/api/documents/retour-depot-direct'],
+    ['PUT','/api/admin/benevoles'], ['PATCH','/api/admin/comptes'], ['DELETE','/api/admin/documents'], ['POST','/api/maintenance/quotidienne']]) {
+    const reponse = await fetch(origine + chemin, { method: methode })
+    assert.equal(reponse.status, 503, chemin)
+    assert.deepEqual(await reponse.json(), { erreur: 'ECRITURES_SUSPENDUES' })
+  }
+  assert.equal((await fetch(origine + '/api/documents')).status, 404)
+  assert.deepEqual(releverCatalogue(), avant)
+})
+
 test('le build est servi avec le même catalogue V3 en lecture seule et sans finalisation', async t => {
   const origineV1 = await lancerRecetteLocale()
   t.after(() => origineV1.hote.close())

@@ -32,7 +32,7 @@ function creerOperations(client, canal, operationId) {
       const { rows } = await requete(`
         SELECT p.user_id AS id, u.username, p.etat, p.revision_acces AS revision
         FROM app_auth.profil_securite p JOIN app_auth."user" u ON u.id = p.user_id
-        WHERE p.role = 'SUPER_ADMIN' ORDER BY p.user_id FOR UPDATE OF p, u
+        WHERE COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') = 'SUPER_ADMIN' ORDER BY p.user_id FOR UPDATE OF p, u
       `)
       return rows
     },
@@ -45,8 +45,16 @@ function creerOperations(client, canal, operationId) {
         INSERT INTO app_auth.account ("accountId", "providerId", "userId", password, "updatedAt")
         VALUES ($1::uuid::text, 'credential', $1::uuid, $2, clock_timestamp())
       `, [id, passwordHash]))
+      const { rows: [schema] } = await requete(`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_catalog.pg_attribute
+          WHERE attrelid = 'app_auth.profil_securite'::regclass
+            AND attname = 'role_metier' AND NOT attisdropped
+        ) AS permissions
+      `)
+      const colonneRole = schema.permissions ? 'role_metier' : 'role'
       verifierUneLigne(await requete(`
-        INSERT INTO app_auth.profil_securite (user_id, role, etat, enrollement_requis)
+        INSERT INTO app_auth.profil_securite (user_id, ${colonneRole}, etat, enrollement_requis)
         VALUES ($1, 'SUPER_ADMIN', 'actif', true)
       `, [id]))
     },
@@ -67,8 +75,8 @@ function creerOperations(client, canal, operationId) {
     },
     async reinitialiserPourEnrolement({ id, revision, passwordHash }) {
       verifierUneLigne(await requete(`
-        UPDATE app_auth.profil_securite SET revision_acces = $2, enrollement_requis = true
-        WHERE user_id = $1 AND revision_acces = $2::integer - 1 AND role = 'SUPER_ADMIN' AND etat = 'actif'
+        UPDATE app_auth.profil_securite p SET revision_acces = $2, enrollement_requis = true
+        WHERE user_id = $1 AND revision_acces = $2::integer - 1 AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') = 'SUPER_ADMIN' AND etat = 'actif'
       `, [id, revision]))
       verifierUneLigne(await requete(`
         UPDATE app_auth.account SET password = $2, "updatedAt" = clock_timestamp()

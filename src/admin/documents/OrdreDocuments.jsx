@@ -38,7 +38,8 @@ export default function OrdreDocuments({ documents, espace, fermer, actualiser }
     } finally { setAttente(false) }
   }
 
-  return <ModaleGestion titre="Modifier l’ordre des documents" icone="ordre" fermer={fermer} attente={attente}>
+  return <ModaleGestion titre="Modifier l’ordre des documents" icone="ordre" fermer={fermer} attente={attente}
+    modifications={ordre.some((doc, index) => doc.id !== documents[index]?.id)}>
     <ol>{ordre.map((doc, index) => {
       const titre = doc.titrePublie ?? doc.title
       return <li key={doc.id}>

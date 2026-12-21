@@ -30,7 +30,7 @@ export async function supprimerSessionSansPreuve(pool, session) {
 
 export async function profilParIdentifiant(pool, identifiant) {
   const { rows: [profil] } = await pool.query(`
-    SELECT p.user_id, p.role, p.etat, p.enrollement_requis, p.revision_acces
+    SELECT p.user_id, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, p.etat, p.enrollement_requis, p.revision_acces
     FROM app_auth.profil_securite p JOIN app_auth."user" u ON u.id = p.user_id
     WHERE u.username = $1
   `, [identifiant])
@@ -48,7 +48,8 @@ export async function lireSessionBetterAuth(auth, headers) {
 export async function lirePreuveSession(executeur, session, { verrouiller = false } = {}) {
   const { rows: [preuve] } = await executeur.query(`
     SELECT s.id AS session_id, s."createdAt" AS session_creee_le,
-           p.user_id, u.name AS nom, p.role, p.etat, p.enrollement_requis, p.revision_acces, a.usage, a.mot_de_passe_verifie_le,
+           p.user_id, u.name AS nom, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, p.etat, p.enrollement_requis, p.revision_acces, a.usage, a.mot_de_passe_verifie_le,
+           to_jsonb(p)->'espaces_gestion' AS espaces_gestion, to_jsonb(p) ? 'role_metier' AS permissions_v2,
            CASE WHEN a.totp_verifie_le >= s."createdAt" AND a.totp_verifie_le <= clock_timestamp()
              AND u."twoFactorEnabled" = true AND EXISTS (
              SELECT 1 FROM app_auth."twoFactor" t WHERE t."userId" = u.id AND t.verified = true
@@ -62,7 +63,7 @@ export async function lirePreuveSession(executeur, session, { verrouiller = fals
       AND clock_timestamp() < LEAST(s."expiresAt", s."createdAt" + interval '8 hours')
     ${verrouiller ? 'FOR UPDATE OF p, s' : ''}
   `, [session.id, session.userId])
-  return profilActif(preuve) ? preuve : null
+  return profilActif(preuve) && (preuve.permissions_v2 === true) === Array.isArray(preuve.espaces_gestion) ? preuve : null
 }
 
 export async function lireAcces({ auth, pool, headers }) {
@@ -80,8 +81,8 @@ export function sessionFraiche(preuve, secondes, maintenant = Date.now()) {
 
 async function verrouillerProfil(client, instantane) {
   const { rows: [profil] } = await client.query(`
-    SELECT user_id, role, etat, enrollement_requis, revision_acces
-    FROM app_auth.profil_securite WHERE user_id = $1 FOR UPDATE
+    SELECT user_id, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, etat, enrollement_requis, revision_acces
+    FROM app_auth.profil_securite p WHERE user_id = $1 FOR UPDATE
   `, [instantane.user_id])
   return profilActif(profil) && profil.revision_acces === instantane.revision_acces &&
     profil.role === instantane.role ? profil : null
@@ -178,11 +179,11 @@ export async function enregistrerDefi(pool, instantane, cookie) {
 export async function lireDefi(pool, cookie) {
   if (!cookie) return null
   const { rows: [defi] } = await pool.query(`
-    SELECT p.user_id, p.role, p.etat, p.enrollement_requis, p.revision_acces
+    SELECT p.user_id, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, p.etat, p.enrollement_requis, p.revision_acces
     FROM app_auth.defi_totp d JOIN app_auth.profil_securite p ON p.user_id = d.user_id
     WHERE d.empreinte = $1 AND d.revision_acces = p.revision_acces
       AND clock_timestamp() < d.expire_le
-      AND p.role = 'SUPER_ADMIN' AND p.etat = 'actif' AND NOT p.enrollement_requis
+      AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') = 'SUPER_ADMIN' AND p.etat = 'actif' AND NOT p.enrollement_requis
   `, [empreinteDefi(cookie)])
   return defi ?? null
 }

@@ -547,7 +547,9 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
   )
   return <>
     {enModale ? <ModaleGestion titre={libelleEdition}
-      icone="fichier" large={afficherApercu} fermer={retour} attente={occupe || incertain || composition}>{contenu}</ModaleGestion> : contenu}
+      icone="fichier" large={afficherApercu} fermer={retour} attente={occupe || incertain || composition}
+      modifications={mode === 'edition' && Boolean(depot || periodeModifiee || (sauvegarde ? titreModifie :
+        brouillon.title.trim() || brouillon.category !== initialCategorie || brouillon.slot))}>{contenu}</ModaleGestion> : contenu}
     {confirmationAction && <ConfirmationGestion titre={confirmationAction.libelle} libelle="Confirmer"
       icone={confirmationAction.action === 'recuperer_version' ? 'fichier' : 'corbeille'}
       annuler={() => setConfirmationAction(null)} valider={confirmerAction}>

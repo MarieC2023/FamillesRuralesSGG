@@ -2,10 +2,10 @@ const MAX_AGE_MS = 26 * 60 * 60 * 1000
 const nomsServices = ['sitePublic', 'api', 'neon', 'blob']
 const etatsMesures = new Set(['operationnel', 'avertissement', 'incident'])
 
-function mesureFraiche(instant, maintenant) {
+function mesureFraiche(instant, maintenant, maxAge = MAX_AGE_MS) {
   const releve = Date.parse(instant)
   const age = Date.parse(maintenant) - releve
-  return Number.isFinite(age) && age >= 0 && age <= MAX_AGE_MS
+  return Number.isFinite(age) && age >= 0 && age <= maxAge
 }
 
 export function lireEtatsMaintenance(mesures, maintenant) {
@@ -14,7 +14,7 @@ export function lireEtatsMaintenance(mesures, maintenant) {
     const dernierControle = Date.parse(mesure?.controleAu)
     const observee = mesure?.preuve === 'controle_effectue' && etatsMesures.has(mesure.etat) &&
       Number.isFinite(dernierControle) && dernierControle <= Date.parse(maintenant)
-    return [nom, { etat: observee && mesureFraiche(mesure.controleAu, maintenant) ? mesure.etat : 'non_verifie',
+    return [nom, { etat: observee && mesureFraiche(mesure.controleAu, maintenant, 2 * 60 * 60 * 1000) ? mesure.etat : 'non_verifie',
       controleAu: observee ? new Date(dernierControle).toISOString() : null }]
   }))
 }

@@ -11,9 +11,11 @@ import { echeanceJournal, entretenirDocumentsBlob } from './maintenance.js'
 import { purgerJournalSecurite } from '../auth/maintenance.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { lireOriginalParPlage } from './lecture-originale.js'
+import { creerRoutesBenevoles } from './benevoles-http.js'
+import { creerRoutesEquipe } from './equipe-http.js'
+import { lireBudgetMaintenance } from './parametres-maintenance.js'
 import { lireIndicateursStockage } from './indicateurs-stockage.js'
-import { creerRapportMaintenance } from './rapport-maintenance.js'
-import { simulerConservation } from './conservation-documentaire.js'
+import { creerRoutesMaintenance, racineMaintenance } from './maintenance-http.js'
 import { corbeilleRestaurable, listerPublications, projeterEmplacement, projeterVisuel, publicationVisible } from './regles.js'
 import { categoriesVisuelles } from './visuels-publics.js'
 import { BLOCS_PUBLICS, categorieLoisirsVisible } from './emplacements.js'
@@ -23,19 +25,19 @@ import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, pr
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
 import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
-import { CATEGORIES, categorieConnue, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, nomFichierValide, uuidValide } from './referentiel.js'
+import { CATEGORIES, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, nomFichierValide, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
 const retourDepotDirect = '/api/documents/retour-depot-direct'
-const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'compte_desactive', 'compte_reactive', 'acces_reinitialise', 'nom_modifie', 'acces_recupere', 'double_authentification_configuree', 'mot_de_passe_modifie'])
+const actionsComptes = new Set(['compte_cree', 'compte_active', 'role_modifie', 'permissions_modifiees', 'compte_desactive', 'compte_reactive', 'acces_reinitialise', 'nom_modifie', 'acces_recupere', 'double_authentification_configuree', 'mot_de_passe_modifie'])
 const prive = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 const json = (statut, data) => Response.json(data, { status: statut, headers: prive })
 const erreur = (statut, code) => json(statut, { erreur: code })
 const trouver = (url, expression) => expression.exec(url.pathname)
 const versionValide = version => Number.isSafeInteger(version) && version > 0
 const erreursMetier = new Map([
-  ['INTENTION_EXPIREE', 409], ['INTENTION_INVALIDE', 400],
-  ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
+  ['ACCES_EQUIPE_REFUSE', 403], ['EQUIPE_NON_INITIALISEE', 503], ['INTENTION_EXPIREE', 409], ['INTENTION_INVALIDE', 400],
+  ['CONTENU_EDITORIAL_INVALIDE', 400], ['CATALOGUE_LECTURE_SEULE', 503], ['DOCUMENT_INDISPONIBLE', 404], ['CONFLIT_VERSION', 409], ['CONFLIT_ORDRE', 409], ['CONFLIT_CATALOGUE', 409],
   ['CLE_OPERATION_DEJA_UTILISEE', 409], ['DEPOT_A_RECONCILIER', 503], ['ECRITURE_A_RECONCILIER', 503],
   ['VERSION_INDISPONIBLE', 404], ['PREVISUALISATION_INVALIDE', 400],
   ['VISUEL_PUBLIC_REQUIS', 422], ['DESTINATION_PUBLIQUE_REQUISE', 422], ['DATES_PUBLICATION_INVALIDES', 400], ['STRUCTURE_FICHIER_INVALIDE', 400], ['NOMBRE_PAGES_INVALIDE', 400], ['DIMENSIONS_FICHIER_INVALIDES', 400],
@@ -66,9 +68,9 @@ async function lireOctets(request, maximum) {
   } finally { lecteur.releaseLock() }
 }
 
-async function lireObjet(request, champs) {
+async function lireObjet(request, champs, maximum = 16384) {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return null
-  const octets = await lireOctets(request, 16384)
+  const octets = await lireOctets(request, maximum)
   if (!octets) return null
   try {
     const objet = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(octets))
@@ -135,8 +137,16 @@ export function projection(id, doc, revisions, maintenant, fichiers = {}, conser
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, revisionDeployee, actualiserAlertesEnLecture = false, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
-  const lireContexte = async headers => lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, optimiserPortrait, revisionDeployee, ouvrirPoolMaintenance, identiteMaintenance, portsMaintenance, actualiserAlertesEnLecture = false, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  async function lireContexte(headers) {
+    const contexte = await lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
+    if (!contexte) return null
+    return { ...contexte, autoriserDestination: id => contexte.autoriserEspace(id === 'documents-administratifs' ? 'administratif' : 'loisirs') }
+  }
+  const benevoles = creerRoutesBenevoles({ origine, lireContexte, ouvrirStockage, horloge, optimiserPortrait, lireObjet, json, erreur, prive })
+  const equipe = creerRoutesEquipe({ origine, lireContexte, ouvrirStockage, horloge, optimiserPortrait, lireObjet, json, erreur, prive })
+  const maintenance = creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, horloge, json, erreur, lireObjet,
+    ouvrirPool: ouvrirPoolMaintenance, revisionDeployee, identite: identiteMaintenance, ports: portsMaintenance })
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
   const cron = creerCronDocumentaire({
@@ -153,7 +163,8 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
   async function journal(request, url) {
     if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
     const contexte = await lireContexte(request.headers)
-    if (!await contexte?.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
+    const direction = await contexte?.autoriserDirection()
+    if (!direction && !contexte?.permissionsPersonnalisees) return erreur(403, 'ACCES_REFUSE')
     const maintenant = horloge()
     const limite = 100
     const [documents, comptes] = await Promise.allSettled([
@@ -163,19 +174,23 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
           ({ id, at, action, acteur: actor, cible: documentId, categorie: category, source: 'documents' }))
       })(),
       (async () => {
+        if (!direction) return []
         const lignes = await lireEvenementsComptes({ maintenant, limite })
         return lignes.filter(({ action }) => actionsComptes.has(action))
           .map(({ id, at, action, acteur, cible }) => ({ id, at, action, acteur: uuidValide(acteur) ? acteur : null,
             cible: uuidValide(cible) ? cible : null, source: 'comptes' }))
       })()
     ])
-    if (!await contexte.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
     if (documents.status === 'rejected' && comptes.status === 'rejected') return erreur(503, 'SERVICE_INDISPONIBLE')
-    const journal = [...(documents.value ?? []), ...(comptes.value ?? [])]
+    const categories = new Set((documents.value ?? []).map(event => event.categorie))
+    const droits = new Set((await Promise.all([...categories].map(async categorie =>
+      await (['equipe', 'benevoles'].includes(categorie) ? contexte.autoriserEspace(categorie) : contexte.autoriser({ categorie })) ? categorie : null))).filter(Boolean))
+    const journal = [...(documents.value ?? []).filter(event => droits.has(event.categorie)), ...(comptes.value ?? [])]
       .filter(event => uuidValide(event.id) && instantValide(event.at) &&
         Date.parse(event.at) <= Date.parse(maintenant) && Date.parse(echeanceJournal(event.at)) > Date.parse(maintenant))
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id) || a.source.localeCompare(b.source))
       .slice(0, limite)
+    if (!await contexte.sessionValide()) return erreur(403, 'ACCES_REFUSE')
     return json(200, { journal, documents: documents.status === 'fulfilled', comptes: comptes.status === 'fulfilled' })
   }
 
@@ -184,21 +199,39 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
     if (!['GET', 'POST'].includes(request.method)) return erreur(405, 'METHODE_REFUSEE')
     if (request.method === 'POST' && request.headers.get('origin') !== origine) return erreur(403, 'ORIGINE_REFUSEE')
     const contexte = await lireContexte(request.headers)
-    if (!await contexte?.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
+    if (!contexte) return erreur(403, 'ACCES_REFUSE')
+    const loisirs = () => contexte.autoriserEspace('loisirs')
+    const administratif = () => contexte.autoriserEspace('administratif')
+    const autoriserLecture = async () => await loisirs() || await administratif()
+    const autoriserDocument = categorie => contexte.autoriser({ categorie })
+    const { autoriserDestination } = contexte
+    if (!await autoriserLecture()) return erreur(403, 'ACCES_REFUSE')
     if (request.method === 'GET') {
       const date = url.searchParams.get('date')
-      if (!url.search) return json(200, await lireRubriques(await ouvrirStockage(), contexte.autoriserDirection))
+      if (!url.search) return json(200, await lireRubriques(await ouvrirStockage(), autoriserLecture, { autoriserDocument, loisirs: await loisirs() }))
       if (url.searchParams.size !== 1 || !instantValide(date)) return erreur(400, 'INTENTION_INVALIDE')
       const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
-      if (!await contexte.autoriserDirection()) return erreur(403, 'ACCES_REFUSE')
-      return json(200, Object.fromEntries(BLOCS_PUBLICS.map(bloc => [bloc, projeterEmplacement(catalogue, bloc, date, { prive: true })])))
+      const projections = []
+      for (const bloc of BLOCS_PUBLICS) {
+        if (!await autoriserDestination(bloc)) continue
+        const projection = projeterEmplacement(catalogue, bloc, date, { prive: true })
+        const filtrer = async publications => (await Promise.all(publications.map(async element =>
+          await autoriserDocument(element.category) ? element : null))).filter(Boolean)
+        const publications = await filtrer(projection.publications)
+        const rubriques = (await Promise.all(projection.rubriques.map(async rubrique => ({ ...rubrique,
+          publications: await filtrer(rubrique.publications) })))).filter(rubrique => rubrique.publications.length)
+        if (await autoriserDestination(bloc)) projections.push([bloc, { publications, rubriques }])
+      }
+      return json(200, Object.fromEntries(projections))
     }
     const operationId = request.headers.get('idempotency-key')
     if (url.search || !uuidValide(operationId)) return erreur(400, 'INTENTION_INVALIDE')
     const commande = await lireObjet(request, ['action', 'id', 'revision', 'rubrique', 'emplacements', 'voisin', 'espaces', 'suppressions', 'associations'])
     if (!commande) return erreur(400, 'INTENTION_INVALIDE')
+    const autoriser = commande.action === 'associer_emplacements' ? autoriserLecture : loisirs
+    if (!await autoriser()) return erreur(403, 'ACCES_REFUSE')
     return json(200, await modifierRubriques(await ouvrirStockage(), {
-      commande, acteur: contexte.acteur, operationId, maintenant: horloge(), autoriser: contexte.autoriserDirection
+      commande, acteur: contexte.acteur, operationId, maintenant: horloge(), autoriser, autoriserDocument, autoriserDestination
     }))
   }
 
@@ -353,6 +386,10 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
           url.pathname.startsWith('/api/admin/') && !['GET', 'HEAD'].includes(request.method))) {
         return erreur(503, 'ECRITURES_SUSPENDUES')
       }
+      if (['/api/documents/benevoles', '/api/admin/benevoles'].some(racine =>
+        url.pathname === racine || url.pathname.startsWith(racine + '/'))) return await benevoles(request, url)
+      if (['/api/documents/equipe', '/api/admin/equipe'].some(racine =>
+        url.pathname === racine || url.pathname.startsWith(racine + '/'))) return await equipe(request, url)
       if (url.pathname === retourDepotDirect) return await traiterRetourDepot(request, url)
       const depotDirect = trouver(url, /^\/api\/admin\/documents\/([^/]+)\/(depot-direct|finaliser-depot-direct)$/)
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
@@ -452,30 +489,19 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       }
       if (url.pathname === '/api/admin/journal') return await journal(request, url)
       if (url.pathname === '/api/admin/rubriques') return await administrerRubriques(request, url)
-      if (url.pathname === api + '/maintenance/archives') {
-        if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
-        const contexte = await lireContexte(request.headers)
-        if (!await contexte?.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
-        const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
-        const rapport = simulerConservation(catalogue, horloge())
-        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
-        return json(200, rapport)
-      }
-      if (url.pathname === api + '/maintenance') {
-        if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
-        const contexte = await lireContexte(request.headers)
-        if (!await contexte?.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
-        const instant = horloge()
-        const lecture = await Promise.resolve().then(() => ouvrirStockage()).then(stockage =>
-          lireIndicateursStockage(stockage, { ...contexte, maintenant: instant, rapportMaintenance: true })).catch(() => null)
-        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
-        return json(200, creerRapportMaintenance({ lecture, instant, sha: revisionDeployee }))
+      if (url.pathname === racineMaintenance || url.pathname.startsWith(racineMaintenance + '/')) {
+        return await maintenance(request, url)
       }
       if (url.pathname === api + '/stockage') {
         if (request.method !== 'GET' || url.search || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404, 'INTROUVABLE')
         const contexte = await lireContexte(request.headers)
         if (!contexte) return erreur(403, 'ACCES_REFUSE')
-        return json(200, await lireIndicateursStockage(await ouvrirStockage(), { ...contexte, maintenant: horloge() }))
+        const globale = await contexte.autoriserMaintenance() === true
+        const [mesure, budget] = await Promise.all([
+          lireIndicateursStockage(await ouvrirStockage(), { ...contexte, maintenant: horloge(), rapportMaintenance: globale }),
+          Promise.resolve().then(() => ouvrirPoolMaintenance?.()).then(pool => pool ? lireBudgetMaintenance(pool) : null).catch(() => null)
+        ])
+        return json(200, { ...mesure, budget, globale })
       }
       if (url.pathname === api + '/actions') return await actions(request)
       if (url.pathname === '/api/maintenance/quotidienne') return await cron(request)
@@ -485,7 +511,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const visuel = url.searchParams.get('visuel')
         const configurationLoisirs = url.searchParams.get('espaces') === 'loisirs'
         if (request.method !== 'GET' || url.searchParams.size !== 1 ||
-            !configurationLoisirs && !categorieConnue(categorie) && !BLOCS_PUBLICS.includes(emplacement) && !categoriesVisuelles.includes(visuel)) return erreur(404, 'INTROUVABLE')
+            !configurationLoisirs && !Object.hasOwn(CATEGORIES, categorie) && !BLOCS_PUBLICS.includes(emplacement) && !categoriesVisuelles.includes(visuel)) return erreur(404, 'INTROUVABLE')
         const { catalogue } = await lireCatalogueOrigine(await ouvrirStockage())
         if (configurationLoisirs) {
           const maintenant = horloge()

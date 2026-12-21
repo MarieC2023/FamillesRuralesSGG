@@ -44,6 +44,13 @@ async function ouvrir(t, moteur) {
   t.after(() => ws.close())
   let compteur = 0
   function envoyer(method, params = {}) {
+    if (method === 'Page.navigate' || method === 'browsingContext.navigate') {
+      const cible = new URL(params.url)
+      const local = cible.protocol === 'http:' && cible.hostname === '127.0.0.1' &&
+        cible.port !== '' && cible.port !== '4188' && !cible.username && !cible.password
+      assert(local || !firefox && cible.href === 'chrome://settings/appearance',
+        'Navigation automatique hors du banc local jetable')
+    }
     const id = ++compteur
     return new Promise((ok, non) => {
       const delai = setTimeout(() => {
@@ -93,6 +100,17 @@ async function ouvrir(t, moteur) {
     taille: (width, height) => firefox ? envoyer('browsingContext.setViewport', { context, viewport: { width, height } }) :
       envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
     touche,
+    async clic(x, y) {
+      if (firefox) {
+        await envoyer('input.performActions', { context, actions: [{ type: 'pointer', id: 'souris',
+          parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x, y },
+            { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] })
+        return
+      }
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+      }
+    },
     toucheTab: () => touche('Tab'),
     async evaluer(expression, attendrePromesse = false) {
       const res = firefox ? await envoyer('script.evaluate', { target: { context }, expression, awaitPromise: attendrePromesse }) :
@@ -100,13 +118,7 @@ async function ouvrir(t, moteur) {
       if (res.type === 'exception' || res.exceptionDetails) throw new Error('Évaluation locale refusée')
       return res.result.value
     },
-    async capture(nom) {
-      const dossier = process.env.FR_CAPTURES_AUTH
-      if (!dossier) return
-      const { data } = firefox ? await envoyer('browsingContext.captureScreenshot', { context }) :
-        await envoyer('Page.captureScreenshot', { format: 'png' })
-      await writeFile(join(dossier, moteur + '-' + nom + '.png'), Buffer.from(data, 'base64'))
-    }
+    async capture() { /* Captures suspendues pour tous les scénarios automatisés. */ }
   }
 }
 

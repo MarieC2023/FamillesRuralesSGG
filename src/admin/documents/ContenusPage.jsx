@@ -23,7 +23,7 @@ function CarteEspace({ titre, contenus, publies, visuel, annexes, cible, histori
   const [ordreOuvert, setOrdreOuvert] = useState(false)
   const documentsOrdonnables = publies.filter(doc => !doc.slot)
   const documentsEnLigne = historique ? [{ ...cible, id: 'historique-' + cible.category, title: titre, publie: true }] : publies
-  return <section className="gestion-carte gestion-espace-document" aria-label={titre}>
+  return <section className="gestion-carte gestion-espace-document" aria-label={titre} data-vide={!indisponible && !documentsEnLigne.length}>
     <div className="gestion-espace-entete">
       <h2>{titre}</h2>
       {cible && <button type="button" className="gestion-crayon" aria-label={'Modifier · ' + titre} title={'Modifier · ' + titre}
@@ -35,7 +35,7 @@ function CarteEspace({ titre, contenus, publies, visuel, annexes, cible, histori
     <div className="gestion-espace-visuel">{visuel}</div>
     {indisponible ? <p role="status">Le visuel public est momentanément indisponible.</p> :
         documentsEnLigne.length ? <LignesDocuments ouvrir={ouvrir} documents={documentsEnLigne} vue="publie" crayons={publies.length > 1} /> :
-          ouvrable && <p>Aucun contenu en ligne. <button type="button" onClick={ajouter}>Ajouter</button></p>}
+          <p>Aucun contenu en ligne. {ouvrable && <button type="button" onClick={ajouter}>Ajouter</button>}</p>}
     {annexes?.length > 0 && <ul aria-label="Annexes">
       {annexes.map(({ href }, index) => <li key={href}><a href={href} download>Annexe {index + 1}</a></li>)}
     </ul>}

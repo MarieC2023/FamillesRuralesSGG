@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import logo from '@/assets/logo.png'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import ChampMotDePasse from './ChampMotDePasse.jsx'
+import useFermetureModale from './useFermetureModale.js'
 import './connexion.css'
 
 const ConfigurationTotp = lazy(() => import('./ConfigurationTotp.jsx'))
@@ -17,7 +18,6 @@ const actions = {
 
 export default function Connexion({ authentifier, surConnexion, surFermeture, messageErreur }) {
   const dialogue = useRef(null)
-  const titre = useRef(null)
   const traitement = useRef(null)
   const [etape, setEtape] = useState('connexion')
   const [configuration, setConfiguration] = useState(null)
@@ -25,13 +25,45 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
   const [valeur, setValeur] = useState('')
   const [attente, setAttente] = useState(false)
   const [erreur, setErreur] = useState('')
+  const [echeance, setEcheance] = useState(0)
+  const [secondes, setSecondes] = useState(0)
+
+  useEffect(() => {
+    if (!echeance) return
+    let minuteur
+    function afficher() {
+      const reste = Math.max(0, Math.ceil((echeance - performance.now()) / 1000))
+      setSecondes(reste)
+      if (reste > 0) minuteur = window.setTimeout(afficher, Math.max(1, echeance - performance.now() - (reste - 1) * 1000))
+    }
+    afficher()
+    document.addEventListener('visibilitychange', afficherAuRetour)
+    function afficherAuRetour() {
+      window.clearTimeout(minuteur)
+      afficher()
+    }
+    return () => { window.clearTimeout(minuteur); document.removeEventListener('visibilitychange', afficherAuRetour) }
+  }, [echeance])
 
   useEffect(() => {
     const element = dialogue.current
     if (!element.open) element.showModal()
-    return () => traitement.current?.abort()
+    return () => {
+      traitement.current?.abort()
+      element.close()
+    }
   }, [])
-  useEffect(() => { titre.current?.focus() }, [etape])
+  useEffect(() => {
+    if (attente) return
+    const selecteur = {
+      connexion: '#identifiant', enrollement: '#mot-de-passe',
+      totp: '#code-connexion', verification: '#code-connexion',
+      aide: '.secondaire', secours: '.principal'
+    }[etape]
+    dialogue.current?.querySelector(selecteur)?.focus()
+  }, [attente, etape])
+
+  const interactions = useFermetureModale(fermer)
 
   function changerEtape(suivante) {
     setEtape(suivante)
@@ -41,7 +73,7 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
 
   async function soumettre(evenement) {
     evenement.preventDefault()
-    if (traitement.current) return
+    if (traitement.current || performance.now() < echeance) return
     const controleur = new AbortController()
     traitement.current = controleur
     setAttente(true)
@@ -61,7 +93,12 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
         changerEtape(resultat.configuration ? 'verification' : resultat.etape)
       }
     } catch (echec) {
-      if (!controleur.signal.aborted) setErreur(messageErreur(echec))
+      if (!controleur.signal.aborted) {
+        if (echec?.statut === 429 && Number.isFinite(echec.delai) && echec.delai > 0) {
+          setSecondes(Math.ceil(echec.delai))
+          setEcheance(performance.now() + echec.delai * 1000)
+        } else setErreur(messageErreur(echec))
+      }
     } finally {
       traitement.current = null
       if (!controleur.signal.aborted) setAttente(false)
@@ -69,15 +106,15 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
   }
 
   function fermer() {
-    traitement.current?.abort()
+    if (traitement.current) return
     setConfiguration(null)
     surFermeture()
   }
 
-  return <dialog className="gestion-connexion" ref={dialogue} aria-labelledby="titre-connexion" onClose={fermer}>
-    <button type="button" className="fermer" aria-label="Fermer" onClick={() => dialogue.current.close()}>×</button>
+  return <dialog className="gestion-connexion" ref={dialogue} aria-labelledby="titre-connexion" {...interactions}>
+    <button type="button" className="fermer" aria-label="Fermer" disabled={attente} onClick={fermer}>×</button>
     <img className="logo-modale" src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" />
-    <h2 id="titre-connexion" ref={titre} tabIndex={-1}>{titres[etape]}</h2>
+    <h2 id="titre-connexion">{titres[etape]}</h2>
     {etape === 'secours' ? <>
       <p className="progression-auth">Étape 3 sur 3</p>
       <p>La double authentification est activée. Conservez ces codes dans un endroit sûr et séparé de votre téléphone.</p>
@@ -115,9 +152,10 @@ export default function Connexion({ authentifier, surConnexion, surFermeture, me
             <ChampMotDePasse key={etape + String(attente)} id="mot-de-passe" autoComplete="current-password"
               value={valeur} onChange={event => setValeur(event.target.value)} required />
           </>}
-          <ActionPrincipale type="submit" className="principal">{actions[etape]}</ActionPrincipale>
+          <ActionPrincipale type="submit" className="principal" disabled={secondes > 0}>{actions[etape]}</ActionPrincipale>
         </fieldset>
         {attente && <p role="status">Vérification en cours…</p>}
+        {secondes > 0 && <p className="erreur" role="timer">{messageErreur({ statut: 429, delai: secondes })}</p>}
         {erreur && <p className="erreur" role="alert">{erreur}</p>}
       </form>
       {etape === 'connexion' && <button type="button" className="lien-aide" onClick={() => changerEtape('aide')}>Accès perdu ?</button>}

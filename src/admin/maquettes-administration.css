@@ -80,7 +80,7 @@
 }
 @media (min-width: 992px) {
   .gestion-cartes-documentaires .gestion-espace-entete { min-height: 3.75rem; }
-  .gestion-cartes-documentaires:has(.gestion-espace-visuel img) .gestion-espace-visuel {
+  .gestion-cartes-documentaires:has(.gestion-espace-visuel img) .gestion-espace-document:not([data-vide="true"]) .gestion-espace-visuel {
     display: grid;
     min-height: 12rem;
   }
@@ -205,3 +205,73 @@
   .gestion-marque > span { border-inline-start: 0; padding-inline-start: 0; }
   .gestion-commandes { margin-inline-start: auto; }
 }
+@media (max-width: 767px) {
+  .gestion-comptes .gestion-filtres { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .gestion-comptes .gestion-table-defilement { overflow: visible; border: 0; }
+  .gestion-comptes .gestion-table { display: block; min-width: 0; background: transparent; }
+  .gestion-comptes .gestion-table thead {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  .gestion-comptes .gestion-table tbody { display: grid; gap: .75rem; min-width: 0; }
+  .gestion-comptes .gestion-table tbody tr {
+    display: grid; min-width: 0; border: 1px solid var(--gestion-ligne); border-radius: 12px;
+    background: var(--gestion-surface); padding: .5rem;
+  }
+  .gestion-comptes .gestion-table :is(td, th) { min-width: 0; overflow-wrap: anywhere; padding: .35rem .5rem; }
+  .gestion-comptes .gestion-table td::before { content: attr(data-libelle); display: block; font-weight: 700; }
+  .gestion-comptes .gestion-identite > span:last-child { min-width: 0; }
+  .gestion-comptes .gestion-commandes-compte { align-items: stretch; margin-top: .35rem; }
+  .gestion-comptes .gestion-commandes-compte button { flex: 1 1 8rem; }
+  .gestion-comptes .fr-admin-revelation { overflow-wrap: anywhere; }
+}
+.gestion-espace-document[data-vide="true"] { align-self: start; }
+.gestion-panneau-entete { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.gestion-panneau-entete h2 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+.gestion-panneau .gestion-panneau-fermer {
+  display: grid; place-items: center; flex: 0 0 44px; inline-size: 44px; block-size: 44px;
+  padding: 0; border: 0; border-radius: .5rem; background: transparent; color: inherit; font-size: 1.45rem;
+}
+.gestion-panneau .gestion-panneau-fermer:hover { background: rgb(0 0 0 / 6%); }
+.gestion-comptes .gestion-statut[data-etat="actif"] { white-space: nowrap; overflow-wrap: normal; }
+.gestion-espaces-compte summary { cursor: pointer; font-size: .9rem; }
+.gestion-espaces-compte ul { padding-inline-start: 1.25rem; margin-block: .35rem; }
+.gestion-entree-publique { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
+.gestion-entree-publique > section { width: min(100%, 32rem); padding: clamp(1.25rem, 4vw, 2.5rem); }
+.gestion-entree-publique img { max-width: min(10rem, 100%); max-height: 7rem; object-fit: contain; }
+.gestion-entree-publique h1 { margin-block: 1rem .75rem; }
+.gestion-entree-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.editorial-modale { width: min(60rem, calc(100vw - 1.5rem)); }
+.gestion-indicateur-stockage { display: grid; gap: .25rem; }
+.gestion-indicateur-stockage p { margin: 0; line-height: 1.35; }
+.gestion-indicateur-stockage strong { font-weight: 750; }
+.gestion-indicateur-stockage progress { width: 100%; height: 1.15rem; accent-color: var(--fr-stockage-barre, #34764d); }
+.gestion-indicateur-stockage[data-seuil="vigilance"] { --fr-stockage-barre: #ab5400; }
+.gestion-indicateur-stockage[data-seuil="alerte"] { --fr-stockage-barre: #b82028; }
+.gestion-indicateur-stockage[data-seuil="critique"] { --fr-stockage-barre: #771322; }
+.editorial-page-en-place { max-width: 100%; }
+.editorial-page-en-place .bloc-texte-benevoles .image-col.multi-image { gap: 1rem; }
+.editorial-page-en-place .editorial-section-en-place { margin-block-end: .75rem; }
+.editorial-page-en-place .editorial-contact { padding-inline-end: 0; }
+.editorial-section-en-place, .editorial-image-en-place, .editorial-contact { position: relative; }
+.editorial-section-en-place, .editorial-contact { padding-inline-end: 2.75rem; }
+.editorial-section-en-place > h1 { margin-inline-start: 2.75rem; }
+.editorial-crayon { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 1; }
+.editorial-crayon button { display: grid; place-items: center; min-width: 2.5rem; min-height: 2.5rem; border: 1px solid currentColor; border-radius: .5rem; background: #fff; color: #295772; }
+.editorial-image-en-place { width: 100%; margin: 0; }
+.editorial-page-en-place .image-col, .editorial-page-en-place .texte-col { min-width: 0; }
+.editorial-page-en-place .texte-col { overflow-wrap: anywhere; }
+.editorial-image-en-place img { width: 100%; object-fit: contain; }
+.editorial-masque { font-size: .85rem; font-weight: 700; }
+.editorial-apercu-image { display: block; width: 100%; max-height: 22rem; object-fit: contain; }
+.editorial-depot-image { display: block; border: 1px dashed currentColor; padding: 1rem; border-radius: .5rem; }
+.editorial-depot-image input { margin-top: .5rem; }
+.editorial-outils .form-select { width: auto; max-width: 100%; }
+.editorial-outils button { min-inline-size: 2.5rem; min-block-size: 2.5rem; }
+.editorial-outils, .editorial-etats { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.editorial-saisie {
+  min-height: 12rem; margin-block: .75rem; padding: 1rem; border: 1px solid currentColor;
+  border-radius: .5rem; background: white; overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.editorial-saisie:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.editorial-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; }
+.editorial-sections li { min-width: 0; overflow-wrap: anywhere; }

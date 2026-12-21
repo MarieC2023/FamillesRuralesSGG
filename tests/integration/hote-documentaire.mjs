@@ -9,7 +9,7 @@ const types = Object.freeze({ '.html': 'text/html; charset=utf-8', '.js': 'text/
   '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' })
 
-export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = false, compositionLocale = false }) {
+export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = false, compositionLocale = false, secoursPublic = false }) {
   const dist = resolve(racine)
   return createServer(async (entrant, sortant) => {
     try {
@@ -22,6 +22,18 @@ export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = 
       const chemin = decodeURIComponent(url.pathname)
       if (/[\\%\u0000-\u001f]/u.test(chemin)) return sortant.writeHead(404).end()
       const protege = /^\/(?:api|docs)(?:\/|$)/i.test(chemin)
+      if (secoursPublic) {
+        sortant.setHeader('Cache-Control', 'no-store')
+        sortant.setHeader('X-Content-Type-Options', 'nosniff')
+        if (!['GET', 'HEAD'].includes(entrant.method)) {
+          return sortant.writeHead(503, { 'Content-Type': 'application/json' }).end('{"erreur":"ECRITURES_SUSPENDUES"}')
+        }
+        if (/^\/administration(?:\/|$)/i.test(chemin)) {
+          const message = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Espace de gestion temporairement indisponible</title></head><body><main><h1>Espace de gestion temporairement indisponible</h1><p>Le site reste consultable pendant cette intervention.</p><a href="/">Retour au site public</a></main></body></html>'
+          return sortant.writeHead(503, { 'Content-Type': types['.html'] }).end(entrant.method === 'HEAD' ? undefined : message)
+        }
+        if (protege && !/^\/(?:api\/documents|docs)(?:\/|$)/.test(chemin)) return sortant.writeHead(403).end()
+      }
       if (protege) {
         if (chemin !== url.pathname) return sortant.writeHead(404).end()
         const options = { method: entrant.method, headers: entrant.headers }
@@ -47,7 +59,8 @@ export function creerHoteDocumentaire({ routes, racine, auth, cataloguePublic = 
       const entree = await stat(fichier).catch(() => null)
       if (!entree?.isFile()) return sortant.writeHead(404).end()
       if ((cataloguePublic || compositionLocale) && fichier === resolve(dist, 'index.html')) {
-        const html = (await readFile(fichier, 'utf8')).replace('</head>', (cataloguePublic ? '<meta name="catalogue-public" content="actif">' : '') +
+        const source = await readFile(fichier, 'utf8')
+        const html = source.replace('</head>', (cataloguePublic && !source.includes('name="catalogue-public"') ? '<meta name="catalogue-public" content="actif">' : '') +
           (compositionLocale ? '<meta name="composition-locale" content="active">' : '') + '</head>')
         sortant.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(html), 'X-Content-Type-Options': 'nosniff' })
         return sortant.end(entrant.method === 'HEAD' ? undefined : html)

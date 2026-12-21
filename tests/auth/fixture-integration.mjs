@@ -10,9 +10,10 @@ export const id = '00000000-0000-4000-8000-000000000022'
 export const password = 'Mot de passe fictif du lot 04'
 const env = { APP_ENV: 'recette', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }
 
-export async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxIp = 10, apresPlugin, comptesExemple = false } = {}) {
+export async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxIp = 10, apresPlugin, comptesExemple = false, permissionsPersonnalisees = false } = {}) {
   const date = new Date()
   const profil = { user_id: id, nom: 'Compte de qualification', role, etat: 'actif', revision_acces: 0, enrollement_requis: enrollement }
+  if (permissionsPersonnalisees) Object.assign(profil, { espaces_gestion: [], permissions_v2: true })
   const data = {
     user: [{ id, name: 'Compte de test', email: 'compte@example.invalid', emailVerified: false,
       username: 'test_compte', displayUsername: 'test_compte', twoFactorEnabled: false, createdAt: date, updatedAt: date }],
@@ -47,6 +48,12 @@ export async function histoire(role, { enrollement = false, totpSecondes = 60, t
     if (texte === 'BEGIN' || texte === 'COMMIT' || texte === 'ROLLBACK' || texte.startsWith('SET LOCAL') ||
         texte.includes('pg_advisory_xact_lock') || texte.startsWith('DELETE FROM app_auth.compteur_connexion')) return lignes()
     if (texte.startsWith('SELECT pg_catalog.clock_timestamp() AS maintenant')) return lignes({ maintenant: new Date() })
+    if (texte.startsWith('UPDATE app_auth.compteur_connexion SET tentatives = ARRAY(')) {
+      const dates = compteurs.get(cle(params))
+      const position = dates?.findIndex(date => Number(date) === Number(params[2])) ?? -1
+      if (position >= 0) dates.splice(position, 1)
+      return lignes()
+    }
     if (texte.startsWith('SELECT tentatives')) {
       const dates = compteurs.get(cle(params))
       return dates ? lignes({ tentatives: dates }) : lignes()

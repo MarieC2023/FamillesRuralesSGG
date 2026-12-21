@@ -34,7 +34,7 @@ export function etatFenetre(tentatives, maintenant, politique) {
   return { admis, attente, conservees }
 }
 
-export async function reserverTentative(pool, config, criteres) {
+export async function reserverTentative(pool, config, criteres, { tracer = false } = {}) {
   return dansTransaction(pool, async client => {
     await client.query("SET LOCAL lock_timeout = '2s'")
     await client.query("SET LOCAL statement_timeout = '4s'")
@@ -79,6 +79,24 @@ export async function reserverTentative(pool, config, criteres) {
           tentatives = excluded.tentatives, expire_le = excluded.expire_le
       `, [admission.dimension, admission.empreinte, dates, expire])
     }
-    return { admis: true, attente: 0 }
+    return { admis: true, attente: 0, ...(tracer && { maintenant,
+      compteurs: admissions.map(({ dimension, empreinte }) => ({ dimension, empreinte })) }) }
+  })
+}
+
+export async function confirmerTentative(pool, admission) {
+  await dansTransaction(pool, async client => {
+    await client.query("SET LOCAL lock_timeout = '2s'")
+    await client.query("SET LOCAL statement_timeout = '4s'")
+    await client.query('SELECT pg_catalog.pg_advisory_xact_lock(46821, 4)')
+    for (const { dimension, empreinte } of admission.compteurs) {
+      await client.query(`
+        UPDATE app_auth.compteur_connexion SET tentatives = ARRAY(
+          SELECT instant FROM unnest(tentatives) WITH ORDINALITY AS reservation(instant, position)
+          WHERE position <> array_position(tentatives, $3::timestamptz) ORDER BY position
+        )
+        WHERE dimension = $1 AND empreinte = $2 AND $3::timestamptz = ANY(tentatives)
+      `, [dimension, empreinte, admission.maintenant])
+    }
   })
 }

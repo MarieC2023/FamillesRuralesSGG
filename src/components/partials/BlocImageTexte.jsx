@@ -20,7 +20,7 @@ const processChildren = (children) => {
   });
 };
 
-const BlocImageTexte = ({ imageSrc, imageAlt, children, imageLeft = true, className = "" }) => {
+const BlocImageTexte = ({ imageSrc, imageAlt, children, contenuImages, imageLeft = true, className = "" }) => {
   const isMultipleImages = Array.isArray(imageSrc);
 
   return (
@@ -29,20 +29,20 @@ const BlocImageTexte = ({ imageSrc, imageAlt, children, imageLeft = true, classN
         imageLeft ? 'flex-row' : 'flex-row-reverse'
       } ${className}`}
     >
-      <div className={`image-col ${isMultipleImages ? 'multi-image' : ''}`}>
-        {isMultipleImages ? (
+      {(contenuImages || !isMultipleImages || imageSrc.length > 0) && <div className={`image-col ${isMultipleImages ? 'multi-image' : ''}`}>
+        {contenuImages ?? (isMultipleImages ? (
           imageSrc.map((src, index) => (
             <img
               key={index}
               src={src}
-              alt={`${imageAlt} ${index + 1}`}
+              alt={Array.isArray(imageAlt) ? imageAlt[index] : `${imageAlt} ${index + 1}`}
               className="img-multiple"
             />
           ))
         ) : (
           <img src={imageSrc} alt={imageAlt} />
-        )}
-      </div>
+        ))}
+      </div>}
 
       <div className="texte-col">
         {processChildren(children)}

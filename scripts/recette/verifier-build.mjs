@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { pathToFileURL } from 'node:url'
 
 const dist = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + sep) : new URL('../../dist/', import.meta.url)
@@ -24,10 +25,17 @@ const fichiers = readdirSync(dist, { recursive: true })
 const html = readFileSync(new URL('index.html', dist), 'utf8')
 assert.equal(html.includes('<meta name="catalogue-public" content="actif">'), preview)
 if (preview) assert(!fichiers.some(chemin => /(?:^|\/)docs(?:\/|$)|\.pdf$/i.test(chemin.replaceAll('\\', '/'))))
+if (preview) {
+  const noms = new Set(equipeHistorique.map(fiche => 'assets/' + fiche.image))
+  assert(!fichiers.some(chemin => noms.has(chemin.replaceAll('\\', '/'))), 'Portrait historique exposé')
+}
 const prive = /DATABASE_URL|BLOB_RECETTE_READ_WRITE_TOKEN|FR_DOCUMENT_SESSION_KEY|APP_ENV|SCRAM-SHA-256-PLUS|api\/recette-(?:neon|blob)|direction-demo|Demo-Familles-2026|test_compte|Essai React sur données synthétiques/
 assert(!fichiers.some(p => /(?:^|[/\\])(?:api|scripts|server|recette)(?:[/\\]|$)/.test(p)))
 for (const fichier of fichiers.filter(p => /\.(?:html|js|css)$/.test(p))) {
-  assert.doesNotMatch(readFileSync(new URL(fichier.replaceAll('\\', '/'), dist), 'utf8'), prive, fichier)
+  const contenu = readFileSync(new URL(fichier.replaceAll('\\', '/'), dist), 'utf8')
+  assert.doesNotMatch(contenu, prive, fichier)
+  if (preview) assert(!equipeHistorique.some(fiche => contenu.includes(fiche.image) ||
+    (fiche.presentation && contenu.includes(fiche.presentation))), 'Données historiques de l’équipe dans ' + fichier)
 }
 
 const { rewrites: [rewrite], functions } = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))

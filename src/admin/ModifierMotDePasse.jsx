@@ -30,7 +30,7 @@ export default function ModifierMotDePasse({ fermer, confirmer }) {
     } finally { setAttente(false) }
   }
 
-  return <ModaleGestion titre="Modifier mon mot de passe" icone="compte" fermer={fermer} attente={attente}>
+  return <ModaleGestion titre="Modifier mon mot de passe" icone="compte" fermer={fermer} attente={attente} protegerSaisie>
     <p>Après enregistrement, reconnectez-vous avec votre nouveau mot de passe. Les autres sessions seront fermées.</p>
     <form onSubmit={soumettre} aria-busy={attente}>
       <fieldset disabled={attente}>

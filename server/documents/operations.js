@@ -260,7 +260,7 @@ function appliquer(catalogue, intention, document, acteur, operationId, maintena
   return document
 }
 
-export async function executerIntention(stockage, { commande, acteur, operationId, maintenant, autoriser, scopeKey, exigerVisuel = false }) {
+export async function executerIntention(stockage, { commande, acteur, operationId, maintenant, autoriser, autoriserDestination = () => true, scopeKey, exigerVisuel = false }) {
   const instant = exigerInstant(maintenant)
   exiger(uuidValide(acteur) && uuidValide(operationId) && typeof autoriser === 'function', 'AUTORISATION_REQUISE')
   const intention = intentionNormalisee(commande, scopeKey)
@@ -271,10 +271,12 @@ export async function executerIntention(stockage, { commande, acteur, operationI
     const document = catalogue.documents[documentId]
     const categorie = document?.category ?? intention.category
     exiger(categorie && await autoriser({ action, acteur, documentId, categorie, slot:document?.slot }) === true, 'DOCUMENT_INDISPONIBLE')
+    const destinations = document?.emplacements ?? (intention.rubrique ? [intention.rubrique] : [])
+    for (const id of destinations) exiger(await autoriserDestination(id), 'DOCUMENT_INDISPONIBLE')
     return document
   }
 
-  let cible, emplacement
+  let cible, emplacement, destinationsCourantes
   return modifierCatalogue(stockage, {
     maintenant,
     async preparer(catalogue) {
@@ -284,6 +286,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
 
       cible = document?.category ?? intention.category
       emplacement = document?.slot
+      destinationsCourantes = document?.emplacements ?? (intention.rubrique ? [intention.rubrique] : [])
       exiger(action !== 'publier' || document?.emplacements?.length !== 0, 'DESTINATION_PUBLIQUE_REQUISE')
       if (exigerVisuel && action === 'publier') {
         if ((categoriesVisuelles.includes(cible) || cible === 'restauration.fermetures') && document?.draft?.fileId) {
@@ -305,6 +308,7 @@ export async function executerIntention(stockage, { commande, acteur, operationI
     },
     async avantEcriture() {
       exiger(await autoriser({ action, acteur, documentId, categorie: cible, slot:emplacement }) === true, 'DOCUMENT_INDISPONIBLE')
+      for (const id of destinationsCourantes) exiger(await autoriserDestination(id), 'DOCUMENT_INDISPONIBLE')
     },
     async reconcilier(catalogue) {
       await verifierAcces(catalogue)
@@ -337,7 +341,7 @@ export function suiviOperation({ intention, acteur, operationId, instant }) {
 }
 
 export async function reordonnerCategorie(stockage, options) {
-  const { categorie, categoryRevision, documentIds, acteur, operationId, maintenant, autoriser, espace } = options
+  const { categorie, categoryRevision, documentIds, acteur, operationId, maintenant, autoriser, espace, autoriserDestination = () => true } = options
   const instant = exigerInstant(maintenant)
   exiger(categorieConnue(categorie) && Number.isSafeInteger(categoryRevision) && categoryRevision >= 0 &&
     Array.isArray(documentIds) && documentIds.every(uuidValide) && new Set(documentIds).size === documentIds.length &&
@@ -350,6 +354,7 @@ export async function reordonnerCategorie(stockage, options) {
   const rangs = new Map(intention.documentIds.map((id, rang) => [id, rang]))
   let categories = [categorie]
   async function autoriserOrdre() {
+    if (espace && espace !== categorie) exiger(await autoriserDestination(espace), 'DOCUMENT_INDISPONIBLE')
     for (const cible of categories) {
       exiger(await autoriser({ action, acteur, categorie: cible }) === true, 'DOCUMENT_INDISPONIBLE')
     }

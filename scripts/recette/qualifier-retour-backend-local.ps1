@@ -1,8 +1,18 @@
-﻿param([switch]$AuthStricte)
+﻿param([switch]$AuthStricte, [switch]$IntegrationEquipe, [switch]$BancIsole, [switch]$Permissions, [switch]$ConserverConteneur)
 
 $ErrorActionPreference = 'Stop'
+if ($Permissions -and (-not $BancIsole -or -not $IntegrationEquipe)) { throw 'Les permissions exigent le banc isole equipe' }
 $env:GIT_NO_LAZY_FETCH = '1'
-if ((git branch --show-current) -cne 'feature/candidat-consolide-local') { throw 'Branche du candidat requise' }
+if ($BancIsole) {
+  $frRacineGit = (git rev-parse --show-toplevel).Replace('\','/')
+  if ($frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-locale') {
+    if ((git branch --show-current) -cne 'feature/livraison-locale') { throw 'Branche de livraison inattendue' }
+    git merge-base --is-ancestor 30a9b7af194e0836000c8264c31cf1fce6f0e444 HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'La livraison doit conserver le socle qualifie' }
+    if (-not $ConserverConteneur) { throw 'Le banc de livraison exige la conservation du conteneur' }
+  } elseif ($frRacineGit -cnotin @('D:/Marie/FamillesRurales-reprise-technique-isolee', 'D:/Marie/FamillesRurales-corrections-recette-isolee', 'D:/Marie/FamillesRurales-refonte-benevoles-isolee', 'D:/Marie/FamillesRurales-derniers-correctifs-isolee', 'D:/Marie/FamillesRurales-equipe-ergonomie-isolee') -or
+      (git rev-parse HEAD) -cne '30a9b7af194e0836000c8264c31cf1fce6f0e444' -or (git branch --show-current)) { throw 'Snapshot isole inattendu' }
+} elseif ((git branch --show-current) -cne 'feature/candidat-consolide-local') { throw 'Branche du candidat requise' }
 $frSecours = 'c4cc8a228c5df61e11304579d5bdcdd82cddc63c'
 $frDepot = (Get-Location).Path
 $frRacine = Join-Path $env:TEMP ('fr-source-secours-' + [guid]::NewGuid().ToString('N'))
@@ -18,6 +28,21 @@ foreach ($frModule in @('server/documents/montage.js', 'server/auth/http.js')) {
   $frCalcule = git hash-object (Join-Path $frRacine $frModule)
   if ($frCalcule -cne $frAttendu) { throw 'Octets de secours différents du commit épinglé' }
 }
+if ($IntegrationEquipe) {
+  $env:FR_CHROME_LOCAL = 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
+  $env:FR_FIREFOX_LOCAL = 'C:/Program Files (x86)/Mozilla Firefox/firefox.exe'
+  foreach ($frNavigateur in @($env:FR_CHROME_LOCAL, $env:FR_FIREFOX_LOCAL)) {
+    if (-not (Test-Path -LiteralPath $frNavigateur -PathType Leaf)) { throw 'Navigateur local absent' }
+  }
+  $env:FR_CANDIDAT_DIST = Join-Path $frRacine 'dist-connecte'
+  @'
+import { compilerStatiquePreview } from './scripts/recette/marquer-preview.mjs'
+await compilerStatiquePreview({configLoader:'runner', logLevel:'error', outDir:process.env.FR_CANDIDAT_DIST})
+'@ | node --input-type=module
+  if ($LASTEXITCODE -ne 0) { throw 'Build de la fixture connectee en echec' }
+  node scripts/recette/verifier-build.mjs $env:FR_CANDIDAT_DIST --preview
+  if ($LASTEXITCODE -ne 0) { throw 'Artefact statique de la fixture incorrect' }
+}
 $env:FR_SOURCE_SECOURS_BACKEND = $frRacine
 Write-Output "Backend de secours $frSecours, archive locale $frRacine"
 Get-ChildItem Env: | Where-Object { $_.Name -match 'DATABASE|^PG|NEON|BLOB|^FR_.*(DB|PG)' } | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
@@ -26,7 +51,9 @@ if ($env:DOCKER_HOST -or (docker context inspect --format '{{.Endpoints.docker.H
 $frNom = 'fr-retour-backend-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $frAdmin = [guid]::NewGuid().ToString('N')
 $env:POSTGRES_PASSWORD = $frAdmin
-$frId = docker run --detach --rm --pull=never --name $frNom --label 'fr.fixture=retour-backend-jetable' --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:rw,size=512m' --env POSTGRES_PASSWORD $frImage
+$frCycle = @()
+if (-not $ConserverConteneur) { $frCycle = @('--rm') }
+$frId = docker run --detach @frCycle --pull=never --name $frNom --label 'fr.fixture=retour-backend-jetable' --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:rw,size=512m' --env POSTGRES_PASSWORD $frImage
 if ($LASTEXITCODE -ne 0) { throw 'Échec de création de la fixture' }
 $frInspect = @(docker inspect $frId | ConvertFrom-Json)[0]
 if ($frInspect.Name.TrimStart('/') -cne $frNom -or $frInspect.Config.Labels.'fr.fixture' -cne 'retour-backend-jetable' -or $frInspect.Image -cne $frImage -or $frInspect.HostConfig.Tmpfs.'/var/lib/postgresql' -cne 'rw,size=512m') { throw 'Identité inattendue' }
@@ -65,8 +92,54 @@ SqlCloture postgres "ALTER ROLE fr_recette_service PASSWORD '$frService'; ALTER 
 $env:FR_FIXTURE_RETOUR_BACKEND = 'postgres-jetable-verifie'
 Write-Output "Conteneur jetable $frNom $frId, liaison $frLien"
 SqlCloture postgres (Get-Content -Raw -LiteralPath 'db/propositions/gel-preview.sql')
-node --test --test-concurrency=1 tests/integration/verification-retour-backend-postgres.mjs tests/integration/verification-gel-preview-postgres.mjs
+if ($IntegrationEquipe) {
+  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/008_parametres_maintenance.sql')
+  node --test --test-concurrency=1 tests/integration/verification-equipe-maintenance-postgres.mjs tests/integration/verification-gel-preview-postgres.mjs
+} else {
+  node --test --test-concurrency=1 tests/integration/verification-retour-backend-postgres.mjs tests/integration/verification-gel-preview-postgres.mjs
+}
 if ($LASTEXITCODE -ne 0) { throw 'Test de retour arrière en échec' }
+
+if ($Permissions) {
+  $frCompatibilite = Get-Content -Raw -LiteralPath 'db/controles/recette-compatible-consolidee.sql'
+  function EtatCandidatJetable {
+    $frEtat = $frCompatibilite | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d neondb
+    if ($LASTEXITCODE -ne 0) { throw 'Contrôle de compatibilité illisible' }
+    $frEtat
+  }
+  if ((EtatCandidatJetable) -cne 'f') { throw '008 seul ne doit pas autoriser le nouveau serveur' }
+  docker exec $frId pg_dump -U postgres -d neondb -Fc --file=/var/lib/postgresql/avant-permissions.dump
+  if ($LASTEXITCODE -ne 0) { throw 'Sauvegarde pré-migration en échec' }
+  docker exec $frId pg_restore --list /var/lib/postgresql/avant-permissions.dump | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Table des matières de la sauvegarde illisible' }
+  docker exec $frId createdb -U postgres neondb_avant_permissions
+  if ($LASTEXITCODE -ne 0) { throw 'Base jetable avant migration indisponible' }
+  docker exec $frId pg_restore --exit-on-error --single-transaction -U postgres -d neondb_avant_permissions /var/lib/postgresql/avant-permissions.dump
+  if ($LASTEXITCODE -ne 0) { throw 'Restauration pré-migration en échec' }
+
+  $frEmpreinteAvant = @'
+SELECT 'comptes', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY id)::text, '[]'), 'UTF8')) FROM app_auth."user" t
+UNION ALL SELECT 'profils', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY user_id)::text, '[]'), 'UTF8')) FROM app_auth.profil_securite t
+UNION ALL SELECT 'totp', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY id)::text, '[]'), 'UTF8')) FROM app_auth."twoFactor" t
+UNION ALL SELECT 'sessions', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY id)::text, '[]'), 'UTF8')) FROM app_auth.session t
+UNION ALL SELECT 'configuration', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t))::text, '[]'), 'UTF8')) FROM app_auth.parametres_maintenance t
+UNION ALL SELECT 'catalogue', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY revision)::text, '[]'), 'UTF8')) FROM recette_locale.catalogue t
+UNION ALL SELECT 'objets', sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY chemin)::text, '[]'), 'UTF8')) FROM recette_locale.fichier t;
+'@
+  $frSourceAvant = @($frEmpreinteAvant | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d neondb)
+  if ($LASTEXITCODE -ne 0) { throw 'Comparaison de la source pré-migration en échec' }
+  $frCopieAvant = @($frEmpreinteAvant | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d neondb_avant_permissions)
+  if ($LASTEXITCODE -ne 0 -or $frSourceAvant.Count -ne 7 -or (Compare-Object $frSourceAvant $frCopieAvant)) { throw 'Restauration pré-migration incohérente' }
+  'Restauration avant migration vérifiée : sept comparaisons entre la source et la copie.'
+
+  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/009_espaces_gestion.sql')
+  if ((EtatCandidatJetable) -cne 'f') { throw '009 seul ne doit pas autoriser le nouveau serveur' }
+  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/010_permission_benevoles.sql')
+  if ((EtatCandidatJetable) -cne 't') { throw 'Le schéma 008 + 009 + 010 doit autoriser le nouveau serveur' }
+  'Compatibilité SQL contrôlée avant 009, entre 009 et 010 et après 010.'
+  node --test --test-concurrency=1 tests/integration/verification-permissions-postgres.mjs tests/integration/verification-benevoles-postgres.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'Qualification locale des permissions en echec' }
+}
 
 docker exec $frId pg_dump -U postgres -d neondb -Fc --file=/var/lib/postgresql/retour-backend.dump
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la copie logique' }
@@ -85,10 +158,24 @@ UNION ALL SELECT 'journal', md5(jsonb_agg(to_jsonb(j) ORDER BY id)::text) FROM a
 UNION ALL SELECT 'permissions', concat(has_schema_privilege('fr_recette_service', 'app_auth', 'USAGE')::text, ':', has_table_privilege('fr_recette_service', 'app_auth.session','SELECT')::text, ':', has_schema_privilege('fr_recette_preparation', 'app_auth', 'USAGE')::text, ':', has_table_privilege('fr_recette_preparation','app_auth.session','SELECT')::text)
 ORDER BY 1;
 "@
+if ($IntegrationEquipe) {
+  $frPreuve = $frPreuve.Replace("ORDER BY 1;", @'
+UNION ALL SELECT 'maintenance_parametres', md5(jsonb_agg(to_jsonb(p))::text) FROM app_auth.parametres_maintenance p
+UNION ALL SELECT 'maintenance_controles', md5(jsonb_agg(to_jsonb(c))::text) FROM app_auth.controles_maintenance c
+ORDER BY 1;
+'@)
+}
+if ($Permissions) {
+  $frPreuve = $frPreuve.Replace("ORDER BY 1;", @'
+UNION ALL SELECT 'preuves_sessions', md5(jsonb_agg(to_jsonb(p) ORDER BY session_id)::text) FROM app_auth.preuve_session p
+UNION ALL SELECT 'facteurs_totp', md5(jsonb_agg(to_jsonb(t) ORDER BY id)::text) FROM app_auth."twoFactor" t
+ORDER BY 1;
+'@)
+}
 $frAvant = @($frPreuve | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d neondb)
 if ($LASTEXITCODE -ne 0) { throw 'Échec lecture de la source jetable' }
 $frApres = @($frPreuve | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d neondb_secours_copie)
-if ($LASTEXITCODE -ne 0 -or $frAvant.Count -ne 7 -or (Compare-Object $frAvant $frApres)) { throw 'Copie incohérente' }
+if ($LASTEXITCODE -ne 0 -or $frAvant.Count -ne $(if ($Permissions) { 11 } elseif ($IntegrationEquipe) { 9 } else { 7 }) -or (Compare-Object $frAvant $frApres)) { throw 'Copie incohérente' }
 if ($frApres -cnotcontains 'permissions|true:true:false:false') { throw 'Cloisonnement des rôles inattendu' }
 Write-Output 'Restauration locale cohérente : catalogue, objets, comptes, profils, sessions, journal et cloisonnement de la table de sessions.'
 node --test tests/integration/verification-alertes-techniques-postgres.mjs

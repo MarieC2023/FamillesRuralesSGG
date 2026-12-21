@@ -7,7 +7,7 @@ import Footer from '@/components/layout/Footer'
 import Icone from '@/components/partials/Icone'
 
 const icones = { 'Tableau de bord': 'tableau', 'Restauration scolaire': 'repas', 'Centre de loisirs': 'loisirs',
-  'Documents administratifs': 'fichier', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge', 'Journal d’activité': 'fichier' }
+  'Documents administratifs': 'fichier', 'Équipe salariée': 'compte', Bénévoles: 'compte', Corbeille: 'corbeille', Utilisateurs: 'compte', Maintenance: 'horloge', 'Journal d’activité': 'fichier' }
 import './cadre-administration.css'
 import './maquettes-administration.css'
 
@@ -20,6 +20,7 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
   const bouton = useRef(null)
   const navigation = useRef(null)
   const titre = useRef(null)
+  const contenuPanneau = useRef(null)
   const changement = useRef(false)
 
   useEffect(() => {
@@ -30,9 +31,25 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
     if (menu) navigation.current?.querySelector('button')?.focus()
   }, [menu])
 
+  useEffect(() => {
+    if (!panneau) return
+    const controleur = new AbortController()
+    document.addEventListener('pointerdown', event => {
+      if (event.target.closest('dialog[open]') || contenuPanneau.current?.contains(event.target) ||
+          event.target.closest('.gestion-commandes')) return
+      setPanneau('')
+    }, { capture: true, signal: controleur.signal })
+    return () => controleur.abort()
+  }, [panneau])
+
   function fermerMenu() {
     setMenu(false)
     bouton.current?.focus()
+  }
+
+  function fermerPanneau() {
+    document.getElementById('bouton-gestion-' + panneau)?.focus()
+    setPanneau('')
   }
 
   const nonLues = alertes?.filter(alerte => !alerte.lue) ?? []
@@ -40,8 +57,7 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
   return <div className="gestion-cadre" onKeyDown={event => {
     if (event.key === 'Escape' && menu) fermerMenu()
     else if (event.key === 'Escape' && panneau && !event.target.closest('dialog')) {
-      document.getElementById('bouton-gestion-' + panneau)?.focus()
-      setPanneau('')
+      fermerPanneau()
     }
   }}>
     {modifierMotDePasse && <ModifierMotDePasse confirmer={surMotDePasseModifie}
@@ -65,8 +81,12 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
         <button id="bouton-gestion-compte" className="gestion-avatar" aria-label="Mon compte" aria-expanded={panneau === 'compte'}
           onClick={() => setPanneau(panneau === 'compte' ? '' : 'compte')}><span aria-hidden="true">{role[0]}</span></button>
       </div>
-      {panneau && <section className={'gestion-panneau' + (panneau === 'notifications' ? ' gestion-panneau-notifications' : '')} aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
-        <strong>{panneau === 'compte' ? nom || role : 'Notifications'}</strong>
+      {panneau && <section ref={contenuPanneau} id="panneau-gestion" className={'gestion-panneau' + (panneau === 'notifications' ? ' gestion-panneau-notifications' : '')} aria-label={panneau === 'compte' ? 'Mon compte' : 'Notifications'}>
+        <div className="gestion-panneau-entete">
+          <h2>{panneau === 'compte' ? nom || role : 'Notifications'}</h2>
+          <button type="button" className="gestion-panneau-fermer" aria-label="Fermer le panneau"
+            onClick={fermerPanneau}>×</button>
+        </div>
         {panneau === 'compte' && (nom || roleTechnique) && <p>{nom && role}
           {roleTechnique && <><br />Le mot de passe Admin+ suit la procédure de secours technique.</>}</p>}
         {panneau === 'compte' && !roleTechnique && <button type="button" onClick={() => {
@@ -99,7 +119,7 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
             }}><Icone nom={icones[libelle]} /> {libelle}</button></div>)}
         </nav>
         <div className="gestion-accès">
-          <div className="gestion-stockage"><strong>Stockage</strong><p>{stockage}</p></div>
+          <div className="gestion-stockage"><strong>Stockage</strong>{stockage}</div>
           <Link to="/" state={{ depuisAdministration: true }}><Icone nom="accueil" /> Retour au site</Link>
           <button type="button" onClick={surDeconnexion}><Icone nom="sortie" /> Déconnexion</button>
         </div>

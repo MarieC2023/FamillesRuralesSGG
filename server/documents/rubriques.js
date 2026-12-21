@@ -13,21 +13,25 @@ function exiger(condition, code) {
   if (!condition) throw new ErreurDocumentaire(code)
 }
 
-export async function lireRubriques(stockage, autoriser) {
+export async function lireRubriques(stockage, autoriser, { autoriserDocument = () => true, loisirs = true } = {}) {
   exiger(await autoriser(), 'DOCUMENT_INDISPONIBLE')
   const { catalogue } = await lireCatalogueOrigine(stockage)
   exiger(await autoriser(), 'DOCUMENT_INDISPONIBLE')
+  const categories = [...new Set(Object.values(catalogue.documents).map(doc => doc.category))]
+  const autorisees = new Set((await Promise.all(categories.map(async categorie =>
+    await autoriserDocument(categorie) ? categorie : null))).filter(Boolean))
+  exiger(await autoriser(), 'DOCUMENT_INDISPONIBLE')
   return {
-    revision: catalogue.revision, rubriques: catalogue.rubriques ?? {},
-    espaces: listerEspacesLoisirs(catalogue.rubriques, catalogue.espacesLoisirs, lireInscriptionsLoisirs(catalogue)),
+    revision: catalogue.revision, rubriques: loisirs ? catalogue.rubriques ?? {} : {},
+    espaces: loisirs ? listerEspacesLoisirs(catalogue.rubriques, catalogue.espacesLoisirs, lireInscriptionsLoisirs(catalogue)) : [],
     emplacements: Object.fromEntries(Object.entries(catalogue.documents)
-      .filter(([, doc]) => !doc.trash && doc.slot === null && (doc.category === 'administratif' || doc.category.startsWith('loisirs.')))
+      .filter(([, doc]) => autorisees.has(doc.category) && !doc.trash && doc.slot === null && (doc.category === 'administratif' || doc.category.startsWith('loisirs.')))
       .map(([id, doc]) => [id, { titre: (doc.draft ?? doc.current ?? doc.next)?.title ?? '',
         categorie: doc.category, emplacements: appartientAuxInscriptions(doc) ? [inscriptionsLoisirs] : doc.emplacements ?? null }]))
   }
 }
 
-export async function modifierRubriques(stockage, { commande, acteur, operationId, maintenant, autoriser }) {
+export async function modifierRubriques(stockage, { commande, acteur, operationId, maintenant, autoriser, autoriserDocument = () => true, autoriserDestination = () => true }) {
   const { action, revision, rubrique, emplacements, voisin, espaces, suppressions, associations = [] } = commande
   const id = action === 'configurer_espaces' ? operationId : commande.id
   exiger(uuidValide(id) && uuidValide(acteur) && uuidValide(operationId) &&
@@ -76,6 +80,20 @@ export async function modifierRubriques(stockage, { commande, acteur, operationI
       if (precedent) return { changement: false, resultat: precedent }
       exiger(stockage.modeCatalogue === 'v3', 'CATALOGUE_LECTURE_SEULE')
       exiger(revision === catalogue.revision, 'CONFLIT_VERSION')
+      async function verifierDocument(document, destinations = []) {
+        exiger(document && await autoriserDocument(document.category), 'DOCUMENT_INDISPONIBLE')
+        for (const destination of destinations) {
+          exiger(await autoriserDestination(destination), 'DOCUMENT_INDISPONIBLE')
+        }
+      }
+      async function verifierDocumentsTouches(espacesSupprimes, rattachements) {
+        if (!espacesSupprimes.size) return
+        for (const [id, document] of Object.entries(catalogue.documents)) {
+          if (rattachements.has(id) || Object.keys(document.rangsRubriques ?? {}).some(espace => espacesSupprimes.has(espace))) {
+            await verifierDocument(document)
+          }
+        }
+      }
       const rubriques = catalogue.rubriques ??= {}
       let categorie = 'loisirs.ponctuel'
       if (action === 'configurer_espaces') {
@@ -85,8 +103,11 @@ export async function modifierRubriques(stockage, { commande, acteur, operationI
         if (inscriptions) restants.add(inscriptionsLoisirs)
         const espacesSupprimes = new Set(suppressions)
         const rattachements = suppressions.length ? releverRattachements(catalogue, espacesSupprimes) : new Set()
+        await verifierDocumentsTouches(espacesSupprimes, rattachements)
         for (const association of associations) {
-          associer(catalogue.documents[association.document], rubriques, association.emplacements, acteur, maintenant)
+          const document = catalogue.documents[association.document]
+          await verifierDocument(document, [...(document ? emplacementsDocument(document) : []), ...association.emplacements])
+          associer(document, rubriques, association.emplacements, acteur, maintenant)
         }
         for (const suppression of suppressions) {
           if (suppression === inscriptionsLoisirs) {
@@ -121,10 +142,12 @@ export async function modifierRubriques(stockage, { commande, acteur, operationI
       else if (action === 'supprimer_rubrique') {
         exiger(Object.hasOwn(rubriques, id), 'DOCUMENT_INDISPONIBLE')
         const espacesSupprimes = new Set([id])
+        await verifierDocumentsTouches(espacesSupprimes, releverRattachements(catalogue, espacesSupprimes))
         traiterDocumentsDesEspacesSupprimes(catalogue, espacesSupprimes, new Set(), acteur, maintenant)
         supprimerRubrique(catalogue, id)
       } else {
         const document = catalogue.documents[id]
+        await verifierDocument(document, [...(document ? emplacementsDocument(document) : []), ...intention.emplacements])
         associer(document, rubriques, intention.emplacements, acteur, maintenant)
         categorie = document.category
       }

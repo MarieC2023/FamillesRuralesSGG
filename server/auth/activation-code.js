@@ -27,8 +27,8 @@ export async function revoquerActivation(client, titulaire) {
 // Appel interne après la vérification des permissions de gestion du compte.
 export async function emettreActivation(client, cle, titulaire) {
   const { rows:[profil] } = await client.query(`
-    SELECT revision_acces FROM app_auth.profil_securite
-    WHERE user_id = $1 AND etat = 'invite' AND role IN ('ADMIN', 'MANAGER') FOR UPDATE
+    SELECT revision_acces FROM app_auth.profil_securite p
+    WHERE user_id = $1 AND etat = 'invite' AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') IN ('ADMIN', 'MANAGER') FOR UPDATE
   `, [titulaire])
   if (!profil) return null
   const reference = randomUUID()
@@ -49,7 +49,7 @@ async function consulter(client, reference) {
              AND p.etat = 'invite' AS utilisable
     FROM app_auth.code_activation a
     JOIN app_auth.profil_securite p ON p.user_id = a.titulaire_id
-    WHERE a.id = $1 AND p.role IN ('ADMIN','MANAGER')
+    WHERE a.id = $1 AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') IN ('ADMIN','MANAGER')
   `, [reference])
   return activation
 }
@@ -78,7 +78,7 @@ export async function activerAvecCode(pool, { config, cle, ip, reference, code, 
     const { rows:[profil] } = await client.query(`
       SELECT p.user_id, p.revision_acces, u.username FROM app_auth.profil_securite p
       JOIN app_auth."user" u ON u.id = p.user_id
-      WHERE p.user_id = $1 AND p.etat = 'invite' AND p.role IN ('ADMIN','MANAGER') FOR UPDATE OF p
+      WHERE p.user_id = $1 AND p.etat = 'invite' AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') IN ('ADMIN','MANAGER') FOR UPDATE OF p
     `, [activation.titulaire_id])
     if (!profil) return { etat:'invalide' }
     const { rowCount } = await client.query(`

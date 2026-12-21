@@ -129,32 +129,66 @@ export async function chargerConfigCandidatPersistante(stockage) {
   return { ...configCandidat(), authSecret: valeurs[0], limiteSecret: Buffer.from(valeurs[1], 'hex'), cleActivation: Buffer.from(valeurs[2], 'hex') }
 }
 
-export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique, horloge, secours } = {}) {
-  const pool = ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth: true })
-  const stockage = ouvrirPoolPostgresLocal('postgres')
-  const preparations = qualifier && ouvrirPoolPostgresLocal()
-  async function fermerPools() { await Promise.all([pool.end(), stockage.end(), preparations?.end()]) }
+export async function initialiserEquipeSurCatalogueExistant({ horloge = () => new Date().toISOString(), recetteManuelle = false } = {}) {
+  const pool = ouvrirPoolPostgresLocal('postgres', { recetteManuelle })
+  try {
+    const { rows: [preuve] } = await pool.query(
+      "SELECT to_regclass('recette_locale.catalogue') IS NOT NULL AND to_regclass('recette_locale.fichier') IS NOT NULL AS fixture")
+    assert.equal(preuve.fixture, true, 'Catalogue de recette existant requis')
+    const stockage = await ouvrirStockage(pool, null, null, 'v3', horloge, false)
+    const { initialiserEquipe } = await import('../../server/documents/equipe.js')
+    const { lireSourcesEquipeHistorique, ouvrirOptimiseurPortraitLocal } = await import('../../scripts/documents/portraits-equipe-locaux.mjs')
+    return await initialiserEquipe(stockage, { sources: await lireSourcesEquipeHistorique(),
+      acteur: '00000000-0000-4000-8000-000000000221', scopeKey: '9'.repeat(64),
+      horloge, autoriser: async () => true, optimiser: await ouvrirOptimiseurPortraitLocal() })
+  } finally { await pool.end() }
+}
+
+export async function lancerCandidatPostgresLocal({ config, port = 0, persistant = false, qualifier, racineStatique, horloge, secours, equipe = false, lectureSeuleEquipe = false, portsMaintenance, optimiserPortrait, recetteManuelle = false, secoursPublic = false, baseExistante = false } = {}) {
+  assert(recetteManuelle ? port === 4188 : port !== 4188, 'Le port 4188 est réservé à la recette manuelle')
+  assert(!secoursPublic || persistant && !secours && !equipe, 'Secours public exclusivement sur catalogue existant')
+  const pool = !secoursPublic && ouvrirPoolPostgresLocal('fr_recette_service', { schemaAuth: true, recetteManuelle })
+  const stockage = ouvrirPoolPostgresLocal('postgres', { recetteManuelle, lectureSeule: secoursPublic })
+  const preparations = !secoursPublic && qualifier && ouvrirPoolPostgresLocal('fr_recette_preparation', { recetteManuelle })
+  async function fermerPools() { await Promise.all([pool && pool.end(), stockage.end(), preparations && preparations.end()]) }
   try {
     const preuve = await stockage.query("SELECT to_regnamespace('recette_locale') IS NOT NULL AS fixture")
     assert.equal(preuve.rows[0].fixture, true, 'Schéma dédié à la qualification locale absent')
-    const configuration = config ?? (persistant ? await chargerConfigCandidatPersistante(stockage) : configCandidat())
-    if (!secours) await installerComptes(pool)
-    const auth = betterAuth(optionsBetterAuth({ pool, origine: configuration.origine, authSecret: configuration.authSecret }))
-    const runtime = { auth, pool, config: configuration }
-    const handler = (secours?.creerPointEntreeAuth ?? creerPointEntreeAuth)({ APP_ENV: 'recette', VERCEL_ENV: 'preview',
-      VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }, () => runtime)
+    let fixtureAuth
+    if (!secoursPublic) {
+      const configuration = config ?? (persistant ? await chargerConfigCandidatPersistante(stockage) : configCandidat())
+      if (!secours && !baseExistante) await installerComptes(pool)
+      const auth = betterAuth(optionsBetterAuth({ pool, origine: configuration.origine, authSecret: configuration.authSecret }))
+      const runtime = { auth, pool, config: configuration }
+      const handler = (secours?.creerPointEntreeAuth ?? creerPointEntreeAuth)({ APP_ENV: 'recette', VERCEL_ENV: 'preview',
+        VERCEL_GIT_COMMIT_REF: 'develop', VERCEL_REGION: 'fra1' }, () => runtime)
+      fixtureAuth = { runtime, handler, journal: [] }
+    }
     const modeCatalogue = persistant ? 'v3' : 'v1'
-    const recette = await lancerRecetteLocale({ port, modeCatalogue: secours ? 'lecture-seule' : modeCatalogue, racineStatique,
+    let portsEquipe
+    if (equipe) {
+      assert(persistant && !secours && process.env.FR_FIXTURE_RETOUR_BACKEND === 'postgres-jetable-verifie', 'Banc équipe jetable dédié requis')
+      const { initialiserEquipe } = await import('../../server/documents/equipe.js')
+      const { lireSourcesEquipeHistorique, ouvrirOptimiseurPortraitLocal } = await import('../../scripts/documents/portraits-equipe-locaux.mjs')
+      const optimiserPortrait = await ouvrirOptimiseurPortraitLocal()
+      portsEquipe = { optimiserPortrait, lectureSeuleEquipe, preparerStockage: async portStockage => {
+        if (lectureSeuleEquipe) return
+        await initialiserEquipe(portStockage, { sources: await lireSourcesEquipeHistorique(),
+          acteur: '00000000-0000-4000-8000-000000000221', scopeKey: '9'.repeat(64),
+          horloge: horloge ?? (() => new Date().toISOString()), autoriser: async () => true, optimiser: optimiserPortrait })
+      } }
+    }
+    const recette = await lancerRecetteLocale({ port, recetteManuelle, modeCatalogue: secours || secoursPublic ? 'lecture-seule' : modeCatalogue, racineStatique, secoursPublic,
       ...(secours && { monter: secours.monterDocuments, suspendreAuth: true }), pdfHistoriques: true, cataloguePublic: true, titresMetier: true, exigerVisuel: true,
       ...(persistant && { horloge: horloge ?? (() => new Date().toISOString()), lireJournal: async () => {
         const { rows } = await stockage.query(`SELECT id, enregistre_le AS at, action, acteur_id AS acteur, cible_id AS cible
           FROM app_auth.journal_securite ORDER BY enregistre_le DESC LIMIT 100`)
         return rows.map(({ at, ...ligne }) => ({ ...ligne, at: at.toISOString() }))
       } }),
-      ...(qualifier && { validateurFichier: qualifier.validerFichier,
+      ...(preparations && { validateurFichier: qualifier.validerFichier,
         deposerPdfLocal: creerDepotPdfLocal(qualifier), compositionLocale: creerCompositionPersistanteLocale(qualifier, preparations) }),
-      fixtureAuth: { runtime, handler, journal: [] },
-      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, modeCatalogue, horloge, !secours) })
+      optimiserPortrait, ...portsEquipe, portsMaintenance, fixtureAuth,
+      ouvrirCatalogue: (initial, octets) => ouvrirStockage(stockage, initial, octets, secoursPublic ? 'lecture-seule' : modeCatalogue, horloge, !secours && !secoursPublic && !baseExistante) })
     async function fermer() {
       await new Promise((resolve, reject) => recette.hote.close(erreur => erreur ? reject(erreur) : resolve()))
       await fermerPools()

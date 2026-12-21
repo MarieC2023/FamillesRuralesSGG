@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { headersPourBetterAuth } from './cookies.js'
-import { accesMetier, peutGererDocuments, ROLES } from './permissions.js'
+import { accesMetier, peutGererDocuments, peutGererEspace, ROLES } from './permissions.js'
 import { lireAcces, sessionFraiche } from './sessions.js'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -23,6 +23,10 @@ export async function contexteDocumentaire(lirePreuve, cle, fraicheurSecondes) {
   return {
     acteur,
     scopeKey,
+    permissionsPersonnalisees: Array.isArray(preuve.espaces_gestion),
+    async sessionValide() {
+      return Boolean(await relirePreuveCourante())
+    },
     async autoriser({ categorie, action, slot }) {
       const actuelle = await relirePreuveCourante()
       return peutGererDocuments(actuelle, [categorie]) &&
@@ -40,8 +44,12 @@ export async function contexteDocumentaire(lirePreuve, cle, fraicheurSecondes) {
       const actuelle = await relirePreuveCourante()
       return peutGererDocuments(actuelle, [categorie])
     },
-    async autoriserMaintenance() {
-      return (await relirePreuveCourante())?.role === ROLES.SUPER_ADMIN
+    async autoriserMaintenance({ fraiche = false } = {}) {
+      const actuelle = await relirePreuveCourante()
+      return actuelle?.role === ROLES.SUPER_ADMIN && (!fraiche || sessionFraiche(actuelle, fraicheurSecondes))
+    },
+    async autoriserEspace(espace) {
+      return peutGererEspace(await relirePreuveCourante(), espace)
     },
     async autoriserDirection() {
       const actuelle = await relirePreuveCourante()

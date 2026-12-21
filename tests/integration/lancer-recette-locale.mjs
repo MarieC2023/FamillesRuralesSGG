@@ -12,12 +12,13 @@ import { pdfVierge, preparerMigrationSynthetique } from '../documents/fixtures-m
 
 const instant = '2026-12-10T13:00:00Z'
 
-export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue, lireJournal,
+export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, recetteManuelle = false, modeCatalogue = 'v1', cataloguePublic = false, catalogueRecupere, horloge = () => instant, validateurFichier, titresMetier = false, pdfHistoriques = false, exigerVisuel = false, deposerPdfLocal, compositionLocale, fixtureAuth, ouvrirCatalogue, lireJournal,
   racineStatique = process.env.FR_CANDIDAT_DIST ?? 'dist', preparerCatalogue,
-  monter = monterDocuments, suspendreAuth = false } = {}) {
+  monter = monterDocuments, suspendreAuth = false, secoursPublic = false, optimiserPortrait, preparerStockage, lectureSeuleEquipe = false, portsMaintenance } = {}) {
+  assert(recetteManuelle ? port === 4188 : port !== 4188, 'Le port 4188 est réservé à la recette manuelle')
   assert(['ADMIN', 'MANAGER', 'SUPER_ADMIN'].includes(role))
   assert(['v1', 'v3', 'lecture-seule'].includes(modeCatalogue))
-  const fixture = fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
+  const fixture = secoursPublic ? null : fixtureAuth ?? await histoire(role, { comptesExemple:true, enrollement:role==='SUPER_ADMIN' })
   const { catalogue, octets } = preparerMigrationSynthetique()
   if (titresMetier && !catalogueRecupere) {
     const titres = {
@@ -63,11 +64,12 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   await preparerCatalogue?.(catalogue, octets)
   const memoire = portMemoire(catalogueRecupere ?? catalogue)
   const stockagePersistant = ouvrirCatalogue && await ouvrirCatalogue(catalogueRecupere ?? catalogue,octets)
+  await preparerStockage?.(stockagePersistant)
   const reference = pdfVierge(2)
   const datesDepots = new Map()
   let origine
   let documents
-  const hote = creerHoteDocumentaire({ racine: racineStatique, cataloguePublic, compositionLocale:Boolean(compositionLocale),
+  const hote = creerHoteDocumentaire({ racine: racineStatique, cataloguePublic, secoursPublic, compositionLocale:Boolean(compositionLocale),
     routes: request => documents(request),
     auth(request) {
       if (suspendreAuth && request.method !== 'GET' && request.method !== 'HEAD') {
@@ -88,13 +90,18 @@ export async function lancerRecetteLocale({ role = 'ADMIN', port = 0, modeCatalo
   })
   hote.listen(port, '127.0.0.1')
   await once(hote, 'listening')
+  if (!recetteManuelle && hote.address().port === 4188) {
+    await new Promise(resolve => hote.close(resolve))
+    throw new Error('Port de recette manuelle attribué au banc automatique')
+  }
   origine = 'http://127.0.0.1:' + hote.address().port
   documents = monter({
-    exigerVisuel, deposerPdfLocal, compositionLocale,
-    lectureSeule: modeCatalogue === 'lecture-seule',
+    exigerVisuel, deposerPdfLocal, compositionLocale, optimiserPortrait,
+    lectureSeule: modeCatalogue === 'lecture-seule' || lectureSeuleEquipe,
     actualiserAlertesEnLecture: modeCatalogue === 'v3',
-    origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture.runtime, horloge,
-    lireEvenementsComptes: lireJournal ?? (async () => fixture.journal.map((action, index) => ({
+    ouvrirPoolMaintenance: () => fixture?.runtime.pool, identiteMaintenance: { environnement: 'local' }, portsMaintenance,
+    origine, cleSession: new Uint8Array(32).fill(7), chargerAuth: () => fixture?.runtime, horloge,
+    lireEvenementsComptes: lireJournal ?? (async () => (fixture?.journal ?? []).map((action, index) => ({
       action, id: id(910 + index), at: instant, acteur: null, cible: null
     }))),
     async validerFichier(contenu) {

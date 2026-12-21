@@ -8,6 +8,7 @@ import { versionsRecuperables } from './versions.js'
 export const politiqueConservationCible = Object.freeze({
   jours: Object.freeze({ precedente: 30, archives: 30, expires: 30, corbeille: 7 }),
   moisJournal: 3,
+  categoriesExpirees: Object.freeze(['restauration.menus', 'loisirs.mercredis', 'loisirs.vacances']),
   categories: Object.freeze({
     'restauration.allergenes': Object.freeze({ validationParticuliere: true }),
     administratif: Object.freeze({ validationParticuliere: true })
@@ -18,7 +19,7 @@ function avantEcheance(date, jours, instant) {
   return exigerInstant(echeanceCalendaireParis(date, jours)) <= instant
 }
 
-export function simulerConservation(catalogue, maintenant, politique = politiqueConservationCible) {
+export function simulerConservation(catalogue, maintenant, politique = politiqueConservationCible, { inclureFichiers = false } = {}) {
   const borne = exigerInstant(maintenant)
   const conserver = catalogue.schemaVersion === 3
   const apresSimulation = { ...catalogue, documents: {} }
@@ -29,6 +30,10 @@ export function simulerConservation(catalogue, maintenant, politique = politique
   const documentsExpires = []
   const octets = ids => [...ids].reduce((total, id) => total + catalogue.files[id].sizeBytes, 0)
   for (const [id, source] of Object.entries(catalogue.documents)) {
+    if (['equipe', 'benevoles'].includes(source.category)) {
+      apresSimulation.documents[id] = source
+      continue
+    }
     const document = source.trash ? source : normaliserPublication(source, maintenant, conserver)
     const versions = versionsArchiveesDocument(source, maintenant, conserver)
     const derniere = versions.reduce((precedente, version) =>
@@ -54,12 +59,16 @@ export function simulerConservation(catalogue, maintenant, politique = politique
       archives.push({
         documentId: id, versionDocument: document.version, id: version.id, categorie: document.category,
         title: version.contenu.title, date: version.remplaceeLe, octets: octets(fichiers),
+        conservationJours: regle?.validationParticuliere ? null : delai,
+        eligibleAu: regle?.validationParticuliere ? null : echeanceCalendaireParis(version.remplaceeLe, delai),
+        motif: regle?.validationParticuliere ? 'validation_categorie' : recuperables.has(version.id) ? 'restaurable' :
+          version === derniere ? 'version_precedente' : 'archive_historique',
         nettoyage: regle?.validationParticuliere ? 'validation_particuliere' : eligible ? 'candidat' : 'conserve'
       })
     }
     apresSimulation.documents[id] = { ...document, anciennesVersions: conservees }
     const courant = document.current
-    if (!regle?.validationParticuliere && !document.slot && !document.trash && !document.withdrawnAt && !document.next &&
+    if (politique.categoriesExpirees.includes(document.category) && !regle?.validationParticuliere && !document.slot && !document.trash && !document.withdrawnAt && !document.next &&
         courant?.endAt && !publicationVisible(document, maintenant) &&
         avantEcheance(courant.endAt, jours.expires, borne)) {
       // Un brouillon distinct reste protégé même lorsque le document public a expiré.
@@ -74,6 +83,7 @@ export function simulerConservation(catalogue, maintenant, politique = politique
   return {
     archives: archives.sort((a, b) => exigerInstant(b.date) - exigerInstant(a.date) || a.id.localeCompare(b.id)),
     octetsArchivesUniques: octets(objetsArchives),
+    ...(inclureFichiers ? { fichiersArchives: objetsArchives } : {}),
     documentsExpires: documentsExpires.sort((a, b) => exigerInstant(a.date) - exigerInstant(b.date) || a.id.localeCompare(b.id)),
     simulation: { archivesEligibles, expiresEligibles: documentsExpires.length, octetsSansAutreReference: octets(objetsSansAutreReference) }
   }

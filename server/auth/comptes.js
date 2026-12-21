@@ -3,22 +3,23 @@ import { DUREE_RECUPERATION_SECONDES } from './limites.js'
 import { accesMetier, peutGererCompte, ROLES } from './permissions.js'
 import { lirePreuveSession } from './sessions.js'
 import { dansTransaction } from './transaction.js'
+import { normaliserEspaces, espacesDuGestionnaire } from '../../shared/espaces-administrables.js'
 import { emettreActivation } from './activation-code.js'
 
 const empreinteJeton = jeton => createHash('sha256').update(jeton, 'utf8').digest()
 export const estJetonRecuperation = valeur => typeof valeur === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(valeur)
 export const estUuid = valeur => typeof valeur === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(valeur)
 
-async function journaliser(client, acteur, cible, action) {
+async function journaliser(client, acteur, cible, action, resultat = 'reussi') {
   await client.query(`
     INSERT INTO app_auth.journal_securite (operation_id, acteur_id, cible_id, action, resultat)
-    VALUES ($1, $2, $3, $4, 'reussi')
-  `, [randomUUID(), acteur, cible, action])
+    VALUES ($1, $2, $3, $4, $5)
+  `, [randomUUID(), acteur, cible, action, resultat])
 }
 
 async function verrouillerProfils(client, ids) {
   const { rows } = await client.query(`
-    SELECT user_id, role, etat, revision_acces FROM app_auth.profil_securite
+    SELECT user_id, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, etat, revision_acces, to_jsonb(p)->'espaces_gestion' AS espaces_gestion FROM app_auth.profil_securite p
     WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE
   `, [ids])
   return rows
@@ -52,13 +53,14 @@ async function emettreJeton(client, acteur, cible, but) {
   return jeton
 }
 
-async function adminDisponible(client, id = null) {
+async function adminDisponible(client, id, personnalise) {
   // Sérialise les créations et promotions ADMIN au sein de la recette.
   await client.query('SELECT pg_catalog.pg_advisory_xact_lock(46821, 40)')
+  const colonne = personnalise ? 'role_metier' : 'role'
   const { rows: [resultat] } = await client.query(`
     SELECT NOT EXISTS (
       SELECT 1 FROM app_auth.profil_securite
-      WHERE role = 'ADMIN' AND ($1::uuid IS NULL OR user_id <> $1)
+      WHERE ${colonne} = 'ADMIN' AND ($1::uuid IS NULL OR user_id <> $1)
     ) AS disponible
   `, [id])
   return resultat.disponible
@@ -74,11 +76,11 @@ export async function listerComptes(pool, session) {
     if (!accesMetier(acteur) || acteur.role === ROLES.MANAGER) return null
     const roles = acteur.role === ROLES.SUPER_ADMIN ? [ROLES.ADMIN, ROLES.MANAGER] : [ROLES.MANAGER]
     const { rows } = await client.query(`
-      SELECT p.user_id AS id, u.username AS identifiant, u.name AS nom, p.role, p.etat, p.revision_acces AS revision
+      SELECT p.user_id AS id, u.username AS identifiant, u.name AS nom, COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') AS role, p.etat, p.revision_acces AS revision, to_jsonb(p)->'espaces_gestion' AS espaces_gestion
       FROM app_auth.profil_securite p JOIN app_auth."user" u ON u.id = p.user_id
-      WHERE p.role = ANY($1::text[]) ORDER BY u.username LIMIT 100
+      WHERE COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') = ANY($1::text[]) ORDER BY u.username LIMIT 100
     `, [roles])
-    return rows
+    return rows.map(({ espaces_gestion, ...compte }) => ({ ...compte, ...(Array.isArray(espaces_gestion) && { espaces: espaces_gestion }) }))
   })
 }
 
@@ -88,17 +90,25 @@ export async function creerCompte(pool, session, compte, cleActivation) {
     const id = randomUUID()
     const acteur = await lirePreuveSession(client, session, { verrouiller: true })
     if (!peutGererCompte(acteur, { user_id: id, role: compte.role })) return null
-    if (compte.role === ROLES.ADMIN && !await adminDisponible(client)) return null
+    const personnalise = Array.isArray(acteur.espaces_gestion)
+    if (compte.role === ROLES.ADMIN && !await adminDisponible(client, null, personnalise)) return null
+    const espaces = compte.role === ROLES.MANAGER ? normaliserEspaces(compte.espaces) : []
+    if (personnalise ? !espaces || (compte.role !== ROLES.MANAGER && compte.espaces !== undefined) : compte.espaces !== undefined) return null
 
     await client.query(`
       INSERT INTO app_auth."user" (id, name, email, "emailVerified", username, "displayUsername")
       VALUES ($1, $2, $3, false, $4, $4)
     `, [id, compte.nom, `${id}@comptes.invalid`, compte.identifiant])
-    await client.query(`
+    if (personnalise) await client.query(`
+      INSERT INTO app_auth.profil_securite (user_id, role_metier, etat, espaces_gestion) VALUES ($1, $2, 'invite', $3)
+    `, [id, compte.role, espaces])
+    else await client.query(`
       INSERT INTO app_auth.profil_securite (user_id, role, etat) VALUES ($1, $2, 'invite')
     `, [id, compte.role])
     const remise = await emettreInvitation(client, acteur.user_id, id, cleActivation)
     await journaliser(client, acteur.user_id, id, 'compte_cree')
+    if (personnalise && espaces.length) await journaliser(client, acteur.user_id, id, 'permissions_modifiees',
+      JSON.stringify({ ajoutes: espaces, retires: [] }))
     return { id, ...remise }
   })
 }
@@ -112,7 +122,7 @@ async function emettreInvitation(client, acteur, id, cleActivation) {
   return { invitation }
 }
 
-export async function agirSurCompte(pool, session, { action, id, role, nom, revision, cleActivation }) {
+export async function agirSurCompte(pool, session, { action, id, role, nom, espaces, revision, cleActivation }) {
   return dansTransaction(pool, async client => {
     const profils = await verrouillerProfils(client, [session.userId, id])
     const cible = profils.find(profil => profil.user_id === id)
@@ -143,21 +153,39 @@ export async function agirSurCompte(pool, session, { action, id, role, nom, revi
     }
 
     let modification
-    if (action === 'desactiver') {
+    let delta
+    const personnalise = Array.isArray(cible.espaces_gestion)
+    if (action === 'permissions') {
+      const nouveaux = normaliserEspaces(espaces)
+      if (!personnalise || cible.role !== ROLES.MANAGER || !nouveaux || revision === undefined) return null
+      const anciens = espacesDuGestionnaire(cible.espaces_gestion)
+      delta = { ajoutes: nouveaux.filter(e => !anciens.includes(e)), retires: anciens.filter(e => !nouveaux.includes(e)) }
+      if (!delta.ajoutes.length && !delta.retires.length) return { ok: true }
+      modification = await client.query('UPDATE app_auth.profil_securite SET espaces_gestion = $2 WHERE user_id = $1', [id, nouveaux])
+    } else if (action === 'desactiver') {
       if (cible.etat === 'desactive') return null
       modification = await client.query("UPDATE app_auth.profil_securite SET etat = 'desactive' WHERE user_id = $1", [id])
     } else if (action === 'role') {
       if (acteur.role !== ROLES.SUPER_ADMIN || !['actif', 'invite'].includes(cible.etat) ||
           ![ROLES.ADMIN, ROLES.MANAGER].includes(role) || role === cible.role ||
-          (role === ROLES.ADMIN && !await adminDisponible(client, id))) return null
-      modification = await client.query('UPDATE app_auth.profil_securite SET role = $2 WHERE user_id = $1', [id, role])
+          (role === ROLES.ADMIN && !await adminDisponible(client, id, personnalise))) return null
+      if (personnalise) {
+        const nouveaux = role === ROLES.MANAGER ? normaliserEspaces(espaces) : []
+        if (!nouveaux || revision === undefined || (role === ROLES.ADMIN && espaces !== undefined)) return null
+        delta = { ajoutes: nouveaux, retires: cible.espaces_gestion }
+        modification = await client.query('UPDATE app_auth.profil_securite SET role_metier = $2, espaces_gestion = $3 WHERE user_id = $1', [id, role, nouveaux])
+      } else {
+        if (espaces !== undefined) return null
+        modification = await client.query('UPDATE app_auth.profil_securite SET role = $2 WHERE user_id = $1', [id, role])
+      }
     } else {
       return null
     }
 
     if (modification.rowCount !== 1) throw new Error('MODIFICATION_COMPTE_INCOMPLETE')
     await revocation(client, id)
-    await journaliser(client, acteur.user_id, id, action === 'role' ? 'role_modifie' : 'compte_desactive')
+    if (action !== 'permissions') await journaliser(client, acteur.user_id, id, action === 'role' ? 'role_modifie' : 'compte_desactive')
+    if (delta) await journaliser(client, acteur.user_id, id, 'permissions_modifiees', JSON.stringify(delta))
     return { ok: true }
   })
 }
@@ -194,7 +222,7 @@ export async function jetonRecuperable(pool, jeton, autoriserInvitation = true) 
     SELECT EXISTS (
       SELECT 1 FROM app_auth.jeton_recuperation j JOIN app_auth.profil_securite p ON p.user_id = j.titulaire_id
       WHERE j.empreinte = $1 AND j.consomme_le IS NULL AND j.revoque_le IS NULL
-        AND clock_timestamp() < j.expire_le AND p.role <> 'SUPER_ADMIN'
+        AND clock_timestamp() < j.expire_le AND COALESCE(to_jsonb(p)->>'role_metier', to_jsonb(p)->>'role') <> 'SUPER_ADMIN'
         AND (($2::boolean AND j.but = 'invitation' AND p.etat = 'invite') OR (j.but = 'recuperation' AND p.etat = 'actif'))
     ) AS valide
   `, [empreinteJeton(jeton), autoriserInvitation])

@@ -67,6 +67,12 @@ async function histoire(role, { enrollement = false, totpSecondes = 60, totpMaxI
     if (texte === 'BEGIN' || texte === 'COMMIT' || texte === 'ROLLBACK' || texte.startsWith('SET LOCAL') ||
         texte.includes('pg_advisory_xact_lock') || texte.startsWith('DELETE FROM app_auth.compteur_connexion')) return lignes()
     if (texte.includes('clock_timestamp() AS maintenant')) return lignes({ maintenant: new Date() })
+    if (texte.startsWith('UPDATE app_auth.compteur_connexion SET tentatives = ARRAY(')) {
+      const dates = compteurs.get(cle(params))
+      const position = dates?.findIndex(date => Number(date) === Number(params[2])) ?? -1
+      if (position >= 0) dates.splice(position, 1)
+      return lignes()
+    }
     if (texte.startsWith('SELECT tentatives')) {
       const dates = compteurs.get(cle(params))
       return dates ? lignes({ tentatives: dates }) : lignes()
@@ -517,7 +523,7 @@ test('le plafond TOTP de cinq opérations suit le compte après émission d’un
   const premierDefi = f.cookies.get(COOKIE_DEFI)
   assert.equal((await f.appel('/sign-in/username', credentials, 'POST', autre)).code, 202)
   assert.notEqual(autre.get(COOKIE_DEFI), premierDefi)
-  assert.equal((await f.appel('/two-factor/verify-totp', invalide(), 'POST', autre)).code, 401)
+  for (let n = 0; n < 3; n++) assert.equal((await f.appel('/two-factor/verify-totp', invalide(), 'POST', autre)).code, 401)
   const refus = await f.appel('/two-factor/verify-totp', { code: totp(facteur.totpURI) }, 'POST', autre)
   assert.equal(refus.code, 429)
   assert(Number(refus.headers.get('Retry-After')) > 0)
@@ -545,4 +551,18 @@ test('la vingt et unième tentative d’une IP est refusée même si elle change
   const refus = await f.appel('/sign-in/username', credentials)
   assert.equal(refus.code, 429)
   assert.equal(f.traces.filter(texte => texte.includes('WHERE u.username')).length, precedent)
+})
+test('un succès puis une déconnexion ne suppriment aucun des échecs précédents', async () => {
+  const f = await histoire('MANAGER')
+  for (let index = 0; index < 4; index++) {
+    assert.equal((await f.appel('/sign-in/username', { ...credentials, password: password + '!' })).code, 401)
+  }
+  for (let index = 0; index < 8; index++) {
+    assert.equal((await f.appel('/sign-in/username', credentials)).code, 200)
+    assert.equal((await f.appel('/sign-out')).code, 200)
+  }
+  assert.equal((await f.appel('/sign-in/username', { ...credentials, password: password + '!' })).code, 401)
+  const blocage = await f.appel('/sign-in/username', credentials)
+  assert.equal(blocage.code, 429)
+  assert(Number(blocage.headers.get('Retry-After')) > 0)
 })

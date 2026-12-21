@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import './planningCarrousel.css'
+import useFermetureModale from '@/admin/useFermetureModale.js'
 
 function Agrandissement({ images, titre, fermer }) {
   const dialogue = useRef(null)
   const entete = useRef(null)
   const titreId = useId()
+  const interactions = useFermetureModale(fermer)
 
   useEffect(() => {
     const element = dialogue.current
@@ -21,16 +23,7 @@ function Agrandissement({ images, titre, fermer }) {
   }, [])
 
   return <dialog ref={dialogue} className="modal-overlay planning-agrandissement" aria-labelledby={titreId}
-    onCancel={event => {
-      event.preventDefault()
-      event.stopPropagation()
-      fermer()
-    }}
-    onClick={event => {
-      if (event.target !== event.currentTarget) return
-      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
-      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) fermer()
-    }}>
+    {...interactions}>
     <header ref={entete}>
       <h3 id={titreId}>{titre}</h3>
       <div>

@@ -128,7 +128,7 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   assert(new RegExp('^' + routes[0].src + '$').test('/docs/DossierInscription.pdf'))
   assert.equal(routes[1].handle, 'filesystem')
   const spa = new RegExp('^' + routes[2].src + '$')
-  for (const chemin of ['/api', '/api/inconnue', '/docs', '/docs/DossierInscription.pdf']) assert(!spa.test(chemin))
+  for (const chemin of ['/api', '/api/inconnue', '/docs', '/docs/DossierInscription.pdf', '/assets', '/assets/kevin.webp']) assert(!spa.test(chemin))
   for (const chemin of ['/', '/AccueilDeLoisirs', '/route-inconnue']) assert(spa.test(chemin))
   assert.equal(functions['api/*.js'].maxDuration, 60)
 })

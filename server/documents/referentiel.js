@@ -1,4 +1,9 @@
-export { CATEGORIES_DOCUMENTAIRES as CATEGORIES, categorieConnue } from '../../shared/categories-documentaires.js'
+import { categorieConnue as categorieDocumentaire } from '../../shared/categories-documentaires.js'
+export { CATEGORIES_DOCUMENTAIRES as CATEGORIES } from '../../shared/categories-documentaires.js'
+export const CATEGORIE_EQUIPE = 'equipe'
+export const CATEGORIE_BENEVOLES = 'benevoles'
+export const ID_PAGE_BENEVOLES = 'ad4787a8-6274-4a7b-8b64-3ec7172a34a9'
+export const categorieConnue = categorie => categorie === CATEGORIE_EQUIPE || categorie === CATEGORIE_BENEVOLES || categorieDocumentaire(categorie)
 
 export const EMPLACEMENTS = Object.freeze({
   'bulletin-cantine': 'BulletinInscriptionCantine.pdf',

@@ -77,6 +77,7 @@ test('la préparation du build connecté n’embarque aucun PDF historique de re
   await mkdir(join(publicDir, 'assets'))
   await writeFile(join(dist, 'assets', 'compile.js'), 'compilé')
   await writeFile(join(publicDir, 'assets', 'source.txt'), 'public')
+  await writeFile(join(publicDir, 'assets', 'kevin.webp'), 'portrait historique')
   await writeFile(join(publicDir, 'docs', 'historique.pdf'), 'archive synthétique')
   await writeFile(join(publicDir, 'robots.txt'), 'fixture')
   await writeFile(join(dist, 'index.html'), '<html><head></head></html>')

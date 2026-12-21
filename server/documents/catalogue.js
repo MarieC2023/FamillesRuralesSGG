@@ -1,6 +1,7 @@
 import {
-  categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, nomFichierValide, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
+  CATEGORIE_BENEVOLES, ID_PAGE_BENEVOLES, CATEGORIE_EQUIPE, categorieConnue, cheminFichier, emplacementValide, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, nomFichierValide, typeDepotDirectValide, TYPE_DOCX, TYPES_FICHIER, uuidValide
 } from './referentiel.js'
+import { pageEditorialeValide } from '../../shared/contenu-editorial.js'
 import { instantValide, lireInstant } from './dates.js'
 import { cleAlerteValide, MAX_ALERTES, MAX_LECTURES_ALERTES, typesAlertes } from '../../shared/alertes-documentaires.js'
 import { categoriesVisuelles } from './visuels-publics.js'
@@ -101,9 +102,16 @@ function validerComposition(contenu, files, id) {
   exiger(contenu.fileId === dossier.pages[0].apercu, 'REFERENCE_FICHIER_INVALIDE')
 }
 
-function validerContenu(contenu, files, id, publication, slot, version) {
+function validerContenu(contenu, files, id, publication, slot, version, categorie) {
   if (contenu === null) return
   const champs = publication ? [...CHAMPS_CONTENU, 'startAt', 'endAt'] : [...CHAMPS_CONTENU]
+  if (categorie === CATEGORIE_BENEVOLES) {
+    exiger(version === 3 && forme(contenu, [...champs, 'editorial']) && pageEditorialeValide(contenu.editorial) &&
+      contenu.title === contenu.editorial.titre && contenu.fileId === null && contenu.altText === null &&
+      [...ajouterReferencesContenu(contenu)].every(fichier => files[fichier]?.documentId === id && files[fichier].mediaType === 'image/webp') &&
+      (!publication || instantValide(contenu.startAt) && contenu.endAt === null), 'CONTENU_EDITORIAL_INVALIDE')
+    return
+  }
   if (Object.hasOwn(contenu ?? {}, 'dossier')) champs.push('dossier')
   exiger(forme(contenu, champs) && texte(contenu.title) && texteOptionnel(contenu.altText), 'CONTENU_INVALIDE')
   if (contenu.fileId !== null || publication) {
@@ -143,6 +151,26 @@ function validerDocuments(documents, files, version, rubriques) {
       champs.push('verifiedAt')
       exiger(document.category === 'administratif' && instantValide(document.verifiedAt), 'VERIFICATION_DOCUMENT_INVALIDE')
     }
+    if (document?.category === CATEGORIE_EQUIPE && version === 3) {
+      champs.push('equipe')
+      const fiche = document.equipe
+      const brouillonSepare = Object.hasOwn(fiche ?? {}, 'publiee')
+      const metaPublique = fiche?.publiee
+      exiger((!brouillonSepare || (document.current === null && metaPublique === null) ||
+        (document.current && (forme(metaPublique, ['fonction','citation']) || metaPublique?.visible === false && forme(metaPublique, ['fonction','citation','visible'])) && texte(metaPublique.fonction) &&
+          metaPublique.fonction.length <= 180 && (metaPublique.citation === null || texte(metaPublique.citation) && metaPublique.citation.length <= 300))) &&
+        forme(fiche, brouillonSepare ? ['fonction','citation','visible','publiee'] : ['fonction','citation','visible']) && texte(fiche.fonction) && fiche.fonction.length <= 180 &&
+        (fiche.citation === null || texte(fiche.citation) && fiche.citation.length <= 300) &&
+        typeof fiche.visible === 'boolean' && (brouillonSepare || document.current === null) && document.next === null &&
+        document.slot === null && Number.isSafeInteger(document.manualRank) &&
+        (!document.draft || (document.draft.title.length <= 80 && document.draft.dossier?.pages.length === 1 &&
+          document.draft.dossier.originaux.length === 1 && document.draft.dossier.annexes.length === 0 &&
+          !document.draft.dossier.originauxPublics)), 'EQUIPE_INVALIDE')
+    }
+    if (document?.category === CATEGORIE_BENEVOLES) {
+      exiger(id === ID_PAGE_BENEVOLES && document.slot === null && document.trash === null && document.next === null &&
+        document.withdrawnAt === null && document.draft && document.current, 'CONTENU_EDITORIAL_INVALIDE')
+    }
     exiger(uuidValide(id) && forme(document, champs), 'DOCUMENT_INVALIDE')
     exiger(categorieConnue(document.category) && emplacementValide(document.category, document.slot), 'CATEGORIE_OU_EMPLACEMENT_INVALIDE')
     if (Object.hasOwn(document, 'emplacements')) {
@@ -160,22 +188,29 @@ function validerDocuments(documents, files, version, rubriques) {
     const champsCorbeille = version === 3 && document.trash?.purgeAnticipee === true ? ['trashedAt', 'purgeAnticipee'] : ['trashedAt']
     exiger(document.trash === null || (forme(document.trash, champsCorbeille) &&
       instantValide(document.trash.trashedAt)), 'CORBEILLE_INVALIDE')
-    validerContenu(document.draft, files, id, false, document.slot, version)
-    validerContenu(document.current, files, id, true, document.slot, version)
-    validerContenu(document.next, files, id, true, document.slot, version)
+    validerContenu(document.draft, files, id, false, document.slot, version, document.category)
+    validerContenu(document.current, files, id, true, document.slot, version, document.category)
+    validerContenu(document.next, files, id, true, document.slot, version, document.category)
     if (historique) {
       const ids = new Set()
       exiger(Array.isArray(document.anciennesVersions), 'VERSION_REMPLACEE_INVALIDE')
       for (const archive of document.anciennesVersions) {
         const champsArchive = ['id', 'remplaceeLe', 'contenu']
         if (archive?.corbeille === true) champsArchive.push('corbeille')
+        if (document.category === CATEGORIE_EQUIPE) {
+          champsArchive.push('ficheEquipe')
+          const fiche = archive?.ficheEquipe
+          exiger(forme(fiche, ['fonction', 'citation', 'visible']) && texte(fiche.fonction) && fiche.fonction.length <= 180 &&
+            (fiche.citation === null || texte(fiche.citation) && fiche.citation.length <= 300) && typeof fiche.visible === 'boolean',
+          'EQUIPE_INVALIDE')
+        }
         const corbeilleDatee = Object.hasOwn(archive ?? {}, 'corbeilleLe')
         if (corbeilleDatee) champsArchive.push('corbeilleLe')
         exiger(forme(archive, champsArchive) && empreinte(archive.id) && !ids.has(archive.id) &&
           instantValide(archive.remplaceeLe) && objet(archive.contenu) &&
           (corbeilleDatee ? archive.corbeille === true && instantValide(archive.corbeilleLe) :
             lireInstant(archive.contenu.startAt) <= lireInstant(archive.remplaceeLe)), 'VERSION_REMPLACEE_INVALIDE')
-        validerContenu(archive.contenu, files, id, true, document.slot, version)
+        validerContenu(archive.contenu, files, id, true, document.slot, version, document.category)
         ids.add(archive.id)
       }
     }
@@ -232,6 +267,9 @@ function validerOperations(catalogue) {
 
 export function ajouterReferencesContenu(contenu, ids = new Set()) {
   if (contenu?.fileId) ids.add(contenu.fileId)
+  for (const section of contenu?.editorial?.sections ?? []) {
+    for (const image of section.images) if (uuidValide(image.reference)) ids.add(image.reference)
+  }
   for (const original of contenu?.dossier?.originaux ?? []) ids.add(original.id)
   for (const page of contenu?.dossier?.pages ?? []) ids.add(page.apercu)
   return ids
@@ -315,6 +353,10 @@ export function validerCatalogue(catalogue) {
   const avecRubriques = catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'rubriques')
   const champs = [...CHAMPS_CATALOGUE]
   if (avecRubriques) champs.push('rubriques')
+  if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'equipeInitialisee')) {
+    champs.push('equipeInitialisee')
+    exiger(instantValide(catalogue.equipeInitialisee), 'EQUIPE_INVALIDE')
+  }
   if (catalogue.schemaVersion === 3 && Object.hasOwn(catalogue, 'espacesLoisirs')) {
     champs.push('espacesLoisirs')
     const configuration = catalogue.espacesLoisirs

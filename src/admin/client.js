@@ -35,7 +35,7 @@ export function messageAuth(erreur) {
   if (erreur?.statut === 429) return erreur.delai > 0
     ? `Trop de tentatives. Réessayez dans ${erreur.delai} secondes.`
     : 'Trop de tentatives. Réessayez plus tard.'
-  if (erreur?.statut === 401) return 'Les informations saisies sont incorrectes ou ont expiré.'
+  if (erreur?.statut === 401) return 'Vérifie ton identifiant et ton mot de passe. Si tu ne parviens toujours pas à te connecter, contacte la personne qui gère les accès.'
   if (erreur?.statut === 413 || erreur?.statut === 415) return 'Les données envoyées dépassent le format ou la taille autorisée.'
   if (erreur?.statut === 400) return 'Vérifiez les informations saisies.'
   if (erreur?.code === 'PREUVE_COMPTE_ANCIENNE') return 'Votre session est active. Une confirmation récente de votre identité est nécessaire pour cette action.'

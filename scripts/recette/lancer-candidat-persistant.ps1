@@ -1,6 +1,6 @@
 # Candidat synthétique, Docker Desktop local. Données conservées dans un volume nommé.
 [CmdletBinding()]
-param([switch]$Arreter)
+param([switch]$Arreter, [switch]$InitialiserEquipe, [switch]$InstallerMaintenance, [switch]$RecetteExistante, [switch]$SecoursLectureSeule)
 
 $ErrorActionPreference = 'Stop'
 $conteneur = 'fr-candidat-commun-local'
@@ -9,7 +9,7 @@ $port = '59002'
 $image = 'sha256:b13c09fd6715320d084ad6f6f91373d07129f4678d3776b63291f1354a838be3'
 $racine = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $phase = 'VERIFIER_DOCKER_LOCAL'
-$variables = @('FR_PREPARATIONS_PG_PORT','FR_PG_AUDIT_LOCAL_FIXTURE','FR_PREPARATIONS_PG_FIXTURE')
+$variables = @('FR_PREPARATIONS_PG_PORT','FR_PG_AUDIT_LOCAL_FIXTURE','FR_PREPARATIONS_PG_FIXTURE','FR_CANDIDAT_INITIALISATION_EQUIPE')
 $ancien = @{}
 
 function Docker-Local {
@@ -31,7 +31,7 @@ function Amorcer-Candidat {
     $migrations = @(
         '001_app_auth.sql', '002_app_auth_integrite.sql', '003_app_auth_securite.sql',
         '004_preparations_documentaires.sql', '005_codes_activation.sql',
-        '006_preuve_reauthentification.sql', '007_alertes_techniques.sql'
+        '006_preuve_reauthentification.sql', '007_alertes_techniques.sql', '008_parametres_maintenance.sql'
     )
     for ($i = 0; $i -lt $migrations.Count; $i++) {
         if ($i -eq 3) {
@@ -79,6 +79,10 @@ try {
             $liaison[0].HostPort -cne $port -or $montage.Count -ne 1 -or $montage[0].Type -cne 'volume' -or
             $montage[0].Name -cne $volume) { throw 'RESSOURCE_LOCALE_INATTENDUE' }
     }
+    if (@(@($Arreter.IsPresent, $InitialiserEquipe.IsPresent, $InstallerMaintenance.IsPresent) | Where-Object { $_ }).Count -gt 1) { throw 'OPERATION_AMBIGUE' }
+    if (($InitialiserEquipe -or $InstallerMaintenance) -and -not $existe) { throw 'CONTENEUR_PERSISTANT_INEXISTANT' }
+    if ($SecoursLectureSeule -and -not $RecetteExistante) { throw 'SECOURS_SUR_RECETTE_EXISTANTE_REQUIS' }
+    if ($RecetteExistante -and (-not $existe -or $Arreter -or $InitialiserEquipe -or $InstallerMaintenance)) { throw 'RECETTE_EXISTANTE_REQUISE' }
     $phase = 'VERIFIER_PORT_WEB'
     $socket = [Net.Sockets.TcpClient]::new()
     $portOccupe = $false
@@ -118,16 +122,42 @@ try {
     $basePrete = Sql-Local postgres "SELECT EXISTS(SELECT 1 FROM recette_locale.configuration WHERE singleton);"
     if ($basePrete -cne 't') { throw 'INITIALISATION_LOCALE_INCOMPLETE' }
 
-    $phase = 'COMPILER_CANDIDAT'
+    if ($InstallerMaintenance) {
+        $phase = 'INSTALLER_MIGRATION_MAINTENANCE'
+        $etat = Sql-Local postgres "SELECT (to_regclass('app_auth.parametres_maintenance') IS NOT NULL)::int + (to_regclass('app_auth.controles_maintenance') IS NOT NULL)::int;"
+        if ($etat -ceq '0') {
+            Sql-Local fr_recette_migration ([IO.File]::ReadAllText((Join-Path $racine 'db/migrations/008_parametres_maintenance.sql'))) | Out-Null
+            'MAINTENANCE_MIGRATION_APPLIQUEE'
+        } elseif ($etat -ceq '2') { 'MAINTENANCE_MIGRATION_DEJA_APPLIQUEE' }
+        else { throw 'SCHEMA_MAINTENANCE_PARTIEL' }
+        exit 0
+    }
+
+    if ($InitialiserEquipe) {
+        $phase = 'INITIALISER_EQUIPE_HISTORIQUE'
+        $env:FR_PREPARATIONS_PG_PORT = $port
+        $env:FR_PG_AUDIT_LOCAL_FIXTURE = 'fixture-commune-admin'
+        $env:FR_CANDIDAT_INITIALISATION_EQUIPE = 'operateur-local'
+        & node.exe (Join-Path $PSScriptRoot 'servir-candidat-persistant.mjs') --initialiser-equipe
+        exit $LASTEXITCODE
+    }
+
+    if ($RecetteExistante) {
+        $phase = 'VERIFIER_MIGRATIONS_EXISTANTES'
+        $prevol = [IO.File]::ReadAllText((Join-Path $racine 'db/controles/recette-compatible-consolidee.sql'))
+        if ((Sql-Local postgres $prevol) -cne 't') { throw 'SCHEMA_RECETTE_INCOMPATIBLE' }
+    }
+
+    $phase = 'COMPILER_ET_SERVIR_CANDIDAT'
     Push-Location $racine
     try {
-        & npm.cmd run build
-        if ($LASTEXITCODE -ne 0) { throw 'BUILD_LOCAL_REFUSE' }
-        $phase = 'SERVIR_CANDIDAT'
         $env:FR_PREPARATIONS_PG_PORT = $port
         $env:FR_PG_AUDIT_LOCAL_FIXTURE = 'fixture-commune-admin'
         $env:FR_PREPARATIONS_PG_FIXTURE = 'fixture-commune-service'
-        & node.exe (Join-Path $PSScriptRoot 'servir-candidat-persistant.mjs')
+        $frMode = @()
+        if ($SecoursLectureSeule) { $frMode = @('--secours-public') }
+        elseif ($RecetteExistante) { $frMode = @('--recette-existante') }
+        & node.exe (Join-Path $PSScriptRoot 'servir-candidat-persistant.mjs') @frMode
         if ($LASTEXITCODE -ne 0) { throw 'SERVEUR_LOCAL_REFUSE' }
     } finally { Pop-Location }
 } catch {

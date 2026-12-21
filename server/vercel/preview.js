@@ -3,6 +3,7 @@ import { ouvrirStockageBlob } from '../documents/adaptateur-blob.js'
 import { monterDocuments } from '../documents/montage.js'
 import { lireJournalComptes } from '../auth/journal.js'
 import { creerGelPostgres } from './gel.js'
+import { creerTransportTestMaintenance } from '../documents/transport-test-maintenance.js'
 import { creerAutorisationCron } from '../documents/cron.js'
 
 const repondre = statut => new Response(null, { status: statut, headers: { 'cache-control': 'no-store' } })
@@ -23,7 +24,7 @@ export function originePreview(env, cible) {
 }
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
-  depotsDirects, ouvrirBlob = ouvrirStockageBlob, horloge }) {
+  depotsDirects, optimiserPortrait, ouvrirBlob = ouvrirStockageBlob, horloge, portsMaintenance }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
   let auth
@@ -51,6 +52,9 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
   }
   const options = {
     origine, ouvrirStockage, horloge, revisionDeployee: env.FR_PREVIEW_SHA,
+    identiteMaintenance: { environnement: 'recette', deploiementId: env.VERCEL_DEPLOYMENT_ID },
+    ouvrirPoolMaintenance: () => options.chargerAuth().pool,
+    portsMaintenance: { ...portsMaintenance, ...creerTransportTestMaintenance(env) },
     // Ce secret distinct sert à l’autorisation des opérations documentaires.
     cleSession: /^[a-f0-9]{64}$/.test(env.FR_DOCUMENT_SESSION_KEY) ? Buffer.from(env.FR_DOCUMENT_SESSION_KEY, 'hex') : undefined,
     chargerAuth: () => {
@@ -60,6 +64,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
       return runtime
     },
     lireEvenementsComptes: async () => lireJournalComptes(options.chargerAuth().pool),
+    optimiserPortrait,
     validerFichier: validerFichier ?? (() => { throw new Error('VALIDATEUR_NON_QUALIFIE') }),
     exigerVisuel: true,
   }

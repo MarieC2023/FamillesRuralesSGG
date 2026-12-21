@@ -89,7 +89,7 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
       </select></label>
     </div>}
     <p className="gestion-note">Conservation : sept jours à partir de la mise en corbeille.</p>
-    {!visibles.length ? <p role="status">{documents.length ? 'Aucun résultat.' : 'La corbeille est vide.'}</p> : <ul className="gestion-liste">
+    {!visibles.length ? <p role="status">{documents.length ? 'Aucun résultat.' : 'La corbeille documentaire est vide.'}</p> : <ul className="gestion-liste">
       {visibles.map(document => <li key={document.versionCorbeille ?? document.id}>
         <div><strong>{document.title}</strong><p>{CATEGORIES_DOCUMENTAIRES[document.category]}</p>
           <p>Placé en corbeille le {dates.format(new Date(document.trashedAt))}</p>

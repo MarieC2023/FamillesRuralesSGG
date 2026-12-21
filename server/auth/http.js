@@ -4,7 +4,7 @@ import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { environnementRecette, ORIGINE_RECETTE } from './configuration.js'
 import { COOKIE_DEFI, COOKIE_SESSION, cookiesReponse, expirerCookieAuth, expirerCookiesAuth, headersPourBetterAuth, lireCookie, lireCookieEmis, sessionEmiseEnHeaders } from './cookies.js'
 import { identifiantCanonique, MAX_CORPS_OCTETS, motDePasseValide } from './limites.js'
-import { cleCompteur, lireIpVercel, POLITIQUE_CONNEXION, reserverTentative } from './limitation.js'
+import { cleCompteur, lireIpVercel, POLITIQUE_CONNEXION, confirmerTentative, reserverTentative } from './limitation.js'
 import { accesMetier } from './permissions.js'
 import {
   attesterMotDePasse, attesterTotp, enregistrerDefi, executerEnrollementExclusif, lireAcces, lireDefi, lirePreuveSession,
@@ -95,7 +95,7 @@ async function connexion(runtime, request) {
   const admission = await reserverTentative(runtime.pool, runtime.config, [
     { dimension: 'connexion_ip', valeur: ip, ...POLITIQUE_CONNEXION.ip },
     { dimension: 'connexion_identifiant', valeur: identifiant, ...POLITIQUE_CONNEXION.identifiant }
-  ])
+  ], { tracer: true })
   if (!admission.admis) return limite(admission.attente)
 
   // La révision est relevée avant la vérification du mot de passe.
@@ -109,6 +109,7 @@ async function connexion(runtime, request) {
   if (contenu.twoFactorRedirect === true) {
     const cookie = lireCookieEmis(reponse, COOKIE_DEFI)
     const enregistre = await enregistrerDefi(runtime.pool, instantane, cookie)
+    if (enregistre) await confirmerTentative(runtime.pool, admission)
     return enregistre ? json({ etape: 'totp' }, 202, [...cookiesReponse(reponse, COOKIE_SESSION), expirerCookieAuth(COOKIE_SESSION)])
       : identifiantsInvalides()
   }
@@ -122,6 +123,7 @@ async function connexion(runtime, request) {
     if (!usage) await supprimerSessionSansPreuve(runtime.pool, session)
   }
   if (!usage) return identifiantsInvalides()
+  await confirmerTentative(runtime.pool, admission)
   return json({ etape: usage === 'enrollement' ? 'enrollement' : 'connecte' }, 200,
     [...cookiesReponse(reponse, COOKIE_DEFI), expirerCookieAuth(COOKIE_DEFI)])
 }
@@ -149,7 +151,7 @@ async function verifierTotp(runtime, request, code, entetes, instantane, cookie)
   const ip = lireIpVercel(request.headers)
   const criteres = ip && politiqueTOTP(runtime.config, ip, instantane.user_id)
   if (!criteres) return indisponible()
-  const admission = await reserverTentative(runtime.pool, runtime.config, criteres)
+  const admission = await reserverTentative(runtime.pool, runtime.config, criteres, { tracer: true })
   if (!admission.admis) return limite(admission.attente)
 
   const reponse = await versBetterAuth(runtime, new Request(request.url, {
@@ -166,6 +168,7 @@ async function verifierTotp(runtime, request, code, entetes, instantane, cookie)
     if (!certifie && nouveauCookie) await supprimerSessionSansPreuve(runtime.pool, session)
   }
   if (!certifie) return refus()
+  await confirmerTentative(runtime.pool, admission)
   return json({ etape: 'connecte' }, 200, cookiesReponse(reponse))
 }
 
@@ -184,13 +187,14 @@ async function activerTotp(runtime, request, headers, password) {
   const ip = lireIpVercel(request.headers)
   const criteres = ip && politiqueTOTP(runtime.config, ip, preuve.user_id)
   if (!criteres) return indisponible()
-  const admission = await reserverTentative(runtime.pool, runtime.config, criteres)
+  const admission = await reserverTentative(runtime.pool, runtime.config, criteres, { tracer: true })
   if (!admission.admis) return limite(admission.attente)
   const reponse = await versBetterAuth(runtime, request, { password })
   if (!reponse.ok) return reponse.status >= 500 ? indisponible() : refus()
   const { totpURI, backupCodes } = await reponse.json()
   if (typeof totpURI !== 'string' || !totpURI.startsWith('otpauth://totp/') ||
       !Array.isArray(backupCodes) || !backupCodes.every(code => typeof code === 'string')) return indisponible()
+  await confirmerTentative(runtime.pool, admission)
   return json({ etape: 'verifier_enrollement', totpURI, backupCodes }, 200, cookiesReponse(reponse))
 }
 
@@ -210,13 +214,14 @@ async function modifierMotDePasse(runtime, request) {
   const admission = await reserverTentative(runtime.pool, runtime.config, [
     { dimension: 'connexion_ip', valeur: ip, ...POLITIQUE_CONNEXION.ip },
     { dimension: 'connexion_identifiant', valeur: compte.username, ...POLITIQUE_CONNEXION.identifiant }
-  ])
+  ], { tracer: true })
   if (!admission.admis) return limite(admission.attente)
   if (!await verifyPassword({ hash: compte.password, password: corps.ancien })) return identifiantsInvalides()
 
   const hash = await hashPassword(corps.nouveau)
-  return await changerMotDePasse(runtime.pool, session, compte.password, hash)
-    ? json({ ok: true }, 200, expirerCookiesAuth()) : refus()
+  if (!await changerMotDePasse(runtime.pool, session, compte.password, hash)) return refus()
+  await confirmerTentative(runtime.pool, admission)
+  return json({ ok: true }, 200, expirerCookiesAuth())
 }
 
 async function reauthentifier(runtime, request) {
@@ -242,7 +247,7 @@ async function reauthentifier(runtime, request) {
     if (!totp) return indisponible()
     criteres.push(...totp)
   }
-  const admettre = await reserverTentative(runtime.pool, runtime.config, criteres)
+  const admettre = await reserverTentative(runtime.pool, runtime.config, criteres, { tracer: true })
   if (!admettre.admis) return limite(admettre.attente)
   if (!await verifyPassword({ hash:compte.password, password:corps.password })) return identifiantsInvalides()
 
@@ -264,8 +269,9 @@ async function reauthentifier(runtime, request) {
     empreinteTotp = cleCompteur(runtime.config.limiteSecret, 'reauthentification_totp', preuve.user_id + ':' + corps.code)
   }
 
-  return await renouvelerPreuve(runtime.pool, preuve, session, { hash:compte.password, empreinteTotp })
-    ? json({ ok:true }) : identifiantsInvalides()
+  if (!await renouvelerPreuve(runtime.pool, preuve, session, { hash:compte.password, empreinteTotp })) return identifiantsInvalides()
+  await confirmerTentative(runtime.pool, admettre)
+  return json({ ok:true })
 }
 
 async function consommerAcces(runtime, request) {
@@ -303,7 +309,7 @@ async function activerInvitation(runtime, request) {
 async function sessionPublique(runtime, request) {
   const preuve = await lireAcces({ ...runtime, headers: headersPourBetterAuth(request.headers) })
   if (!accesMetier(preuve)) return json({ session: null })
-  return json({ session: { role: preuve.role, utilisateur: preuve.user_id, nom: preuve.nom } })
+  return json({ session: { role: preuve.role, utilisateur: preuve.user_id, nom: preuve.nom, ...(Array.isArray(preuve.espaces_gestion) && { espaces: preuve.espaces_gestion }) } })
 }
 
 async function deconnexion(runtime, request) {
@@ -322,19 +328,20 @@ async function comptes(runtime, request, action, id) {
     return resultat ? json({ comptes: resultat }) : refus()
   }
   if (action === 'creer') {
-    const corps = await lireObjet(request, ['identifiant', 'nom', 'role'])
+    const corps = await lireObjet(request, ['identifiant', 'nom', 'role', 'espaces'])
     const identifiant = identifiantCanonique(corps?.identifiant)
     const nom = typeof corps?.nom === 'string' && corps.nom.length <= 120 ? corps.nom.trim() : null
     if (!identifiant || !nom || !['ADMIN', 'MANAGER'].includes(corps.role)) return saisieInvalide()
     const resultat = await creerCompte(runtime.pool, session,
-      { identifiant, nom, role: corps.role }, runtime.config.cleActivation)
+      { identifiant, nom, role: corps.role, espaces: corps.espaces }, runtime.config.cleActivation)
     return resultat ? json(resultat, 201) : refus()
   }
   let role, nom
-  const corps = await lireObjet(request, action === 'modifier' ? ['role', 'etat', 'nom', 'revision'] : ['revision'])
+  const corps = await lireObjet(request, action === 'modifier' ? ['role', 'etat', 'nom', 'revision', 'espaces'] : ['revision'])
   if (!corps || corps.revision !== undefined && (!Number.isSafeInteger(corps.revision) || corps.revision < 0)) return saisieInvalide()
   if (action === 'modifier') {
-    if (Object.keys(corps).filter(champ => champ !== 'revision').length !== 1) return saisieInvalide()
+    const champs = Object.keys(corps).filter(champ => champ !== 'revision')
+    if (champs.length !== 1 && !(champs.length === 2 && champs.includes('role') && champs.includes('espaces'))) return saisieInvalide()
     if (corps.etat === 'desactive') action = 'desactiver'
     else if (corps.etat === 'actif') action = 'reactiver'
     else if (typeof corps.nom === 'string' && corps.nom.length <= 120 && corps.nom.trim()) {
@@ -343,10 +350,11 @@ async function comptes(runtime, request, action, id) {
     } else if (['ADMIN', 'MANAGER'].includes(corps.role)) {
       action = 'role'
       role = corps.role
-    } else return saisieInvalide()
+    } else if (champs.length === 1 && champs[0] === 'espaces') action = 'permissions'
+    else return saisieInvalide()
   }
   const resultat = await agirSurCompte(runtime.pool, session, { action, id, role, nom,
-    revision: corps.revision, cleActivation: runtime.config.cleActivation })
+    espaces: corps.espaces, revision: corps.revision, cleActivation: runtime.config.cleActivation })
   return resultat ? json(resultat) : refus()
 }
 

@@ -14,7 +14,7 @@ const canal = { idCible: cible.idCible, hote: cible.hote, tls: 'verify-full', au
 const demande = { action: 'amorcer', identifiant: 'admin_fixture', nom: 'Compte synthétique', motDePasse: 'Phrase de passe fictive uniquement',
   nouveauCodeSecours: Buffer.alloc(32, 1).toString('base64url') }
 
-function creerCanal({ role = cible.roleOperateur, panne, profil } = {}) {
+function creerCanal({ role = cible.roleOperateur, panne, profil, permissions = false } = {}) {
   const traces = []
   const ouvrir = async () => ({
     attestation: canal,
@@ -23,6 +23,7 @@ function creerCanal({ role = cible.roleOperateur, panne, profil } = {}) {
       traces.push({ sql, parametres })
       if (panne && sql.includes(panne)) throw new Error('DETAIL_INTERNE_NE_PAS_PROPAGER')
       if (sql.startsWith('SELECT current_database')) return { rows: [{ base: 'neondb', role, roleSession: role }] }
+      if (sql.includes("attname = 'role_metier'")) return { rows: [{ permissions }] }
       if (sql.startsWith('SELECT p.user_id')) return { rows: profil ? [profil] : [] }
       return { rowCount: 1 }
     } },
@@ -46,6 +47,12 @@ test('amorçage paramétré dans une transaction et rollback sur erreur de journ
   assert(!traces.some(t => t.sql.includes(demande.motDePasse) || t.sql.includes(demande.identifiant)))
   assert(!traces.some(t => t.parametres?.includes(demande.motDePasse) || t.parametres?.includes(demande.nouveauCodeSecours)))
   assert.equal(traces.find(t => t.sql.startsWith('INSERT INTO app_auth.secours_admin_plus')).parametres[2].length, 32)
+})
+
+test('le port opérateur utilise le rôle physique du schéma des permissions', async () => {
+  const { intervenir, traces } = creerCanal({ permissions: true })
+  await intervenir(demande)
+  assert(traces.some(trace => trace.sql.includes('profil_securite (user_id, role_metier,')))
 })
 
 test('secours révoque les sessions, le facteur et les défis dans la transaction', async () => {

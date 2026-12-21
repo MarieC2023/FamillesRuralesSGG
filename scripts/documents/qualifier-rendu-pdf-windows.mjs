@@ -19,12 +19,28 @@ const executer = promisify(execFile)
 const script = fileURLToPath(new URL('./rendre-pdf-windows.ps1', import.meta.url))
 
 export async function ouvrirQualificationPdf() {
-  const racine = join(tmpdir(), 'familles-rurales-prototypes-38c20f09')
+  const cache = 'familles-rurales-prototypes-38c20f09'
+  const stable = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'FamillesRurales-Outils', 'pdf-windows-qpdf-12.4.3')
+  const racines = process.env.FR_PDF_OUTILS_LOCAUX ? [resolve(process.env.FR_PDF_OUTILS_LOCAUX)] :
+    [stable, join(tmpdir(), cache), join(tmpdir(), 'fr-reprise-technique-outils-30a9b7a', cache)].filter(Boolean)
+  const cheminsQpdf = racines.map(racine => join(racine, 'outils', 'qpdf-win', 'qpdf-12.4.3-mingw64', 'bin', 'qpdf.exe'))
+  const disponibilites = await Promise.all(cheminsQpdf.map(chemin => access(chemin).then(() => true, () => false)))
+  const index = disponibilites.indexOf(true)
+  if (index < 0) throw Object.assign(Error('QPDF Windows 12.4.3 absent du cache local'), { code: 'QPDF_LOCAL_ABSENT' })
+  const racine = racines[index]
   const requirePrototype = createRequire(join(racine, 'fichiers', 'package.json'))
-  const { default: sharp } = await import(pathToFileURL(requirePrototype.resolve('sharp')))
+  const { default: sharp } = await import(pathToFileURL(requirePrototype.resolve('sharp'))).catch(cause => {
+    throw Object.assign(Error('Sharp local indisponible', { cause }), { code: 'SHARP_LOCAL_INDISPONIBLE' })
+  })
   sharp.cache(false)
-  const qpdf = join(racine, 'outils', 'qpdf-win', 'qpdf-12.4.3-mingw64', 'bin', 'qpdf.exe')
-  await access(qpdf)
+  const qpdf = cheminsQpdf[index]
+  const { stdout: versionQpdf } = await executer(qpdf, ['--version'], { timeout: 5000, windowsHide: true }).catch(cause => {
+    throw Object.assign(Error('QPDF local non exécutable', { cause }), { code: 'QPDF_LOCAL_INEXECUTABLE' })
+  })
+  if (!/^qpdf version 12\.4\.3(?:\s|$)/.test(versionQpdf)) throw Error('VERSION_QPDF_INATTENDUE')
+  await executer('python', ['--version'], { timeout: 5000, windowsHide: true }).catch(cause => {
+    throw Object.assign(Error('Python local non exécutable', { cause }), { code: 'PYTHON_LOCAL_INEXECUTABLE' })
+  })
   const valider = creerValidateurDocumentaire(creerPortsValidationLocale({ sharp, qpdf, python:'python', relevés:{} }), limites)
   const empreinte = donnees => createHash('sha256').update(donnees).digest('hex')
 
@@ -85,7 +101,9 @@ export async function ouvrirQualificationPdf() {
           nodePicOctets:process.resourceUsage().maxRSS * 1024 } }
     } finally { await rm(dossier, { recursive:true, force:true }) }
   }
-  return Object.assign(qualifier, { profilRendu,
+  return Object.assign(qualifier, { profilRendu, versionsLocales: {
+    source: racine === stable ? 'emplacement_windows_stable' : 'autre_emplacement', qpdf: '12.4.3', sharp: sharp.versions.sharp
+  },
     async validerFichier(contenu) {
       const octets = Buffer.from(contenu)
       return { ...(await valider(octets, { mediaType: identifierTypeFichier(octets) })), octets }

@@ -173,7 +173,8 @@ export default function EcranRubriques({ creation, fermer, actualiser, ajouterDo
   </>
 
   return <><ModaleGestion titre={creation ? 'Créer un nouvel espace' : 'Gérer les espaces'}
-    classe={creation ? undefined : 'gestion-modale-espaces'} fermer={fermer} attente={attente} pied={pied}>
+    classe={creation ? undefined : 'gestion-modale-espaces'} fermer={fermer} attente={attente} pied={pied} protegerSaisie
+    modifications={Boolean(donnees && (espaces !== donnees.espaces || Object.keys(associations).length))}>
     {erreur && <p role="alert">{erreur}</p>}
     {!donnees && !erreur && <p role="status">Chargement des espaces…</p>}
     {donnees && <fieldset disabled={verrou}>

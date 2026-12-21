@@ -1,4 +1,9 @@
+import IndicateurStockage from './IndicateurStockage.jsx'
 import { useEffect, useRef, useState } from 'react'
+import { peutVoirCategorie, peutVoirEspace } from '../../shared/espaces-administrables.js'
+import ModaleGestion from './ModaleGestion.jsx'
+import GestionBenevoles, { BenevolesCorbeille } from './GestionBenevoles.jsx'
+import GestionEquipe, { EquipeCorbeille } from './equipe/GestionEquipe.jsx'
 import MaintenanceAdmin from './MaintenanceAdmin.jsx'
 import CadreAdministration from './CadreAdministration.jsx'
 import { alertesMaintenance } from './maintenance.js'
@@ -20,19 +25,32 @@ import { CATEGORIES_DOCUMENTAIRES } from '../../shared/categories-documentaires.
 import { inscriptionsLoisirs } from '../../shared/espaces-loisirs.js'
 
 const affichageDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })
-const tailles = new Intl.NumberFormat('fr-FR', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 2 })
+
 const actionsJournal = {
   double_authentification_configuree: 'Double authentification configurée',
   mot_de_passe_modifie: 'Mot de passe modifié', compte_cree: 'Compte créé', compte_active: 'Compte activé',
-  role_modifie: 'Profil modifié', compte_desactive: 'Compte désactivé', compte_reactive: 'Compte réactivé',
+  permissions_modifiees: 'Espaces autorisés modifiés', role_modifie: 'Profil modifié', compte_desactive: 'Compte désactivé', compte_reactive: 'Compte réactivé',
   acces_reinitialise: 'Accès réinitialisés', nom_modifie: 'Nom d’affichage modifié', acces_recupere: 'Accès récupéré'
 }
 const actionsDocuments = { publier: 'Publication enregistrée', retirer: 'Publication retirée', annuler_programmation: 'Programmation annulée', abandonner_brouillon: 'Brouillon abandonné', mettre_corbeille: 'Document placé en corbeille', restaurer: 'Document restauré', supprimer_definitivement: 'Document définitivement supprimé', recuperer_version: 'Ancienne version récupérée' }
-const libelleActivite = event => (event.source === 'documents' ? actionsDocuments : actionsJournal)[event.action]
+const actionsEquipe = {
+  reordonner: 'Ordre des fiches modifié', equipe_creer: 'Fiche créée', equipe_modifier: 'Fiche modifiée',
+  equipe_modifier_photo: 'Portrait remplacé', equipe_modifier_visibilite: 'Visibilité modifiée',
+  equipe_modifier_photo_visibilite: 'Portrait et visibilité modifiés', equipe_supprimer: 'Fiche placée en corbeille',
+  equipe_conserver_masque: 'Contenu conservé dans la fiche masquée', equipe_abandonner_brouillon: 'Brouillon de la fiche abandonné', equipe_publier: 'Brouillon de la fiche publié', equipe_recuperer_version: 'Version de la fiche récupérée', equipe_restaurer: 'Fiche restaurée', equipe_purger: 'Suppression définitive de la fiche demandée'
+}
+const actionsBenevoles = { benevoles_initialiser: 'Page Bénévoles initialisée', benevoles_enregistrer: 'Brouillon enregistré',
+  benevoles_publier: 'Page Bénévoles publiée', benevoles_supprimer: 'Section placée en corbeille',
+  benevoles_recuperer: 'Version précédente récupérée', benevoles_restaurer: 'Section restaurée',
+  benevoles_purger: 'Entrée de corbeille supprimée', benevoles_image: 'Image mise à jour' }
+const libelleActivite = event => event.categorie === 'benevoles' ? actionsBenevoles[event.action] :
+  event.categorie === 'equipe' ? actionsEquipe[event.action] : (event.source === 'documents' ? actionsDocuments : actionsJournal)[event.action]
 const prefixeVue = { 'Restauration scolaire': 'restauration.', 'Centre de loisirs': 'loisirs.', 'Documents administratifs': 'administratif' }
 
-export default function GestionDocumentaire({ entrees, vue, changerVue, role, libelleRole, nom, surMotDePasseModifie, surDeconnexion, erreurSession }) {
+export default function GestionDocumentaire({ entrees, vue, changerVue, role, espaces, libelleRole, nom, surMotDePasseModifie, surDeconnexion, erreurSession }) {
   const [donnees, setDonnees] = useState(null)
+  const [saisieBenevoles, setSaisieBenevoles] = useState(false)
+  const [sortieBenevoles, setSortieBenevoles] = useState(null)
   const [visuels, setVisuels] = useState(null)
   const [alertes, setAlertes] = useState(null)
   const revisionLectures = useRef(0)
@@ -49,8 +67,12 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
   const [categorieInitiale, setCategorieInitiale] = useState('')
   const [documentInitial, setDocumentInitial] = useState(null)
   const [relecture, setRelecture] = useState(0)
-  const categorieAutorisee = id => !id.startsWith('restauration.') ||
-    ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures'].includes(id)
+  const permissionsPersonnalisees = Array.isArray(espaces)
+  const journalAutorise = role !== 'MANAGER' || permissionsPersonnalisees
+  const benevolesAutorises = entrees.includes('Bénévoles')
+  const equipeAutorisee = peutVoirEspace(role, espaces, 'equipe')
+  const categorieAutorisee = id => peutVoirCategorie(role, espaces, id) &&
+    (!id.startsWith('restauration.') || ['restauration.menus', 'restauration.allergenes', 'restauration.fermetures'].includes(id))
   const categories = Object.fromEntries(Object.entries(CATEGORIES_DOCUMENTAIRES).filter(([id]) =>
     id !== 'loisirs.ponctuel' && (vue === 'Corbeille' || id !== inscriptionsLoisirs) &&
     categorieAutorisee(id) && (vue === 'Corbeille' || id.startsWith(prefixeVue[vue] ?? ''))))
@@ -60,7 +82,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     async function charger() {
       const requete = ++revision
       const [docs, espace, journal] = await Promise.allSettled([sourceDocuments.lister(), sourceDocuments.stockage(),
-        role === 'MANAGER' ? Promise.resolve(null) : sourceDocuments.journal()])
+        journalAutorise ? sourceDocuments.journal() : Promise.resolve(null)])
       if (actif && requete === revision) setDonnees({
         documents: docs.status === 'fulfilled' ? docs.value : null,
         espace: espace.status === 'fulfilled' ? espace.value : null,
@@ -86,16 +108,16 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       clearInterval(intervalle)
       document.removeEventListener('visibilitychange', siVisible)
     }
-  }, [role, vue, relecture])
+  }, [journalAutorise, vue, relecture])
 
   useEffect(() => {
     const controleur = new AbortController()
-    const categories = Object.keys(titresVisuels).filter(id => role !== 'MANAGER' || id.startsWith('restauration.'))
+    const categories = Object.keys(titresVisuels).filter(id => peutVoirCategorie(role, espaces, id))
     Promise.all(categories.map(async categorie => [categorie,
       await sourceDocuments.visuel(categorie, controleur.signal).catch(() => ({ etat: 'indisponible' }))]))
       .then(resultats => { if (!controleur.signal.aborted) setVisuels(Object.fromEntries(resultats)) })
     return () => controleur.abort()
-  }, [role, vue, relecture])
+  }, [role, espaces, vue, relecture])
 
   useEffect(() => {
     const controleur = new AbortController()
@@ -201,22 +223,46 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
     setDocumentInitial(doc.historique ? null : doc)
     changerVue(entree)
   }
-  const stockage = donnees?.espace ? tailles.format(donnees.espace.octetsConnusUniques / 1e6) + ' de documents gérés' :
-    'Mesure indisponible'
+  const stockage = <IndicateurStockage octets={donnees?.espace?.octetsConnusUniques}
+    budget={donnees?.espace?.budget?.budgetOctets} seuils={donnees?.espace?.budget?.seuils}
+    portee={donnees?.espace?.globale ? 'Catalogue complet, portraits compris' : 'Périmètre autorisé, hors portraits de l’équipe'} />
 
-  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => { setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRubrique(null); setRemplacement(false); changerVue(entree) }} role={libelleRole}
+  function demanderSortie(action) {
+    if (vue === 'Bénévoles' && saisieBenevoles) setSortieBenevoles(() => action)
+    else action()
+  }
+  return <CadreAdministration entrees={entrees} vue={vue} changerVue={entree => {
+    if (entree === vue) return
+    demanderSortie(() => {
+      setCategorieInitiale(''); setAjout(false); setEspaceLoisirs('Documents'); setDocumentInitial(null); setRubrique(null); setRemplacement(false)
+      changerVue(entree)
+    })
+  }} role={libelleRole}
     nom={nom} roleTechnique={role === 'SUPER_ADMIN'} surMotDePasseModifie={surMotDePasseModifie}
     alertesTechniques={role === 'SUPER_ADMIN' && donnees ? alertesMaintenance(donnees) : []}
     notifications={donnees?.documents ? notifications : null} ouvrirDocument={ouvrirDocument}
     alertes={alertes} ouvrirAlerte={ouvrirAlerte} sujetAlerte={sujetAlerte} marquerLues={marquerLues}
     rafraichirNotifications={() => setRelecture(valeur => valeur + 1)}
-    surDeconnexion={surDeconnexion} stockage={stockage}>
+    surDeconnexion={() => demanderSortie(surDeconnexion)} stockage={stockage}>
+    {sortieBenevoles && <ModaleGestion titre="Abandonner les modifications ?" fermer={() => setSortieBenevoles(null)}>
+      <p>Les modifications non enregistrées de la page Bénévoles seront perdues.</p>
+      <div className="gestion-pied-modale">
+        <button type="button" className="gestion-neutre" onClick={() => setSortieBenevoles(null)}>Reprendre la saisie</button>
+        <ActionPrincipale onClick={() => { setSortieBenevoles(null); sortieBenevoles() }}>Abandonner les modifications</ActionPrincipale>
+      </div>
+    </ModaleGestion>}
     {erreurSession && <p role="alert">{erreurSession}</p>}
-    {vue === 'Utilisateurs' ? <GestionComptes role={role} /> :
+    {vue === 'Utilisateurs' ? <GestionComptes role={role} permissionsPersonnalisees={permissionsPersonnalisees} /> :
       vue === 'Maintenance' && role === 'SUPER_ADMIN' ? <MaintenanceAdmin journal={donnees?.journal} /> :
+      vue === 'Bénévoles' && benevolesAutorises ? <GestionBenevoles actualiser={actualiserDocuments} signalerSaisie={setSaisieBenevoles} /> :
+      vue === 'Équipe salariée' && equipeAutorisee ? <GestionEquipe autorise={equipeAutorisee} /> :
       vue === 'Corbeille' ? (!donnees ? <p role="status">Chargement de la corbeille…</p> :
         !donnees.documents ? <p role="alert">La corbeille est indisponible.</p> :
-          <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />) :
+          <>
+            <Corbeille documents={documents.filter(doc => doc.trashedAt && !doc.suppressionConfirmee)} direction={role !== 'MANAGER'} role={role} actualiser={() => setRelecture(relecture + 1)} />
+            {benevolesAutorises && <BenevolesCorbeille direction={role !== 'MANAGER'} actualiser={actualiserDocuments} />}
+            {equipeAutorisee && <EquipeCorbeille autorise={equipeAutorisee} direction={role !== 'MANAGER'} actualiser={() => setRelecture(valeur => valeur + 1)} />}
+          </>) :
       vue !== 'Tableau de bord' ? <>
         {(vue === 'Restauration scolaire' || vue === 'Centre de loisirs') &&
           <ContenusPage categories={categories} documents={documents} visuels={visuels} ajouter={ajouter} ouvrir={ouvrirDocument}
@@ -252,7 +298,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
               { ...categories, [documentInitial.category]: CATEGORIES_DOCUMENTAIRES[documentInitial.category] } : categories}
           rubrique={rubrique} remplacement={remplacement} initialCategorie={categorieInitiale} ajout={ajout} documentInitial={documentInitial} enModale
           retour={() => { setDocumentInitial(null); setAjout(false); setRelecture(valeur => valeur + 1) }} />}
-        {vue === 'Centre de loisirs' && role !== 'MANAGER' && espaceLoisirs !== 'Documents' &&
+        {vue === 'Centre de loisirs' && espaceLoisirs !== 'Documents' &&
           <EcranRubriques key={espaceLoisirs} creation={espaceLoisirs === 'Creation'}
             fermer={() => setEspaceLoisirs('Documents')} actualiser={actualiserDocuments}
             ajouterDocument={id => { ajouter('loisirs.ponctuel', id); setEspaceLoisirs('Documents') }} />}
@@ -260,7 +306,8 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
       !donnees ? <p role="status">Chargement des publications…</p> :
       donnees.documents === null ? <p role="alert">La liste des publications est indisponible.</p> :
       <>
-        {role === 'SUPER_ADMIN' && <EtatTechnique donnees={donnees} stockage={stockage} ouvrirMaintenance={() => changerVue('Maintenance')} />}
+        {role === 'SUPER_ADMIN' ? <EtatTechnique donnees={donnees} stockage={stockage} ouvrirMaintenance={() => changerVue('Maintenance')} /> :
+          <section className="gestion-carte"><h2>Stockage documentaire</h2>{stockage}</section>}
         <h2 className="gestion-section-titre">Publications</h2>
         <div className="gestion-compteurs" aria-label="Publications par statut">{filtresDocuments.map(([cle, libelle, icone]) =>
           <button type="button" key={cle} data-statut={cle} aria-pressed={filtre === cle}
@@ -288,7 +335,8 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
                 ['Ajouter un menu', 'Restauration scolaire', 'restauration.menus'],
                 ['Ajouter une fiche d’allergènes', 'Restauration scolaire', 'restauration.allergenes'],
                 ['Ajouter un planning', 'Centre de loisirs', 'loisirs.vacances'],
-                ['Actualiser un document', 'Documents administratifs', '']
+                ['Actualiser un document', 'Documents administratifs', ''],
+                ['Modifier la page Bénévoles', 'Bénévoles', '']
               ].filter(([, entree]) => entrees.includes(entree)).map(([nom, entree, categorie]) =>
                 <ActionPrincipale key={nom} onClick={() => {
                   const courant = categorie && actifs.find(doc => doc.category === categorie && !doc.emplacements && (doc.publie || doc.programme))
@@ -300,7 +348,7 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
                   <Icone nom={categorie ? 'plus' : 'fichier'} />{nom}</ActionPrincipale>)}
             </section>
             <section className="gestion-carte"><h2>Nettoyage</h2>
-              <p>{!corbeille.recuperables && !corbeille.enAttente ? 'La corbeille est vide.' :
+              <p>{!corbeille.recuperables && !corbeille.enAttente ? 'La corbeille documentaire est vide.' :
                 corbeille.recuperables + corbeille.enAttente === 1 ? '1 document dans la corbeille.' :
                   (corbeille.recuperables + corbeille.enAttente) + ' documents dans la corbeille.'}</p>
               <p>{donnees.espace?.nettoyage?.status === 'echec' ? 'Le dernier nettoyage a échoué.' :
@@ -309,13 +357,13 @@ export default function GestionDocumentaire({ entrees, vue, changerVue, role, li
             </section>
           </div>
         </div>
-        {role !== 'MANAGER' && <section className="gestion-carte">
+        {journalAutorise && <section className="gestion-carte">
           <h2>Dernières activités</h2>
           {donnees.journal === null ? <p>Journal indisponible.</p> :
             activites.length ? <ul className="gestion-liste">{activites.map(event => {
               const cible = documents.find(doc => doc.id === event.cible)
               return <li key={event.source + ':' + event.id}><span>{libelleActivite(event)}
-                {cible && <> · {cible.title}</>}{event.categorie && <> · {CATEGORIES_DOCUMENTAIRES[event.categorie]}</>}</span>
+                {cible && <> · {cible.title}</>}{event.categorie && <> · {event.categorie === 'equipe' ? 'Équipe salariée' : event.categorie === 'benevoles' ? 'Bénévoles' : CATEGORIES_DOCUMENTAIRES[event.categorie]}</>}</span>
                 <time dateTime={event.at}>{affichageDate.format(new Date(event.at))}</time></li>
             })}</ul> : <p>Aucune activité récente à afficher.</p>}
         </section>}
