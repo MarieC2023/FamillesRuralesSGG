@@ -67,6 +67,7 @@ Le worktree de livraison a été construit depuis le contenu réellement en serv
 
 - `fr-retour-backend-e818b15404e0` : fixture de qualification locale.
 - `fr-secours-http-50ffb5f4237c` : exercice sur la copie restaurée. Base jetable, hors volume persistant.
+- `fr-pdf-livraison-bca2508695bf` : conteneur de conversion PDF local, sans réseau et limité à 512 Mio. Il a été conservé.
 
 ## Ordre proposé pour le nettoyage ultérieur
 

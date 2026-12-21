@@ -242,4 +242,32 @@ Le commit fonctionnel est `95503caa39a6a7b48c9c9e27e9b78542106a40ae`. Le lot doc
 
 Le premier contrôle de l’index documentaire a signalé deux fins de fichiers avec une ligne vide (`QUALIFICATION-CANDIDAT-CONSOLIDE.md` et `RAPPORT-REPRISE-TECHNIQUE-ISOLEE.md`). Les seules normalisations ont porté sur ces lignes. Le relevé privé a été écrit via `Set-Content -Encoding UTF8 -LiteralPath $frRapport`, puis complété avec les blocs Git et fichiers ci-dessus et `docker system df -v | Add-Content -Encoding UTF8 -LiteralPath $frRapport`.
 
+## Compléments de qualification et état Git
+
+L’installation propre et le build ont réussi. L’outillage PDF Linux a ensuite généré quatre WebP pour chacun des deux PDF synthétiques, sans réseau. Les valeurs sont dans le rapport directeur. La commande reprise conserve le conteneur.
+
+```powershell
+$ErrorActionPreference='Stop'
+if ($env:DOCKER_HOST -or (docker context inspect --format '{{.Endpoints.docker.Host}}') -ne 'npipe:////./pipe/dockerDesktopLinuxEngine') { throw 'Contexte Docker non local' }
+$frPaquet=(Resolve-Path 'D:/Marie/FamillesRurales-reprise-locale/paquet-pdf-vercel-1214').Path
+$frCode=(Resolve-Path 'scripts/documents').Path
+if ((Get-FileHash -LiteralPath (Join-Path $frPaquet 'paquet-webp160.tar.gz')).Hash -cne 'AB569E7A8F07D117CF78F2572CDE0577E07239FE95E0F686D0E5A0C6ABA7C30E') {throw 'Paquet PDF inattendu'}
+$frNom='fr-pdf-livraison-'+[guid]::NewGuid().ToString('N').Substring(0,12)
+Write-Output $frNom
+@'
+import {spawnSync} from 'node:child_process'
+const extrait=spawnSync('python3',['-c',"import tarfile; tarfile.open('/entree/paquet-webp160.tar.gz','r:gz').extractall('/tmp',filter='data')"],{stdio:'inherit'})
+if(extrait.status!==0) throw Error('Extraction locale impossible')
+for(const echantillon of ['pages-distinctes.pdf','programme-synthetique-152.pdf']) {
+ const racine='/tmp/paquet'
+ const mesure=spawnSync(process.execPath,['/verificateurs/qualifier-pdf-linux.mjs',racine+'/fixtures/'+echantillon,'--fixture-preview'],{stdio:'inherit',
+ env:{PATH:racine+'/bin',LD_LIBRARY_PATH:racine+'/lib',FONTCONFIG_PATH:racine+'/etc/fonts',LC_ALL:'C'}})
+ if(mesure.status!==0)throw Error('Mesure '+echantillon+' indisponible')
+}
+'@ | docker run --name $frNom --pull=never --network none --read-only --memory 512m --cpus 1 --pids-limit 64 --tmpfs '/tmp:rw,exec,size=128m' --interactive --mount "type=bind,source=$frPaquet,target=/entree,readonly" --mount "type=bind,source=$frCode,target=/verificateurs,readonly" --entrypoint node 'sha256:ebbcbcf6b1e3e57116b21657ebbd8104394e445a61d14bb9872ae0187b934046' --input-type=module
+exit $LASTEXITCODE
+```
+
+Le contrôle de fin inclut `git --no-optional-locks status --short --branch`, `git log -2 --format='%H %s'`, `git diff --check 30a9b7a HEAD`, `git diff --exit-code 30a9b7a HEAD -- package.json package-lock.json`, `git show -s --format='%h %s' main develop` et `curl.exe --noproxy '*' -sS --max-time 4 -o NUL -w '%{http_code}' http://127.0.0.1:4188/`. Le dernier GET anonyme a obtenu 200. Le contrôle des liens locaux des quatre nouveaux documents principaux a réussi.
+
 Certaines lectures ponctuelles de titres et certains appels de diagnostic de l’outil d’exécution n’ont pas été conservés dans le journal initial. Leur syntaxe intégrale et leur ordre exact ne sont donc pas reconstitués. Les commandes de modification, de vérification et de restauration structurantes reprises ci-dessus proviennent des blocs réellement exécutés.
