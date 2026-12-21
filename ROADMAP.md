@@ -1,8 +1,8 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
-Dernière mise à jour : 09/12/2026
+Dernière mise à jour : 21/12/2026
 
-Le candidat local de décembre conserve les carrousels publics et réamorce les alias administratifs avec les PDF historiques. Voir [la référence publique et ses preuves](RECETTE-NON-REGRESSION-PUBLIQUE.md). Les recettes connectées restent suspendues jusqu’à validation de ce candidat. Avant la bascule, vérifier les documents migrés et le point de secours en lecture seule compatible avec le catalogue déployé.
+La recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement Équipe salariée. Le candidat de référence est `FamillesRurales-equipe-ergonomie-isolee` sur `http://127.0.0.1:4188/`. La consolidation de livraison est isolée sur `feature/livraison-locale` avec le socle fonctionnel `95503ca`. Les qualifications distantes, la décision de production et le nettoyage restent ouverts. Voir [le rapport directeur](FINALISATION.md), [le plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) et [l’index documentaire](INDEX-DOCUMENTATION.md).
 
 # 1. Présentation du projet
 
@@ -1418,6 +1418,59 @@ Les essais utilisent des profils navigateur isolés et un conteneur PostgreSQL 1
 
 Le lanceur de qualification Neon B contrôle toujours les versions déjà qualifiées. Le verrou npm et deux sources d’authentification du candidat ont changé. Le lanceur refuse donc ce candidat avant toute saisie de connexion. C’est le seul test en échec sur les 216 de la suite générale. Toute requalification de ces empreintes requiert un périmètre distinct.
 
+
+## Recette manuelle du candidat — corrections n°1 du 15 décembre 2026
+
+La responsable a validé sur le volume persistant le démarrage, l’association Admin+ avec Google Authenticator, la présentation des codes de récupération et la reconnexion. Elle a validé le tableau de bord, les quatre filtres, l’ouverture du menu et de la cloche, les visuels historiques, l’import et l’aperçu en restauration, la prise d’effet et l’expiration programmées et la diffusion d’un WebP. La mesure de 1,96 Mo concernait le menu historique. Elle ne s’applique pas au nouveau PDF de qualification.
+
+La modale initiale était à x=0, y=0 dans Chrome. Le reset global fixe toutes les marges à zéro. Le dialogue de gestion fixe désormais son centrage, garde son en-tête visible pendant le défilement et restitue le focus au bouton qui l’a ouvert. Le tableau de bord mesure initialement 1 190 px sur 1 440 px et plafonne à 1 350 px sur 1 920 px. Le résumé donne une place à chaque espace et réduit la hauteur du suivi technique. La projection administrative ne compte qu’un statut par publication. Les versions programmée, en ligne et réellement en préparation restent visibles séparément quand elles coexistent.
+
+Le candidat local actualise les notifications d’échéance lors d’une lecture authentifiée, toutes les 30 secondes tant que la page est visible, à l’ouverture de la cloche et au retour sur l’onglet. La collecte est dédupliquée et les lectures restent propres au compte. Le journal de sécurité enregistre la première configuration Admin+ terminée depuis ce correctif. Les configurations validées avant ce correctif ne génèrent pas d’événement rétroactif. Le changement de mot de passe Direction et restauration réutilise la route existante et révoque les sessions. Le secours technique reste requis pour Admin+. Les signaux techniques locaux sont consultables depuis la cloche Admin+ et le rapport de maintenance. Les signaux fournisseurs et leur historique distant restent à qualifier.
+
+Les pages publiques branchent les projections dans les sections existantes. La fermeture de restauration s’affiche dans le bloc Menus et allergènes. Les inscriptions utilisent la section d’inscription du centre. Les espaces personnalisés passent par le bloc des publications du centre, avec association explicite, ordre, visibilité et réaffectation des documents. Informations ponctuelles n’est plus un espace autonome de création. Le contenu déjà déposé reste accessible par la réaffectation. Les neuf fichiers historiques et les seize occurrences de leurs liens restent des références distinctes. [Matrice et parcours de recette](RECETTE-ADMINISTRATION-MAQUETTES.md)
+
+### Dépendance QR et contrôle du lanceur Neon B
+
+Le précédent échange contient une réponse autorisant `qr` 0.7.2. La responsable signale un écart de procédure dans son relevé. La version utilisée est 0.7.2, sans dépendance transitive, à double licence MIT ou Apache-2.0. Son archive vient du registre npm et le verrou fixe son intégrité SHA-512. Le dépôt amont affiche la version 0.7.2, publiée avec un tag signé et une release immuable. La lecture de ces sources ne constitue pas un audit complet des avis. Aucun audit réseau npm et aucune vérification indépendante d’attestation de provenance n’ont été exécutés pour ce lot. L’encodeur est chargé à la demande dans le navigateur. Le bloc `ConfigurationTotp` pèse 16,56 kB minifié, 7,53 kB gzip, composant inclus. Le décodage sert aux tests. Les essais utilisent un réseau navigateur limité à la boucle locale et aucune clé n’est envoyée par l’encodeur. [Registre npm](https://www.npmjs.com/package/qr) · [Publication signée](https://github.com/paulmillr/qr/releases/tag/0.7.2)
+
+Les valeurs du lanceur ont été recalculées pour le verrou npm, `activation-code.js`, `http.js` et `sessions.js`, après comparaison des changements et essais PostgreSQL 18 jetables. Le contrôle de chaque fichier reste actif. La qualification de ces valeurs en conditions Neon reste soumise à une campagne autorisée. Le volume du candidat, les comptes, les facteurs et les données de recette existants n’ont pas été utilisés pour ces manipulations.
+
+
+## Finalisation ergonomique de la recette Admin+ — candidat local
+
+La règle permanente de conservation du rendu historique est inscrite dans `AGENTS.md`. Les fermetures, les visuels des espaces de loisirs et leur aperçu reprennent `PlanningCarrousel`. Les PDF simples d’inscription prolongent la liste de liens historique. Les espaces personnalisés conservent leurs contenus lors d’un masquage. L’éditeur importe le fichier avant de demander les métadonnées. Chaque nouvelle sélection propose son nom sans la dernière extension. Le titre personnalisé se conserve ensuite jusqu’au choix d’un autre fichier. Le nom original est optionnel dans les métadonnées privées du fichier. Les anciens catalogues sont lisibles avec ce candidat. Un ancien lecteur strict ne doit pas servir un catalogue déjà enrichi de ce champ. Le mécanisme ne change ni le nom physique des objets, ni les liens historiques, ni les URL publiques.
+
+Les documents ordinaires hors emplacement historique suppriment la seconde preuve pour Admin+ et Direction. Le contrôle de session, les droits serveur, l’origine, la confirmation explicite, la version, l’audit et la purge différée restent appliqués. La création, la réémission d’invitation et la désactivation d’un compte restauration ordinaire passent par la session métier valide lorsque l’activation à huit chiffres est configurée. La création ou la modification des accès Direction, le changement de profil et la récupération d’un compte actif gardent la preuve renforcée. Une session déjà compromise pourrait sinon créer un accès de niveau Direction, attribuer ce niveau ou détourner un compte actif. La voie minimale de simplification couvre les invitations restauration. Elle ne modifie pas les droits de l’Admin+, son facteur ni ses opérations techniques.
+
+La cloche Admin+ inclut désormais les événements métier, auparavant filtrés côté serveur. Les notifications de programmation et d’entrée en vigueur restent distinctes. Les événements bruts restent disponibles dans le journal secondaire de maintenance Admin+. Le tableau de bord omet les écritures techniques intermédiaires. Le rapport affiche séparément le site, l’API, la base de données et le stockage. Les mesures fournisseur, l’état des mises à jour et sauvegardes et l’envoi e-mail restent à qualifier.
+
+Les empreintes de `server/auth/comptes.js` et `server/auth/documentaire.js` ont été recalculées après les essais locaux. La campagne hors réseau et les essais PostgreSQL 18 jetables confirment l’invitation ordinaire et le refus de récupération active avec une preuve ancienne dans les deux dialectes testés. Cette révision n’a pas fait l’objet d’une qualification Neon ou Blob distante. [Grille et comparaison publique](RECETTE-ADMINISTRATION-MAQUETTES.md)
+
+
+## Décision validée — gestion ordinaire des comptes sans nouvelle authentification
+
+Cette décision remplace le maintien de la preuve récente décrit dans le passage de finalisation précédent. La gestion des comptes ordinaires, Direction comprise, vérifie la session métier et les droits dans la transaction. L’ajout et le nom d’affichage utilisent leur formulaire habituel. Le changement de profil, la réinitialisation, la réémission du code, la désactivation et la réactivation utilisent la confirmation simple existante. La corbeille conserve la confirmation simple pour un document hors emplacement historique.
+
+Une réinitialisation ou une réactivation fait repasser le compte en invitation et révoque ses sessions avant d’émettre, dans la même transaction, un code à huit chiffres valable 48 heures et à usage unique. L’activation remplace le mot de passe si le compte en avait déjà un. Le nom d’affichage ne révoque pas les sessions. Les protections de connexion, du dernier compte de secours et des opérations propres à Admin+ restent en place. Le parcours à huit chiffres utilise la clé d’activation déjà configurée dans le candidat persistant. Les anciens formats de remise restent pris en charge dans les bancs historiques pour la lecture et les scénarios antérieurs. Aucun nouveau jeton de récupération à 30 minutes n’est émis pour réinitialiser un compte actif.
+
+La modification des empreintes du lanceur Neon B concerne `activation-code.js`, `comptes.js`, `http.js` et le scénario `parcours-auth-neon-b.mjs`, qui attend désormais le code de réinitialisation. Les protections de vérification des empreintes et de la cible de nettoyage sont conservées. Aucune campagne distante n’a été lancée sur cette révision. [Reprise de la recette des comptes](RECETTE-ADMINISTRATION-MAQUETTES.md)
+
+## Correctif local des composants d’import et de prévisualisation
+
+Le nom et l’état du fichier restent visibles après l’aperçu. Une nouvelle sélection invalide l’ancien aperçu. La composition propose le nom du premier fichier principal et enregistre le titre avec le brouillon. Le bilan distingue les formats conservés, les visuels WebP et les annexes. L’agrandissement commun s’adapte à la largeur et à la hauteur de l’écran en administration et sur le site public. La validation ergonomique manuelle reprend sur le tableau des allergènes avant les autres espaces. [Grille de reprise du correctif](RECETTE-ADMINISTRATION-MAQUETTES.md#recette-ciblée-des-composants-communs-dimport-et-de-prévisualisation)
+
+## Correctif local des actions et des cartes documentaires
+
+Les quatre corrections précédentes ont passé la recette manuelle. L’éditeur commun adapte son bouton principal et son menu « Autres actions » à l’état du document et à la saisie. Les cartes mettent en avant le fichier en ligne et la prochaine échéance. Les brouillons et l’historique ont leurs propres accès. Les archives sont consultées via les permissions documentaires existantes. L’annulation d’une programmation et le retrait de la publication courante ont des effets distincts. La recette manuelle de la restauration est le prochain point de validation. [Matrice et parcours](RECETTE-ADMINISTRATION-MAQUETTES.md#recette-ciblée-des-actions-des-cartes-et-de-lhistorique)
+
+## Correctif prioritaire de la restauration scolaire
+
+L’audit local sépare l’annulation d’une programmation et la mise en corbeille ultérieure du document entier. L’éditeur permet d’abandonner le seul brouillon et indique l’effet des opérations sur la version publique. Les trois parcours de restauration utilisent le dépôt simple, y compris pour les PDF multipages. Le centre de loisirs conserve la composition avancée. La cloche affiche une liste compacte et enregistre la lecture à la consultation. L’évolution de l’historique reste en attente d’une décision métier. [Reproduction et grille de recette](RECETTE-ADMINISTRATION-MAQUETTES.md#recette-prioritaire-de-la-restauration-scolaire)
+
+## Simplification définitive de l’historique dans le candidat
+
+Le menu métier retire l’action de corbeille sur un document dont la publication est en ligne ou programmée. Le serveur applique la même règle. La version précédente est la seule récupérable depuis l’éditeur et revient en brouillon après confirmation. Les archives sont consultables depuis le stockage de la maintenance Admin+. Les documents expirés et retirés restent accessibles depuis le tableau de bord. La politique de conservation par catégorie est préparée et simulée en lecture seule. La fenêtre actuelle de récupération reste de sept jours. Toute activation d’un autre délai de purge reste à valider, notamment pour les allergènes et les documents administratifs soumis à des règles particulières. [Matrice, politique et point de reprise](RECETTE-ADMINISTRATION-MAQUETTES.md#simplification-des-actions-documentaires-et-conservation)
+
 ## Fin de recette de la restauration scolaire — candidat local
 
 La recette fonctionnelle manuelle de la restauration scolaire est validée. Les fonctionnalités testées sont satisfaisantes. La dernière retouche de clôture remplace les glyphes des boutons de déplacement par les icônes SVG de l’administration dans la modale commune de réorganisation.
@@ -1489,24 +1542,6 @@ Le candidat reprend les deux visuels de production de `6a76baa` pour janvier 202
 
 **Clôture locale du Centre de loisirs.** Les 243 tests de référence (242 cas existants et un contrôle supplémentaire des menus), les 5 scénarios navigateur avec PostgreSQL jetable, les 7 scénarios navigateur du Centre de loisirs, les 2 vérifications du site public comparé au build de `6a76baa`, le test automatisé de composition avec annexe Word, les 4 contrôles de compatibilité et le scénario du repli graphique ont réussi. Lint, build et contrôle du diff ont réussi. La qualification du retour arrière complet reste obligatoire avant mise en production. Attendre la décision de la responsable technique avant le lot suivant.
 
-## Finalisation ergonomique de la recette Admin+ — candidat local
-
-La règle permanente de conservation du rendu historique est inscrite dans `AGENTS.md`. Les fermetures, les visuels des espaces de loisirs et leur aperçu reprennent `PlanningCarrousel`. Les PDF simples d’inscription prolongent la liste de liens historique. Les espaces personnalisés conservent leurs contenus lors d’un masquage. L’éditeur importe le fichier avant de demander les métadonnées. Chaque nouvelle sélection propose son nom sans la dernière extension. Le titre personnalisé se conserve ensuite jusqu’au choix d’un autre fichier. Le nom original est optionnel dans les métadonnées privées du fichier. Les anciens catalogues sont lisibles avec ce candidat. Un ancien lecteur strict ne doit pas servir un catalogue déjà enrichi de ce champ. Le mécanisme ne change ni le nom physique des objets, ni les liens historiques, ni les URL publiques.
-
-Les documents ordinaires hors emplacement historique suppriment la seconde preuve pour Admin+ et Direction. Le contrôle de session, les droits serveur, l’origine, la confirmation explicite, la version, l’audit et la purge différée restent appliqués. La création, la réémission d’invitation et la désactivation d’un compte restauration ordinaire passent par la session métier valide lorsque l’activation à huit chiffres est configurée. La création ou la modification des accès Direction, le changement de profil et la récupération d’un compte actif gardent la preuve renforcée. Une session déjà compromise pourrait sinon créer un accès de niveau Direction, attribuer ce niveau ou détourner un compte actif. La voie minimale de simplification couvre les invitations restauration. Elle ne modifie pas les droits de l’Admin+, son facteur ni ses opérations techniques.
-
-La cloche Admin+ inclut désormais les événements métier, auparavant filtrés côté serveur. Les notifications de programmation et d’entrée en vigueur restent distinctes. Les événements bruts restent disponibles dans le journal secondaire de maintenance Admin+. Le tableau de bord omet les écritures techniques intermédiaires. Le rapport affiche séparément le site, l’API, la base de données et le stockage. Les mesures fournisseur, l’état des mises à jour et sauvegardes et l’envoi e-mail restent à qualifier.
-
-Les empreintes de `server/auth/comptes.js` et `server/auth/documentaire.js` ont été recalculées après les essais locaux. La campagne hors réseau et les essais PostgreSQL 18 jetables confirment l’invitation ordinaire et le refus de récupération active avec une preuve ancienne dans les deux dialectes testés. Cette révision n’a pas fait l’objet d’une qualification Neon ou Blob distante. [Grille et comparaison publique](RECETTE-ADMINISTRATION-MAQUETTES.md)
-
-
-## Décision validée — gestion ordinaire des comptes sans nouvelle authentification
-
-Cette décision remplace le maintien de la preuve récente décrit dans le passage de finalisation précédent. La gestion des comptes ordinaires, Direction comprise, vérifie la session métier et les droits dans la transaction. L’ajout et le nom d’affichage utilisent leur formulaire habituel. Le changement de profil, la réinitialisation, la réémission du code, la désactivation et la réactivation utilisent la confirmation simple existante. La corbeille conserve la confirmation simple pour un document hors emplacement historique.
-
-Une réinitialisation ou une réactivation fait repasser le compte en invitation et révoque ses sessions avant d’émettre, dans la même transaction, un code à huit chiffres valable 48 heures et à usage unique. L’activation remplace le mot de passe si le compte en avait déjà un. Le nom d’affichage ne révoque pas les sessions. Les protections de connexion, du dernier compte de secours et des opérations propres à Admin+ restent en place. Le parcours à huit chiffres utilise la clé d’activation déjà configurée dans le candidat persistant. Les anciens formats de remise restent pris en charge dans les bancs historiques pour la lecture et les scénarios antérieurs. Aucun nouveau jeton de récupération à 30 minutes n’est émis pour réinitialiser un compte actif.
-
-La modification des empreintes du lanceur Neon B concerne `activation-code.js`, `comptes.js`, `http.js` et le scénario `parcours-auth-neon-b.mjs`, qui attend désormais le code de réinitialisation. Les protections de vérification des empreintes et de la cible de nettoyage sont conservées. Aucune campagne distante n’a été lancée sur cette révision. [Reprise de la recette des comptes](RECETTE-ADMINISTRATION-MAQUETTES.md)
 
 ## Finalisation des autres espaces de l’administration — recette locale
 
@@ -1524,6 +1559,7 @@ La dernière exécution fournit 245 tests de référence réussis. Les deux navi
 
 La qualification complète du retour arrière du backend et la vérification des menus actifs du catalogue cible restent obligatoires avant la production. La responsable technique a validé entièrement la recette manuelle de l’administration courante. La clôture locale est autorisée.
 
+
 ## Qualification technique locale du retour arrière du backend
 
 La bascule a été répétée entre les modules courants et les modules archivés de `c4cc8a2` sur PostgreSQL et stockage de test jetables. Le secours en lecture seule a servi les publications et pris en compte leurs échéances. Retraits, archives, corbeille datée, brouillon récent, espaces désactivés et supprimés, comptes, révocations, lectures et incident technique sont restés cohérents. La reprise des écritures a utilisé l’état courant. Une copie logique récente a également été restaurée et comparée sur la fixture.
@@ -1539,11 +1575,13 @@ Les prévols hors réseau sont regroupés et le document fixe l’ordre des dép
 
 La Preview est à attester avant d’assembler les Functions protégées et leur secours. Le store privé et l’endpoint d’authentification doivent être approuvés indépendamment. Les écritures résiduelles des anciennes instances constituent un critère d’arrêt. La qualification PDF précède le Blob volumineux. Les deux parcours de rôles Neon et la restauration gérée peuvent partager une fenêtre sur un enfant jetable avec accords distincts. La dernière répétition valide le gel et le retour de code puis vérifie les menus actifs du catalogue cible. [Séquence opérationnelle](QUALIFICATIONS-RESTANTES.md#feuille-de-route-opérationnelle-après-les-recettes-locales).
 
+
 ## Préparation locale des Functions et du gel Preview
 
 Une Function Node et une configuration réservée à une Preview protégée sont préparées. Cibles et ports restent fermés jusqu’à leur attestation. Les tests de boucle locale ont vérifié le routage, la diffusion sans Neon et l’absence de repli après retrait. Le gel PostgreSQL borne les mutations par un verrou transactionnel et l’identité du déploiement sélectionné. Sur données jetables, la fermeture, le drainage, la reprise et le refus d’un autre déploiement du même SHA ont été exercés. Le repli et la restauration logique ont été rejoués.
 
 Avant publication d’une Preview, sceller le runtime Auth strict sur la cible attestée, qualifier le poids de la Function, vérifier les protections et l’accès aux ressources historiques et démontrer la révocation des anciennes capacités directement chez les fournisseurs. Les dépôts déjà engagés restent à réconcilier avant de reprendre les écritures. Le volume persistant, la Maintenance Admin+ et les politiques de conservation restent hors intervention. [Montage, preuves et procédures](PREPARATION-PREVIEW-VERCEL.md).
+
 
 ## Audit local du 20 décembre — Auth, reprise des dépôts et prévol
 
@@ -1551,9 +1589,113 @@ Le montage Preview et le gel du lot précédent sont clos au commit `02ca4ed` ap
 
 La Preview et ses cibles restent fermées. Il faut confirmer les dépendances du runtime et leur marge, le pooler géré, la protection des anciens déploiements, la révocation des anciennes capacités Blob et la fin des envois engagés. Aucun changement de politique documentaire. Attendre validation avant le commit des nouveaux travaux.
 
+
 ### Clôture du 20 décembre et préparation du package Preview
 
 - Lot Auth/SCRAM, gel et reprise et sécurisation du build clôturé par le commit local 4c9e592876fcf25c0e0c0b0ad4927380c0180f16. Les 255 tests de référence, le lint, le build et le contrôle de l’index ont réussi sur les fichiers exacts du commit.
 - Préparation suivante en attente de validation locale. Verrou du pilote strict sous Node 22, import différé, garde de vérification des versions/exports et assemblage statique Preview contrôlé. Le build statique Preview vérifié contient 54 fichiers et 22 984 751 octets, sans PDF historiques ni fuite repérée. L’archive officielle postgres@4.3.0 manque au cache npm. L’installation propre, l’inventaire réel et la taille de l’artefact complet de la Function restent à démontrer. La cible de montage reste fermée.
 - Build public préservé au niveau des octets, 63 fichiers identiques au build de clôture, dont les 9 PDF historiques. Paquet PDF existant qualifié localement pour sa structure et le démarrage des outils sous Amazon Linux 2023, 271 fichiers et 49 269 775 octets décompressés. Les notices finales, l’ABI effective Vercel et les mesures de conversion restent soumises à qualification.
 - La première intervention se limite à l’attestation de Vercel Preview, Neon et Blob dans les tableaux de bord. Voir le [guide opérateur](GUIDE-ATTESTATION-PREVIEW.md) et les [qualifications restantes](QUALIFICATIONS-RESTANTES.md). Aucune opération distante sans autorisation. Les décisions sur la conservation des archives et le délai éventuel de récupération restent ouvertes.
+
+## Maintenance Admin+ et gestion de l’équipe salariée
+
+- Base commune locale 30a9b7af194e0836000c8264c31cf1fce6f0e444. La préparation du package reste partiellement qualifiée. Installation propre, imports réels, inventaire et taille de la Function, recherche de secrets et runtime Vercel restent ouverts.
+- Lot A. Finaliser Maintenance Admin+ en séparant les preuves disponibles des fournisseurs non raccordés. Aucun service externe ni nouvelle purge activés.
+- Politique cible validée fonctionnellement. Versions remplacées conservées au moins 30 jours, menus expirés et anciens plannings du centre de loisirs 30 jours, corbeille 7 jours, journal technique 3 mois, brouillons et documents administratifs jusqu’à décision manuelle. Durée des allergènes à fixer après vérification réglementaire. Cette décision remplace les anciennes mentions d’un arbitrage ouvert sur le passage à 30 jours. L’implémentation, la qualification et l’activation restent distinctes. Les photos de l’équipe ne relèvent pas de la conservation des archives documentaires.
+- Lot B. Gestion de l’équipe par Admin+ et Direction, continuité de la page historique, portraits contrôlés, réutilisation de la corbeille, du catalogue, du stockage et du gel. Qualification et recette des deux lots à terminer avant validation des commits fonctionnels.
+
+### Relevé de la reprise fonctionnelle locale
+
+- Le lot Équipe est implémenté dans le candidat local et reste à valider avant commit. Huit fiches reprises sans ressaisie, portraits originaux privés et WebP contrôlés, opérations Direction/Admin+ tracées, fichiers restants protégés par le nettoyage existant et réintégration à la corbeille commune. L’ancienne diffusion statique est conservée pour le site historique et exclue du build connecté. Voir le [rapport Équipe](RAPPORT-EQUIPE-SALARIEE.md) et le [rapport d’intégration](RAPPORT-INTEGRATION-MAINTENANCE-EQUIPE.md).
+- Le retour sur l’ancien lecteur de catalogue ne convient pas après activation des fiches. Le test local de secours conserve le même lecteur connecté et le catalogue intact en lecture seule. La qualification distante de la bascule et la fermeture effective des anciens déploiements restent obligatoires.
+- La Maintenance Admin+ est implémentée localement. Les paramètres privés et observations exigent la migration additive 008. La campagne intégrée vérifie autorisations, origine, révision des paramètres, réauthentification, collecte des observations, copie indépendante des portraits, gel et restauration locale. Les sondes distantes, les sauvegardes fournisseur, le service e-mail et l’activation d’une nouvelle purge restent soumis à qualification et à autorisation. [Recette Maintenance](RAPPORT-MAINTENANCE-ADMIN-PLUS.md).
+- Le premier retour de recette Équipe a identifié le focus initial de Connexion, l’absence de fermeture arrière-plan et le 503 du catalogue non initialisé. Les corrections de clavier et modales sont communes. La procédure d’initialisation explicite des huit fiches a été vérifiée sur PostgreSQL jetable, avec préservation des documents et rejeu idempotent. Aucun changement de données sur le volume persistant. [Procédure de reprise locale](DEMARRER-RECETTE-LOCALE.md#reprise-des-lots-équipe-et-maintenance-sur-une-base-déjà-créée).
+
+### Recette persistante commune rouverte
+
+- Les huit fiches, huit originaux et huit WebP ont été initialisés sur le seul volume persistant autorisé. Le rejeu est sans changement. Les documents et fichiers hors équipe ainsi que les comptes, profils et sessions ont gardé leurs empreintes.
+- La migration 008 a été appliquée sur le même volume après autorisation séparée et nouvelle sauvegarde vérifiée. Le serveur local est de nouveau accessible à l’adresse http://127.0.0.1:4188/. Les huit anciens accès statiques sont refusés et les accès anonymes aux routes administratives restent bloqués.
+- La recette manuelle des deux lots reste à effectuer. Le décodeur de portraits est opérationnel. La composition PDF complète est indisponible sur ce poste avec les outils actuels. Les sept contrôles de lancement historiques Neon B restent bloqués par l’outillage temporaire absent. La Function complète, le transport e-mail, les sondes et la sauvegarde fournisseur restent à qualifier. Aucune purge nouvelle n’est active.
+
+## Reprise technique dans un worktree séparé
+
+Les archives npm exactes ont été récupérées et authentifiées par le verrou. L’outillage de composition PDF Windows est à nouveau opérationnel dans le banc isolé et le moteur Linux a converti les deux échantillons synthétiques. Le bundle local est tracé et le runtime Vercel reste à qualifier. Les contrôles fournisseurs ont un délai borné. Les recettes manuelles Équipe et Maintenance restent ouvertes. L’administration de la page Bénévoles suit le lot de permissions personnalisables. [Rapport et point de reprise](RAPPORT-REPRISE-TECHNIQUE-ISOLEE.md).
+
+## Prochain lot fonctionnel — administration de la page Bénévoles
+
+À lancer après finalisation, intégration et validation des lots Maintenance Admin+ et Équipe salariée. Le futur cahier des charges précisera le rôle Bénévoles aux droits strictement limités, l’édition de texte enrichi sécurisée, les sections et images, les brouillons, la prévisualisation et la publication. Le lot conservera le rendu public et réutilisera autant que possible le stockage, la corbeille, le journal et les protections existantes. Des composants éditoriaux communs pourront être extraits lorsqu’un usage réel le justifiera. Le développement et les modifications de permissions sont différés jusqu’au lancement du lot.
+
+### Permissions personnalisables et page Bénévoles
+
+Le lot A introduit quatre permissions d’espace sur le rôle Gestionnaire existant, avec reprise à l’identique des accès restauration des comptes historiques. Le lot Bénévoles suit sa qualification. La migration 009 concerne exclusivement les permissions et requiert une autorisation séparée sur toute cible persistante. Le candidat de recette Équipe salariée et Maintenance Admin+ reste séparé. Voir le [rapport Permissions](RAPPORT-LOT-A-PERMISSIONS.md).
+
+Qualification locale du lot A. 263 tests de référence et unitaires, 13 tests sur PostgreSQL jetable, restauration logique, captures Chrome, lint et build validés. La validation manuelle et l’autorisation d’application sur le volume persistant restent ouvertes.
+
+### Lot B — Administration Bénévoles
+
+L’espace Bénévoles, l’éditeur structuré, les brouillons, la publication, la corbeille et le suivi des images sont implémentés dans le worktree isolé. Les migrations 009 et 010 sont à appliquer sous gel, dans cet ordre. La migration 009 invalide les anciennes preuves d’accès et ferme les lectures de rôle des backends historiques. Aucune migration persistante autorisée. Qualification locale terminée avec 267 tests automatisés réussis, 18 tests sur PostgreSQL jetable, restauration logique, captures Chrome, lint et build. Les recettes manuelles et la qualification distante restent ouvertes. [Rapport, matrice et préparation de la consolidation](RAPPORT-LOT-B-BENEVOLES.md).
+
+### Corrections transversales de la recette locale
+
+Corrections d’authentification, équipe, responsive et Maintenance réunies dans le candidat isolé. Le suivi des preuves, les points restant à valider et les conditions de consolidation figurent dans le [rapport transversal](RAPPORT-CORRECTIONS-TRANSVERSALES.md). Le volume persistant reste réservé aux recettes ouvertes. Les tests automatiques utilisent exclusivement des serveurs, profils et bases de test isolés. Les captures automatiques sont suspendues. La responsable technique assure la validation visuelle. La suite isolée passe 270 tests. Les 19 tests complémentaires sur PostgreSQL jetable et la restauration logique sont réussis. Le parcours Firefox vérifie les seize liens publics sur un serveur jetable. Le défaut de comptage des connexions réussies est corrigé dans le candidat isolé. L’examen ne permet pas d’attribuer le blocage signalé à une requête précise. La recette manuelle et les qualifications distantes restent à effectuer.
+
+La [qualification de consolidation](QUALIFICATION-CANDIDAT-CONSOLIDE.md) recense les 23 points individuels et fixe la séquence de sauvegarde, restauration et migrations 009 puis 010. Le prévol SQL de compatibilité est en lecture seule. La répétition PostgreSQL se déroule sur le banc jetable. Le serveur 4188 et le volume de recette attendent une autorisation explicite de basculement. Qualification de consolidation réussie localement : 270 tests de référence, 20 contrôles PostgreSQL jetables, 17 scénarios navigateur sans capture, double restauration logique, builds et lint. Le prévol a confirmé la garde avant, entre et après les deux migrations.
+
+**Basculement local interrompu après sauvegarde.** Le serveur 4188 a été arrêté, le volume persistant a été identifié et sauvegardé sous chiffrement DPAPI. Le contrôle a échoué à la lecture du sommaire de restauration sur le banc jetable. PostgreSQL reste actif. Les migrations 009 et 010 et le démarrage du candidat attendent la reprise autorisée du contrôle. La recette manuelle et les qualifications distantes restent ouvertes. [Bilan du basculement](BASCULE-RECETTE-CONSOLIDEE.md).
+
+**Restauration de contrôle réussie à la reprise.** La lecture depuis un fichier du conteneur jetable a résolu l’erreur de transport. Les 21 relations, le schéma, les rôles et les délégations correspondent à la sauvegarde. La source était inchangée et 008 était conforme. Avant 009, le garde-fou a constaté que le conteneur persistant s’était arrêté (code 255). Aucune migration appliquée. PostgreSQL et 4188 sont arrêtés. Le redémarrage du seul conteneur attesté et la revalidation de la source précèdent toute nouvelle tentative.
+
+**Basculement de la recette locale terminé.** Après le rétablissement de Docker par la responsable technique, le conteneur existant a été observé pendant 62 secondes sans redémarrage. Les 21 relations concordaient avec la sauvegarde et 008 était conforme. Les migrations 009 puis 010 ont été appliquées et vérifiées. Le candidat consolidé répond sur http://127.0.0.1:4188/ et sert les neuf PDF historiques à l’identique. La composition PDF est signalée indisponible par le lanceur de cette instance. La recette manuelle reste ouverte. Les qualifications distantes suivent leur procédure distincte. [Bilan du basculement](BASCULE-RECETTE-CONSOLIDEE.md#basculement-terminé-après-rétablissement-de-docker).
+### Corrections de la recette manuelle du candidat consolidé
+
+Les corrections sont préparées dans le worktree `FamillesRurales-corrections-recette-isolee`. La recette persistante 4188 continue sur le candidat précédent, avec ses données et les migrations 008, 009 et 010. Le PDF utilise de nouveau les outils Windows du cache qualifié et le parcours de composition, aperçu et publication a réussi sur un serveur jetable. Le fonctionnement sur le prochain candidat persistant et la qualification PDF distante restent à attester. Les modifications d’interface, l’historique Bénévoles, le rapport de stockage, les preuves de sauvegarde et le transport d’e-mail de test sont documentés dans le [rapport de recette](RAPPORT-RECETTE-MANUELLE-CONSOLIDEE.md). La suite finale passe 273 tests, auxquels s’ajoutent les 20 contrôles PostgreSQL jetables. L’éditeur a été vérifié dans Chrome et Firefox. Aucun envoi réel, basculement ou déploiement.
+### Préparation du prochain basculement local
+
+Les états de travail ont été sauvegardés dans le dossier privé. Les outils PDF Windows sont disponibles dans un chemin utilisateur stable. Le candidat compare les montants de stockage sur un seul relevé, et l’attestation PostgreSQL de restauration locale est préparée à partir de la preuve existante. Le montant exact des anciens écarts reste à rapprocher en recette. Aucun nouveau schéma ni migration à rejouer. Le [plan de préparation](PREPARATION-PROCHAIN-CANDIDAT-LOCAL.md) décrit le prévol, la recette ciblée et le retour arrière. Les 274 tests automatisés, les 20 contrôles PostgreSQL jetables et les trois passages ciblés de la confirmation Firefox ont réussi. La composition Chrome et les builds public et Preview local sont validés dans l’environnement isolé. Le [basculement suivant est réalisé](PREPARATION-PROCHAIN-CANDIDAT-LOCAL.md#basculement-effectué-et-vérifications) sur le volume existant. Les 21 relations restaurées et relues concordent, le budget reste à 800 Mo et les migrations 008 à 010 ont été vérifiées sans rejeu. Le candidat corrigé écoute sur 4188 avec ses validateurs PDF. Le rapprochement de la révision 318 explique les quatre montants, et la nouvelle attestation PostgreSQL locale est raccordée. La recette manuelle reste ouverte. L’activation de l’envoi de test relève du [guide Resend](GUIDE-QUALIFICATION-RESEND.md) et d’une qualification distincte.
+### Corrections de recette — Équipe, Bénévoles et stockage
+
+Les corrections sont préparées dans le worktree isolé `FamillesRurales-refonte-benevoles-isolee` à partir de `30a9b7a` et des travaux locaux du candidat. Une récupération historique de l’équipe alimente un brouillon éditable tout en conservant la diffusion précédente. Bénévoles réutilise le rendu public en administration, avec édition contextuelle, ordres indépendants et publication explicite. Un indicateur commun distingue budget de référence et mesure physique éventuelle. Aucun changement de paramètres ni de schéma sur la recette persistante.
+
+Qualification locale réussie sur 277 tests de référence, 20 contrôles PostgreSQL jetables et les scénarios Chrome et Firefox sans capture. Les builds et ESLint passent. Le site 4188 conserve sa version actuelle. La recette visuelle et le basculement attendent une autorisation. Les protections contre un retour vers un lecteur strict plus ancien doivent être confirmées avant toute reprise du nouveau catalogue. Voir le [rapport de refonte et de qualification](RAPPORT-REFONTE-BENEVOLES-RECETTE.md). Les qualifications distantes restent ouvertes.
+
+### Retour arrière de la refonte — basculement suspendu
+
+Le 21 décembre, une copie de la sauvegarde chiffrée du 20 décembre a été restaurée sur PostgreSQL jetable. Les 21 relations, le schéma et les migrations 008 à 010 concordent avec la preuve. Après écritures de test, l’ancien candidat refuse le brouillon récupéré de l’équipe avec `EQUIPE_INVALIDE` et les nouveaux champs Bénévoles avec `CONTENU_EDITORIAL_INVALIDE`. Les fichiers, paramètres et permissions de la copie ont été conservés. Une procédure de repli compatible avec les écritures récentes reste à qualifier avant basculement. Le conteneur persistant était déjà arrêté et le port 4188 sans écoute. Le prévol QPDF et Sharp du worktree isolé a réussi. Le [rapport de retour arrière](RAPPORT-REPLI-REFONTE-BENEVOLES.md) conserve les résultats, le relevé et la recette manuelle ciblée.
+
+### Repli public qualifié et basculement de la refonte
+
+Le 21 décembre, le même serveur local a été qualifié en secours public et en mode normal sur une restauration représentative. Les lectures publiques conservent les contenus publiés et les masquages. Les données privées et les écritures sont bloquées pendant le secours, avec garde HTTP et sessions PostgreSQL en lecture seule. La reprise a retrouvé les 21 relations identiques puis accepté une nouvelle écriture sur la copie jetable. Les 278 tests de référence, 20 contrôles PostgreSQL, six scénarios Chrome et Firefox, builds et lint ont réussi.
+
+La nouvelle sauvegarde chiffrée, sa restauration et les 21 empreintes concordent. Le seul conteneur existant a été redémarré sans recréation. Le candidat normal est accessible sur http://127.0.0.1:4188/. Les migrations 008 à 010 sont conformes sans rejeu, les neuf PDF historiques sont identiques et la composition locale a démarré avec ses validateurs. La recette manuelle reste ouverte. L’ancien lecteur incompatible ne constitue plus une option. Voir le [guide de secours](GUIDE-SECOURS-RECETTE-LOCALE.md) et le [rapport complet](RAPPORT-SECOURS-ET-BASCULE-REFONTE.md). Les qualifications distantes restent à traiter séparément.
+
+### Derniers retours de recette manuelle du candidat du 21 décembre
+
+La composition PDF locale est validée manuellement. La mise en page générale de Bénévoles et le tableau des dépendances de Maintenance sont validés dans leur principe. Le budget de 800 Mo reste confirmé. Les derniers correctifs sont isolés dans `FamillesRurales-derniers-correctifs-isolee` et attendent une validation avant basculement.
+
+Les fiches salariées distinguent la publication et le brouillon, avec modification, aperçu, publication et abandon. Les images Bénévoles sont gérées séparément des textes. Les commandes sont en tête de colonne et le contact historique reste fixe. L’indicateur de stockage Admin+ utilise le catalogue complet aux quatre emplacements. L’attestation PostgreSQL locale est séparée des preuves GitHub, Neon et Blob. La Maintenance précise ce que la recette locale peut contrôler et les prérequis des relevés externes. Le [guide Resend](GUIDE-QUALIFICATION-RESEND.md) reste une procédure préparée, sans création, DNS, envoi ni changement distant. Voir le [rapport des derniers correctifs](RAPPORT-DERNIERS-CORRECTIFS-RECETTE.md).
+
+Qualification des derniers correctifs réussie dans la copie isolée avec 281 tests automatisés, 20 contrôles PostgreSQL, six scénarios Chrome et Firefox et le parcours de secours HTTP sur copie restaurée. Builds public et Preview local, intégrité des neuf PDF, ESLint et contrôle Git conformes. La recette 4188 reste sur le candidat précédent.
+
+Les qualifications Vercel Preview, Neon, Blob, PDF distant, Resend, réception et alertes automatiques, surveillance des mises à jour, sauvegardes et restaurations distantes, préparation de production et pérennisation demeurent ouvertes.
+
+### Derniers correctifs — nouveau candidat local actif
+
+Le 21 décembre, les compléments ont qualifié le traitement des anciens brouillons masqués, la place des commandes Bénévoles, les barres Admin+ et la distinction des preuves locales et distantes. 282 tests de référence, 20 contrôles PostgreSQL, six scénarios Équipe et Bénévoles, trois scénarios Maintenance et le parcours de secours HTTP ont réussi. Les builds, ESLint et `git diff --check` sont conformes.
+
+Après arrêt propre, sauvegarde chiffrée et restauration sur copie jetable, les 21 relations, le schéma et les droits concordent. Le nouveau candidat sert http://127.0.0.1:4188/ sur le volume existant. Les migrations 008 à 010 sont conformes sans rejeu, les neuf PDF historiques identiques, le budget reste à 800 Mo et les outils locaux sont disponibles. La nouvelle attestation locale est lisible. La validation manuelle définitive reste ouverte. [Rapport de basculement](RAPPORT-BASCULE-DERNIERS-CORRECTIFS.md) · [Plan des qualifications distantes](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md)
+
+### Dernier ajustement des fiches de l’équipe salariée
+
+La recette manuelle du candidat en service confirme Bénévoles, le stockage, la Maintenance locale et la composition PDF locale. L’ajustement des fiches Équipe est préparé dans `FamillesRurales-equipe-ergonomie-isolee`. Les commandes du brouillon utilisent des icônes et le bouton de publication conserve le style principal. L’abandon masque le raccourci de récupération après actualisation et reconnexion, en conservant l’historique. Le prompt de restauration identifie les seules preuves fournisseurs encore attendues et conserve l’attestation PostgreSQL locale du 21 décembre à 19 h 31. Les 282 tests de référence, les 20 contrôles PostgreSQL, quatre scénarios Chrome et Firefox, le parcours de secours, les builds et ESLint ont réussi. Les neuf PDF historiques sont identiques. Le candidat actuel reste en service. [Rapport des dernières corrections](RAPPORT-ERGONOMIE-EQUIPE.md)
+
+### Dernier basculement fonctionnel — Équipe salariée
+
+Le candidat `FamillesRurales-equipe-ergonomie-isolee` est actif sur http://127.0.0.1:4188/. Le volume PostgreSQL existant a été conservé. Le schéma, les rôles et les 21 relations concordent avec la restauration de la nouvelle sauvegarde chiffrée et avec la base après démarrage. Les migrations 008 à 010 sont conformes sans rejeu. Le catalogue restauré est compatible avec le secours qualifié, le budget reste à 800 Mo, l’attestation locale est lisible et les neuf PDF historiques restent identiques. La recette manuelle finale porte uniquement sur les fiches de l’équipe. [Rapport de basculement](RAPPORT-BASCULE-EQUIPE-ERGONOMIE.md) · [Plan de qualification distante](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) · [Guide Resend](GUIDE-QUALIFICATION-RESEND.md)
+
+## Lot final — nettoyage et pérennisation
+
+Lot à lancer après la recette et les qualifications utiles. Commencer par un inventaire en lecture seule des dossiers locaux, sauvegardes et outils utilisés, des worktrees et leurs fichiers locaux, des branches Git, des conteneurs, des images et des volumes Docker. Pour chaque élément, relever son chemin ou identifiant, son usage, ses dépendances et la dernière preuve de restauration disponible.
+
+Inclure le [guide de secours en lecture seule](GUIDE-SECOURS-RECETTE-LOCALE.md), le lanceur, le worktree compatible et les preuves de restauration dans l’inventaire à conserver. Vérifier la procédure de relance avant toute proposition de suppression.
+
+Préparer une proposition détaillée qui distingue les éléments à conserver, ceux à archiver et les suppressions proposées. Indiquer le bénéfice, les risques, la sauvegarde et le moyen de retour pour chaque action. Protéger notamment les sources non commitées, le volume de recette et ses sauvegardes chiffrées, les moyens de lancement et les outils PDF stables. Toute suppression de fichier, branche, worktree ou ressource Docker exigera une autorisation distincte. Aucune suppression dans le cadre du basculement.

@@ -1,6 +1,6 @@
 # Guide de maintenance autonome
 
-Version de préparation du 12 décembre 2026. La base auditée est le commit `7f1c07e` de `feature/integration-socles-locaux`. Le site public de référence est statique. Les procédures concernant le backend, les alertes et la reprise accompagnent un périmètre en cours de recette. [Feuille de route](ROADMAP.md#consolidation-de-ladministration-du-12-décembre-2026) · [Règles en vigueur](REFERENTIEL-ADMINISTRATION.md)
+La recette locale de Maintenance Admin+ est validée. Les chapitres consacrés aux anciens ateliers et campagnes gardent leur portée historique. La fonction de test e-mail exige une Preview attestée et un destinataire fixé côté serveur. Les notifications réelles et leurs tâches planifiées restent à qualifier. Voir le [plan d’exploitation et de reprise](PLAN-PRODUCTION-ET-REPRISE.md).
 
 ## Reprendre le projet
 
@@ -58,7 +58,7 @@ Pour établir de nouvelles mesures sans modifier les règles du candidat, utilis
 | Mise à jour défaillante | Relever le dernier SHA compatible, geler les mutations et tester la version de secours sur une cible isolée. Autoriser la promotion séparément. |
 | Envoi d’alerte absent | Vérifier le dernier envoi, le compte expéditeur, l’acceptation du message et la boîte de réception. Consigner l’échec sans reproduire les secrets. Confirmer l’indisponibilité du site avec le moniteur indépendant. |
 
-Pour revenir en lecture seule après une écriture V2, suspendre les mutations et purges, attendre les opérations déjà lancées et l’expiration des jetons, puis servir la dernière révision vérifiée avec un lecteur compatible V2. `72cbfd2` est un candidat de secours local à éprouver en recette. Préserver les publications et les références. Exclure la rétroconversion par changement d’étiquette. Les anciennes Preview, GitHub Pages et fichiers statiques doivent être traités à la bascule avec les autorisations requises. [Retour arrière](ROADMAP.md#retour-arrière-du-catalogue-documentaire)
+Pour revenir en lecture seule après une écriture V2, suspendre les mutations et purges, attendre les opérations déjà lancées et l’expiration des jetons, puis servir la dernière révision vérifiée avec un lecteur compatible V2. Le secours actuellement qualifié en local utilise un lecteur compatible V3. Suivre le [guide de secours](GUIDE-SECOURS-RECETTE-LOCALE.md) pour le candidat consolidé. Préserver les publications et les références. Exclure la rétroconversion par changement d’étiquette. Les anciennes Preview, GitHub Pages et fichiers statiques doivent être traités à la bascule avec les autorisations requises. [Retour arrière](ROADMAP.md#retour-arrière-du-catalogue-documentaire)
 
 Une restauration complète s’exerce hors interface sur une cible isolée. Vérifier l’empreinte et la date de la copie, les retraits, les purges et les révocations depuis la copie. Si l’état éditorial est inconnu, reprendre en brouillons. Les copies techniques chiffrées ont une durée maximale prévue de 30 jours. L’existence, la cadence et l’efficacité des copies doivent être démontrées en recette. Conserver soigneusement les originaux détenus par l’association.
 

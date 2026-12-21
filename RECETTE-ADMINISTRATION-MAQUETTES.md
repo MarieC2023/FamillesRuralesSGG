@@ -23,6 +23,41 @@ Les parcours Chrome ont contrôlé la présentation et la navigation aux largeur
 
 Ordre de recette. Commencer avec Admin+, une vue à la fois, puis vérifier Direction et Responsable restauration sur la même base. Pour chaque évolution, reprendre la capture réelle, tester les actions autorisées, les refus, le clavier et le mobile, puis contrôler le site public. Les interfaces complémentaires Connexion, Activation, Récupération, Notifications et Paramètres gardent leur fonctionnement et seront validées dans le même ordre. Le rôle Bénévole reste hors périmètre.
 
+
+## Corrections n°1 — destinations et reprise
+
+| Catégorie ou espace | Destination publique | Vérification à rejouer |
+| --- | --- | --- |
+| Menu et tableau des allergènes | Restaurant scolaire, carrousels existants de Menus et allergènes | Prévisualiser, agrandir, publier, puis ouvrir le visuel public. Contrôler particulièrement la lisibilité du tableau en taille réelle. |
+| Fermetures de la restauration | Restaurant scolaire, dans la section Menus et allergènes | Ajouter un fichier, vérifier le rendu WebP et le poids dans l’aperçu, programmer et contrôler le visuel jusqu’à son expiration. |
+| Mercredis, dates d’ouverture et vacances | Centre de loisirs, carrousels existants des plannings | Vérifier le visuel actuel et le prochain, ainsi que l’ordre des pages et les annexes. |
+| Inscriptions | Centre de loisirs, section Documents pour inscriptions | Contrôler la présence du nouveau contenu et vérifier les liens d’inscription historiques. |
+| Camps | Centre de loisirs, section des plannings | Vérifier qu’une publication crée le bloc et qu’un espace vide reste invisible. |
+| Informations ponctuelles et espaces créés | Centre de loisirs, bloc Publications du centre de loisirs, dans l’espace associé | Ouvrir Gérer les espaces. Ajouter ou réaffecter un document, publier et vérifier le rendu, l’ordre, le masquage et la réactivation. |
+| Documents administratifs partagés | Emplacements historiques d’Accueil, Périscolaire, Restauration et Centre de loisirs selon le document | Comparer les seize liens et les neuf fichiers. Le tableau de bord compte un document une fois et indique ses pages. |
+| Documents administratifs complémentaires | Accueil, sous les documents d’inscription, ou destination choisie dans Gérer les espaces | Publier et vérifier la destination choisie. |
+| Autres documents et vacances de restauration | Aucune destination publique validée | Création absente du parcours et publication refusée dans le candidat en l’absence de destination. Les données existantes sont conservées. |
+
+### Ordre de reprise
+
+1. Relancer le candidat avec le [lanceur habituel](DEMARRER-RECETTE-LOCALE.md). Reprendre la session avec le facteur déjà associé.
+2. En Admin+, vérifier la taille du tableau, les résumés par espace, le nom du compte, le journal et les signaux techniques.
+3. En restauration, suivre un nouveau document de fermeture depuis l’import jusqu’au rendu public, puis l’expiration. Consulter et marquer la notification depuis la cloche. Rejouer avec un tableau d’allergènes contenant du texte fin.
+4. Dans le centre, réaffecter au besoin le contenu ponctuel déjà déposé. Créer un espace synthétique, importer et ordonner des pages et une annexe, vérifier les inscriptions, puis masquer et réactiver l’espace.
+5. Avec Direction et Responsable restauration, vérifier le changement du mot de passe d’un compte synthétique de qualification, la fermeture des autres sessions et les limites de droits. Conserver les comptes utilisés pour la recette.
+
+
+### Vérifications techniques et limites
+
+- La suite générale compte 220 tests réussis, avec les quatre nouveaux scénarios de statuts, notifications, espaces et refus de droits. Le contrôle CMD vérifie les empreintes et rejette le pooler pour le rôle de nettoyage. PostgreSQL 18 jetable a confirmé le parcours d’invitation sur les deux dialectes testés et la reprise locale avec le nom, les trois rôles et leurs sessions.
+- Le passage Chrome de composition utilise deux PDF neufs, une image et des annexes PDF et DOCX. Il couvre la réorganisation, le retrait et la restauration d’une page, l’aperçu privé, la projection technique à date, le carrousel public et l’octet de l’annexe. Le rejeu de ce scénario avec les préparations persistantes reste distinct.
+- La fermeture produite à partir d’un nouveau PDF de 595 octets est visible dans le navigateur. Le WebP de 960 × 694 pixels pèse 2 280 octets. L’interface indique une hausse de 283,19 % pour cet exemple. Le poids historique de 1,96 Mo et la lisibilité d’un vrai tableau d’allergènes doivent être vérifiés séparément.
+- Le nom du fichier est affiché pendant l’import courant. Le format, les volumes et le nombre de pages proviennent du catalogue à la réouverture de l’aperçu. Le modèle historique ne conserve pas systématiquement le nom original. Une évolution de ce stockage devra préserver la lecture des catalogues existants.
+- La procédure de secours reste l’unique voie de modification du mot de passe Admin+ dans ce candidat. L’ajout d’un changement autonome avec réauthentification Admin+ et l’historique des notifications techniques fournisseur relèvent d’une validation distincte.
+- Les captures automatisées sont générées dans le sous-répertoire `fr-recette-corrections-1` du dossier temporaire Windows. Aucune capture ne montre un facteur, un mot de passe ou des codes de récupération.
+- Les quatre scénarios navigateur ont réussi sur le build final. Chrome et Firefox ont vérifié le centrage, la restitution du focus et les largeurs de 1 440, 768 et 390 px. Chrome a contrôlé le zoom natif à 200 %, l’identification Admin+, la ligne de journal et le rendu public de la fermeture, des inscriptions et d’un espace personnalisé. Chrome et Firefox ont également comparé les seize liens et les neuf téléchargements à leurs références. ESLint, Vite et le vérificateur de build ont réussi.
+
+
 ## Finalisation Admin+ — passage ciblé du 15 décembre 2026
 
 | Profil et page | Action de reprise | Attendu |
@@ -77,6 +112,99 @@ Les largeurs et hauteurs affichées des images publiques correspondent aussi à 
 Le scénario local couvre les formulaires et confirmations Chrome et Firefox sur PostgreSQL 18 jetable. Les tests de preuve renforcée indépendants conservent le refus d’un code manquant, le refus du rejeu et les refus sur session révoquée ou expirée. Les tests d’intégration qui attendaient une preuve fraîche pour les invitations vérifient désormais la décision métier autorisée. [Démarrer le candidat](DEMARRER-RECETTE-LOCALE.md)
 
 Résultat local du correctif. La suite de référence compte 222 réussites et zéro échec. Les deux parcours navigateur passent sur PostgreSQL 18 jetable. Ils vieillissent la preuve TOTP Admin+ à 19 minutes puis vérifient les modales, les comptes Direction et restauration, le nom, les refus de droits, l’expiration, les révocations et la réactivation. Les quatre contrôles PostgreSQL d’activation passent, y compris les deux dialectes, le rejeu, la rotation et le plafond des tentatives. Le lint, le build et le contrôle CMD des empreintes réussissent. Les captures `chrome-confirmation-reset-direction.png` et `firefox-confirmation-reset-direction.png` se trouvent dans `%TEMP%\fr-comptes-ordinaires` et présentent la confirmation avant émission du code.
+
+
+## Recette ciblée des composants communs d’import et de prévisualisation
+
+La responsable a validé sur la restauration scolaire la conversion WebP d’un PDF réel, la qualité sur ordinateur, l’aperçu privé, la modale centrée avec aperçu à droite et le remplacement public du tableau des allergènes. La reprise porte sur les quatre ajustements ci-dessous avant de poursuivre sur les autres pages.
+
+| Contrôle manuel | Résultat attendu |
+| --- | --- |
+| Agrandir un visuel simple puis une composition | Chaque page tient dans l’espace sous son en-tête, en portrait et paysage. Le zoom volontaire permet de lire un détail. Échap ferme l’agrandissement et restitue le focus. |
+| Choisir un fichier, personnaliser son titre, puis choisir un second fichier | Le nouveau titre reprend le nom sans sa dernière extension. Le titre saisi se conserve lors de l’aperçu ou d’une réouverture sans nouvelle sélection. Les intitulés publics fixes restent stables. |
+| Ouvrir les informations du fichier | Les tailles et le gain éventuel sont lisibles. Un WebP plus lourd est décrit comme un format d’affichage. Un PDF conservé est présenté comme un PDF et les annexes PDF ou DOCX figurent à part. |
+| Prévisualiser, puis choisir un autre fichier | Le nom est visible après préparation, y compris à la réouverture. Le fichier en ligne reste identifiable pendant le remplacement. L’ancien aperçu disparaît dès la sélection. Vérifier également l’état après un refus de préparation. |
+
+L’éditeur commun couvre les raccourcis du tableau de bord, la restauration, le centre de loisirs, les documents administratifs et les espaces personnalisés. Les aperçus et les visuels publics utilisent le même agrandissement. Le lecteur PDF privé et les liens de téléchargement conservent leurs parcours propres. Les noms d’origine et le bilan de fichiers restent dans les réponses d’administration. Les anciens fichiers sans nom d’origine affichent « Nom original indisponible ».
+
+La suite de référence a donné 222 réussites. Le lint, le build et le contrôle des neuf PDF du build ont réussi. Les parcours spécifiques couvrent le cadrage portrait et paysage sur six tailles simulées dans Chrome et Firefox, le zoom et la fermeture au clavier. Le banc Chrome a également exercé le remplacement d’un document programmé, la composition de PDF et d’images avec des annexes sur PostgreSQL 18 jetable, et la comparaison des huit routes et seize téléchargements avec `main` au commit `e81cfd7`. Les empreintes du lanceur Neon B ont été vérifiées hors réseau.
+
+La validation ergonomique reste à faire par la responsable, en commençant par un remplacement du tableau des allergènes. Les captures synthétiques sont dans `%TEMP%\fr-correctif-import-partage`. [Démarrer le candidat](DEMARRER-RECETTE-LOCALE.md)
+
+
+## Recette ciblée des actions, des cartes et de l’historique
+
+La responsable a validé le cadrage de l’agrandissement, le titre dynamique, les informations sur le fichier et la conservation de son nom et de son état. Le passage suivant porte sur les actions de l’éditeur et sur les cartes de l’administration.
+
+| État | Action principale | Autres accès |
+| --- | --- | --- |
+| Nouveau | Publier maintenant ou Programmer la publication | Prévisualiser et Enregistrer en brouillon |
+| Brouillon | Publier maintenant ou Programmer la publication | Prévisualiser et, si la saisie a changé, Enregistrer en brouillon dans Autres actions |
+| En ligne | Publier les modifications ou Programmer la nouvelle version | Prévisualiser, Autres actions selon les droits et l’état |
+| Programmé | Enregistrer les modifications | Prévisualiser, Autres actions. Le fichier en ligne et le prochain fichier sont identifiés séparément. |
+| Expiré | Republier ou Programmer la publication | Prévisualiser, Autres actions selon les droits et l’état |
+
+Sur un document en ligne ou programmé, l’action d’enregistrement reste inactive tant que le fichier, le titre ou la période prévue n’ont pas changé par rapport à la publication concernée. Les actions secondaires n’affichent que les commandes applicables. Les confirmations distinguent le fichier en ligne et la prochaine publication. L’annulation conserve la version en ligne. Le retrait ordinaire laisse la prochaine version prendre effet à son échéance. Le retrait d’urgence d’un emplacement protégé conserve sa commande spécifique, qui mentionne explicitement l’annulation de la programmation lorsqu’elle s’applique.
+
+Sur les cartes, vérifier le titre et le crayon, le document en ligne, puis la première échéance. Ouvrir les liens avec compteurs pour consulter les autres programmations, les brouillons et l’historique. Contrôler les dix entrées par page, le tri par date, la consultation privée et la récupération d’une version encore disponible. Un document expiré peut être ouvert dans l’éditeur ou placé en corbeille selon son état et les droits. Les emplacements administratifs fixes gardent leurs associations. Leur suivi est regroupé une seule fois même lorsque plusieurs pages partagent un fichier.
+
+Commencer par une publication programmée de restauration qui remplace un fichier déjà en ligne. Ouvrir le menu avec Entrée, passer d’une commande à l’autre avec les flèches et fermer avec Échap. Contrôler le retour du focus. Vérifier ensuite une carte avec plusieurs programmations et une page d’historique. La validation ergonomique de ce correctif reste à faire. [Démarrer le candidat](DEMARRER-RECETTE-LOCALE.md)
+
+La suite locale compte 225 réussites, dont les 222 tests de référence. Les scénarios Chrome et Firefox passent aux largeurs testées, avec les états de l’éditeur, les compteurs, deux pages d’historique, la consultation, la mise en corbeille et le retour en brouillon. Le lint et le build réussissent. La comparaison publique avec `main` couvre les huit routes, les seize téléchargements et les neuf PDF historiques. Le banc séparé de composition PDF, image et DOCX réussit également. Les captures des cinq états, des cartes et de la pagination sont dans `%TEMP%\fr-correctif-actions-cartes`.
+
+## Recette prioritaire de la restauration scolaire
+
+Le journal local du 16 décembre consigne l’annulation de la programmation du menu à 18:43:09 UTC et la mise en corbeille du même document à 18:43:19 UTC. La version courante et ses octets sont toujours enregistrés. La lecture a été faite dans une transaction PostgreSQL en lecture seule. La diffusion publique masque un document en corbeille, y compris sa version courante. Sur le candidat précédent, le navigateur affiche encore A après l’annulation de B et le redémarrage du serveur. La mise en corbeille du document entier donne ensuite un HTTP 404 sur le fichier A. Les tests précédents contrôlaient la transition d’annulation dans le catalogue et s’arrêtaient avant cette action sur le brouillon.
+
+Après une annulation, le message précise le sort de la version en ligne et celui du brouillon éventuel. **Abandonner le brouillon** retire seulement le brouillon distinct. **Placer tout le document en corbeille** indique dans la confirmation que la version publique sera retirée et que la publication programmée, le cas échéant, sera suspendue. La mise en corbeille garde ses règles de restauration. Le test doit aussi vérifier le retrait de A seul, suivi de la publication de B à son échéance et de son expiration.
+
+| Contrôle manuel | Résultat attendu |
+| --- | --- |
+| Publier A, programmer B sur le même emplacement, puis annuler B | La page publique affiche encore A. Le même fichier reste servi après actualisation et redémarrage du serveur. |
+| Abandonner B depuis **Autres actions** | Le brouillon disparaît et A reste en ligne. |
+| Ouvrir les trois éditeurs de restauration | Les titres **Modifier le menu**, **Modifier le tableau des allergènes** et **Modifier le document de fermeture** suivent le même parcours. Le dépôt simple accepte un PDF multipage. Le fichier en ligne porte son nom original s’il est renseigné. |
+| Ouvrir la cloche et choisir une notification | La ligne compacte identifie le sujet et son heure. Le clic ouvre le document ou son espace et enregistre la lecture. La liste complète et le marquage global restent accessibles. |
+| Laisser une programmation atteindre ses deux échéances | Les notifications de programmation, de publication automatique et d’expiration sont distinctes et persistantes. |
+
+La composition avancée reste accessible aux espaces du centre de loisirs qui l’utilisent, dont les vacances et les camps. Le suivi des anciennes versions reste en attente d’arbitrage métier, avec les données et la conservation existantes. [Démarrer le candidat](DEMARRER-RECETTE-LOCALE.md)
+
+Le scénario Chrome sur l’ancien build donne le 404 après annulation suivie de la mise en corbeille. Le rejeu corrigé passe dans Chrome et Firefox sur PostgreSQL 18 jetable. Il compare le fichier affiché et son empreinte avant et après l’annulation, le redémarrage du serveur et l’abandon du brouillon. Il vérifie aussi le retrait de A, la mise en ligne de B et les notifications aux échéances réelles du catalogue simulées par l’horloge du banc. Le PDF de remplacement à deux pages produit deux rendus. La composition des vacances avec annexe DOCX passe dans le banc navigateur. La suite locale compte 226 réussites, dont les 225 tests précédents. Le lint, le build et la comparaison publique des huit routes, des seize liens et des neuf PDF passent. Les captures sont dans `%TEMP%\fr-correctif-restauration`.
+
+## Simplification des actions documentaires et conservation
+
+La dernière recette manuelle valide les notifications compactes et les modales harmonisées. La décision suivante retire l’historique des écrans métier et remplace la recherche dans les versions par un seul retour à la publication précédente.
+
+| Situation | Action métier |
+| --- | --- |
+| Document en ligne | Retirer le document du site, lorsque l’emplacement l’autorise |
+| Brouillon distinct sur un document en ligne ou programmé | Abandonner le brouillon |
+| Prochaine publication | Annuler la programmation |
+| Brouillon seul | Placer le brouillon en corbeille |
+| Document expiré ou retiré sans publication à venir | Placer le document en corbeille |
+| Dernière version précédente encore récupérable | Récupérer la version précédente |
+
+Quand plusieurs versions coexistent, les confirmations nomment la version concernée et indiquent ce qui reste en ligne ou programmé. Le serveur refuse la mise en corbeille tant qu’une publication est visible ou à venir. Les emplacements administratifs permanents gardent leurs protections. Le retour à la version précédente ouvre un brouillon et son aperçu. Le serveur limite cette action à la dernière version pertinente et exige une confirmation avant de remplacer une préparation existante. Les originaux, rendus et annexes restent liés à la version. La publication doit ensuite être validée depuis l’éditeur.
+
+Les cartes présentent le document en ligne, la première échéance et les accès utiles aux programmations et aux brouillons. Retrouver un document expiré ou retiré depuis **Expirées** dans le tableau de bord. Admin+ utilise **Maintenance**, puis **Gestion du stockage** et **Consulter les archives**. Cette modale en lecture seule présente les fichiers encore conservés, leur catégorie, leur date, leurs tailles et leur aperçu. Les originaux disponibles sont téléchargeables. Les requêtes d’inventaire et de lecture des archives contrôlent aussi les permissions côté serveur.
+
+### Conservation à valider avant activation
+
+| Élément | Politique envisagée |
+| --- | --- |
+| Version publique | Tant qu’elle reste en ligne |
+| Programmation | Jusqu’à sa publication ou son annulation |
+| Version précédente | 30 jours minimum |
+| Archives supplémentaires et documents expirés ordinaires | 30 jours |
+| Corbeille | Sept jours selon la règle en vigueur |
+| Journal technique | Trois mois |
+| Allergènes et documents administratifs à conservation particulière | Arbitrage par catégorie et par obligation |
+
+La récupération métier utilise encore la fenêtre actuelle de sept jours des versions remplacées. La simulation des nouveaux délais est séparée des traitements de production. Elle écarte les catégories à arbitrer, les versions encore récupérables et les références maintenues par la publication, la programmation, les brouillons, la corbeille et les autres archives. Le calcul déduplique originaux, rendus et annexes et tient compte des dépôts en attente. L’éligibilité des documents expirés indique une entrée possible en corbeille. Les octets associés ne sont pas inclus dans le volume d’archives potentiellement libérable. Une validation fonctionnelle et technique reste requise avant d’utiliser ces critères dans une purge.
+
+La suite générale valide 228 scénarios. Chrome et Firefox passent les contrôles du menu commun, du filtre Expirées, de la récupération et des permissions d’archives. Les deux navigateurs ont aussi vérifié le parcours complet sur PostgreSQL 18 jetable, avec contrôle du fichier réellement servi et du téléchargement de l’original archivé. Les six scénarios de non-régression navigateur des corrections précédentes passent aussi, dont la réouverture des brouillons et les aperçus portrait et paysage. La comparaison publique Chrome couvre les huit routes, les seize liens et les neuf PDF historiques. Les captures synthétiques sont dans `%TEMP%\fr-correctif-conservation`.
+
+La reprise manuelle commence en restauration. Vérifier une publication en ligne avec un remplacement programmé, puis annuler cette programmation. Vérifier ensuite la récupération de la version précédente en présence d’un brouillon existant. Terminer en ouvrant les archives depuis la maintenance Admin+. [Démarrer le candidat](DEMARRER-RECETTE-LOCALE.md)
+
 
 ## Finalisation des autres espaces — compte rendu de recette locale
 

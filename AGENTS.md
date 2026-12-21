@@ -156,6 +156,14 @@ Codex sollicite la responsable technique dans les situations suivantes.
 - Un commit, push, merge, déploiement ou une autre opération soumise à autorisation par les règles Git et Vercel est nécessaire.
 - Le grand point en cours est terminé.
 
+### Isolation des qualifications automatisées
+
+Jusqu’à nouvelle consigne, les qualifications automatisées n’enregistrent aucune capture d’écran ni aucun visuel. La responsable technique effectue la validation visuelle. Conserver les assertions fonctionnelles, de sécurité et de mise en page, avec des preuves textuelles. Réutiliser les contrôles déjà réussis lorsqu’une nouvelle exécution ne vérifie aucun changement pertinent.
+
+Les tests utilisent des comptes synthétiques, des profils navigateur temporaires, un serveur HTTP de test et un stockage jetable. Le candidat de recette manuelle sur le port 4188, sa base locale, ses comptes, ses sessions et ses compteurs de connexion sont réservés à la responsable technique.
+
+La recette fonctionnelle locale est validée. Les qualifications fournisseur et la décision de production restent distinctes. Consulter l’[index documentaire](INDEX-DOCUMENTATION.md) et les réserves du [rapport directeur](FINALISATION.md). Conserver les preuves de navigateur sous forme textuelle jusqu’à nouvel ordre.
+
 ### Clôture technique et recette progressive
 
 Terminer d’abord les travaux locaux et les qualifications connectées autorisées séparément, puis réunir les corrections fonctionnelles dans une base de recette unique. Cette base doit proposer une seule URL, trois comptes nominatifs de test et les mêmes données persistantes pour les trois profils. Garder les candidats et branches historiques jusqu’à validation de leur remplacement.
@@ -266,6 +274,8 @@ Préserver l'identité visuelle du site public et l'utiliser comme référence p
 
 Ne pas modifier l'identité visuelle du site public sans demande explicite.
 
+Comparer les pages publiques à la référence historique de `main` avant toute intervention. Conserver les textes, titres, descriptions, proportions, bordures, espacements, interactions, liens historiques, header, footer et organisation des pages. Réutiliser les composants et styles historiques pour publier les contenus administrables. Les seuls ajouts publics admis sans nouvelle décision graphique sont le remplacement dynamique des contenus, les espaces administrables prévus et l’accès à l’administration.
+
 ### Référence publique permanente
 
 Le site sur la révision `main` validée constitue la référence fonctionnelle, graphique et éditoriale. Adapter le backend aux emplacements et interactions existants. Préserver mot pour mot les textes, titres et libellés, ainsi que les illustrations, carrousels, agrandissements, téléchargements, composants, couleurs, typographies, espacements, navigation et responsive. Toute modification du rendu public doit avoir été demandée. Utiliser les composants existants pour intégrer les contenus administrables. Les captures d’un candidat ne remplacent jamais la référence validée.
@@ -326,6 +336,7 @@ Le maintien d'un site fonctionnel, sécurisé, gratuit et maintenable prime sur 
 ## Administration et identité graphique
 
 L’administration partage l’identité visuelle du site. Réutiliser les composants React et les variables CSS existants, notamment les typographies, le bouton d’action et les couleurs. Utiliser des surfaces crème ou d’autres couleurs déjà présentes dans le site, y compris dans les menus, les champs, les modales et les aperçus. Les fichiers présentés conservent leurs couleurs. Toute nouvelle couleur ou variable graphique nécessite une justification et une validation préalable. Préserver les usages des composants publics partagés.
+
 
 ## Gestion des comptes ordinaires — décision métier
 

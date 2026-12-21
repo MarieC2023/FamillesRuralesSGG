@@ -1,6 +1,6 @@
 # Guide prévu pour l’association
 
-Brouillon de préparation. Les noms d’écrans et les droits ci-dessous suivent la conception du 12 décembre 2026. Le site en service conserve ses parcours actuels jusqu’à validation de l’administration. [Écrans et recette](RECETTE-LOT-02.md#consolidation-des-écrans-et-recette) · [Règles en vigueur](REFERENTIEL-ADMINISTRATION.md)
+Les parcours décrits ont été validés en recette locale. L’ouverture du backend public reste soumise à la qualification distante et à la décision de mise en service. Les droits effectifs sont ceux attribués à chaque compte et vérifiés côté serveur. Voir le [référentiel Administration](REFERENTIEL-ADMINISTRATION.md).
 
 ## Se connecter et récupérer son accès
 
@@ -34,7 +34,7 @@ Dans la future administration, une version remplacée reste disponible pendant s
 
 ## Connexion et navigation
 
-Depuis une page du site, choisir « Connexion » après « Contact » et saisir son identifiant. En cas d’oubli, « Accès perdu ? » indique à qui s’adresser. Une fois connecté, le menu présente les espaces correspondant au rôle. Sur écran étroit, utiliser « Menu ». « Retour au site » conserve la session. « Déconnexion » termine la session et ramène au site public. Les captures définitives du guide seront prises après la recette des parcours raccordés.
+Depuis une page du site, choisir « Connexion » après « Contact » et saisir son identifiant. En cas d’oubli, « Accès perdu ? » indique à qui s’adresser. Une fois connecté, le menu présente les espaces correspondant au rôle. Sur écran étroit, utiliser « Menu ». « Retour au site » conserve la session. « Déconnexion » termine la session et ramène au site public.
 
 ## Consulter et gérer les documents
 

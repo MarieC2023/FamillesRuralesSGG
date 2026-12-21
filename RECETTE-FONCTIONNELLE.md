@@ -1,6 +1,6 @@
 # Suivi des validations fonctionnelles
 
-Ce registre est ouvert pour le [candidat persistant local](DEMARRER-RECETTE-LOCALE.md). Les qualifications distantes se poursuivent séparément. La référence publique reste `e81cfd7`. Les preuves techniques déjà acquises figurent dans la [ROADMAP](ROADMAP.md). Leur présence ne tient pas lieu de validation manuelle.
+La responsable a confirmé que la recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement des fiches de l’équipe salariée. Le [rapport de basculement](RAPPORT-BASCULE-EQUIPE-ERGONOMIE.md) identifie le candidat en service et le [rapport directeur](FINALISATION.md) porte les qualifications techniques encore ouvertes. Le tableau ci-dessous conserve le plan et ses statuts historiques. Pour les évolutions futures, consigner la date, la preuve textuelle et le résultat de chaque contrôle touché.
 
 La recette complète se fait d’abord avec Admin+. Les comptes Direction et Responsable restauration servent ensuite à vérifier les permissions effectives dans le même environnement. Les trois sessions utilisent des comptes distincts et les mêmes données persistantes. Une réinitialisation de la recette exige une demande explicite.
 

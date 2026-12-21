@@ -167,3 +167,11 @@ La commande de rejeu du secours et de la restauration est inchangée.
 ## Complément local de préparation de la Preview
 
 Le [rapport de montage et de gel](PREPARATION-PREVIEW-VERCEL.md) précise la preuve locale de drainage et de reprise par identifiant de déploiement et SHA, ainsi que l’attestation fournisseur encore nécessaire. Le code de secours ne peut être considéré prêt à basculer sur Vercel tant que les anciennes capacités d’écriture et les envois déjà engagés n’ont pas été réconciliés.
+
+## Actualisation requise après activation de l’équipe salariée
+
+Le candidat connecté utilise un catalogue V3 enrichi de fiches équipe, d’un marqueur d’initialisation et de références privées aux originaux et aux WebP. La sauvegarde associe le catalogue complet à tous ses objets référencés, y compris les portraits de fiches masquées ou encore récupérables. Le contrôle doit aussi couvrir les objets en attente de nettoyage, les révisions d’accès et, après migration autorisée, les paramètres privés de Maintenance côté PostgreSQL.
+
+Le lecteur historique qualifié avant ce lot ne lit pas ce format enrichi. Son artefact statique possède les portraits historiques et ne doit pas servir de repli après activation. Employer un artefact du candidat connecté avec son lecteur compatible et le montage en lecture seule. Garder les anciennes routes de déploiement fermées et vérifier les refus de toutes les anciennes URL de portraits. Les téléchargements réalisés avant retrait ne peuvent pas être révoqués.
+
+Les vérifications locales et les critères de passage sont détaillés dans le [rapport d’intégration](RAPPORT-INTEGRATION-MAINTENANCE-EQUIPE.md). Cette procédure ne qualifie pas le retour complet sur Vercel. Le gel des anciennes instances et la fermeture effective de leurs accès restent à démontrer lors de la fenêtre distante autorisée.

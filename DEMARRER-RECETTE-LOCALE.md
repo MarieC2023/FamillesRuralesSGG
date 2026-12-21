@@ -55,3 +55,27 @@ Relancer la commande de démarrage pour reprendre les mêmes comptes, invitation
 Le stockage PostgreSQL des octets remplace Blob dans ce banc. Les dépôts directs Blob et leurs callbacks, le Cron fournisseur, la restauration gérée, les sondes externes, les alertes par courriel et la relance manuelle technique ne sont pas raccordés. Aucun courriel réel n’est envoyé. Le bouton de purge des documents de la corbeille, dans les droits existants, reste distinct de la relance technique.
 
 Commencer par le tableau de bord Admin+, la connexion et les droits. Suivre ensuite la grille par vue et répéter les scénarios utiles avec Direction et Responsable restauration. [Références et captures](RECETTE-ADMINISTRATION-MAQUETTES.md)
+
+## Reprise des lots Équipe et Maintenance sur une base déjà créée
+
+Un retour `503 EQUIPE_NON_INITIALISEE` sur `/api/documents/equipe` indique que le catalogue de cette recette n'a pas reçu les huit fiches historiques. Le lanceur ordinaire ne transforme pas le catalogue existant. L'équipe n'exige aucune migration SQL. La Maintenance utilise pour sa configuration privée la migration additive 008, distincte de l'initialisation des portraits.
+
+Toute écriture sur le volume persistant exige une autorisation séparée. Après accord, garder Docker Desktop ouvert, fermer le serveur HTTP par Ctrl+C et conserver le conteneur et le volume actuels. Utiliser uniquement le worktree candidat. Une copie logique privée contrôlée du catalogue et des objets est recommandée avant intervention. Ne pas publier de copie ni les informations de connexion.
+
+1. Initialisation de l'équipe existante, depuis CMD.
+
+   ```bat
+   powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-candidat-consolide\scripts\recette\lancer-candidat-persistant.ps1" -InitialiserEquipe
+   ```
+
+   Attendre `EQUIPE_HISTORIQUE_INITIALISEE` ou `EQUIPE_DEJA_INITIALISEE`. Les fiches historiques sont successivement chargées dans le catalogue connu, avec leurs originaux privés et leur version WebP. La diffusion s'ouvre après contrôle du lot complet. Une relance conserve les modifications, masquages et suppressions postérieurs. Arrêter si le conteneur, le volume, le port, la version de données ou les outils d'images ne correspondent pas aux attentes.
+
+2. Installer la migration Maintenance, si cette action a également été autorisée.
+
+   ```bat
+   powershell.exe -NoProfile -File "D:\Marie\FamillesRurales-candidat-consolide\scripts\recette\lancer-candidat-persistant.ps1" -InstallerMaintenance
+   ```
+
+   Attendre `MAINTENANCE_MIGRATION_APPLIQUEE` ou `MAINTENANCE_MIGRATION_DEJA_APPLIQUEE`. Un schéma partiel déclenche un arrêt. Les tables existantes de comptes, sessions, journal et catalogue restent en place.
+
+3. Relancer le candidat avec sa commande habituelle, puis vérifier `CANDIDAT PORTRAITS OPTIMISEUR_LOCAL`. Ouvrir la page publique et l'espace Équipe salariée avec Admin+ et Direction. Contrôler les huit fiches, leurs photos et l'ordre, ainsi que l'absence de réapparition des retraits après rechargement. Réaliser séparément la recette Maintenance. L'environnement local ne déclare aucun fournisseur externe, e-mail ou nouvelle purge actifs.
