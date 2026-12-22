@@ -121,8 +121,15 @@ test('la Function relaie le corps et tous les cookies, refuse les mutations sans
 test('la configuration Preview donne priorité aux alias contrôlés et garde API et documents hors SPA', async () => {
   const lire = async fichier => JSON.parse(await readFile(new URL(fichier, import.meta.url), 'utf8'))
   const base = await lire('../../vercel.json')
-  assert.equal(base.functions, undefined)
-  const { routes, functions, crons } = await lire('../../config/vercel.preview.json')
+  const overlay = await lire('../../config/vercel.preview.json')
+  if (base.routes) {
+    const { git, ...configEffective } = base
+    assert.deepEqual(configEffective, overlay)
+    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
+  } else {
+    assert.equal(base.functions, undefined)
+  }
+  const { routes, functions, crons } = overlay
   assert.equal(crons, undefined)
   assert.equal(routes[0].dest, '/api/__document-historique/$1')
   assert(new RegExp('^' + routes[0].src + '$').test('/docs/DossierInscription.pdf'))
