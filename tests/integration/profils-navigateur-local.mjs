@@ -1,12 +1,12 @@
 import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { rmdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { racineTemporaireQualification } from '../../scripts/recette/qualification-temporaire.mjs'
 import { basename, dirname, join, relative } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
 let campagne
 async function creerCampagne() {
-  const temporaire = await realpath(tmpdir())
+  const temporaire = await realpath(racineTemporaireQualification())
   const racine = await mkdtemp(join(temporaire, 'fr-campagne-navigateur-'))
   process.once('exit', () => {
     // Un dossier non vide est une preuve d’une interruption ou d’un verrou résiduel.

@@ -187,6 +187,12 @@ Codex tient au fil du travail un relevé des actions, des commandes, des requêt
 
 Le compte rendu doit permettre à la responsable technique de comprendre, de contrôler et de reproduire le travail. Signaler toute information indisponible. À la fin du compte rendu, attendre sa validation avant de passer au grand point suivant.
 
+### Stockage des qualifications locales
+
+Sous Windows, utiliser `D:\Caches\FamillesRurales\Temp` pour les builds, profils navigateur, fixtures, journaux et artefacts volumineux de Péri. La surcharge `FR_QUALIFICATION_TEMP` doit désigner un dossier absolu de D: sans redirection. Positionner TEMP, TMP et TMPDIR pour les seuls processus lancés, sans modifier la configuration Windows. Vérifier la capacité avant et pendant les copies ou tests volumineux. Les lanceurs de qualification exigent au moins 5 Go libres à l'entrée. Les opérations plus grandes prévoient leur propre marge en fonction du volume à copier.
+
+Conserver les preuves utiles sur D: ou dans la documentation pérenne. Après un test réussi, nettoyer uniquement les ressources jetables créées par ce test dont le chemin réel et la propriété sont vérifiés. Garder les artefacts d'un échec ou les chemins incertains pour diagnostic. Aucun nettoyage automatique des ressources historiques, des données persistantes ou des profils personnels. Valider tout nouveau mécanisme de nettoyage sur une fixture jetable. Réutiliser les caches qualifiés et respecter la suspension des captures.
+
 ## 8. Qualité du code
 
 - Respecter l'architecture existante.

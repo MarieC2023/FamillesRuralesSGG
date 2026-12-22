@@ -27,6 +27,11 @@ if ($BancIsole) {
       (git rev-parse HEAD) -cne '30a9b7af194e0836000c8264c31cf1fce6f0e444' -or (git branch --show-current)) { throw 'Snapshot isole inattendu' }
 } elseif ((git branch --show-current) -cne 'feature/candidat-consolide-local') { throw 'Branche du candidat requise' }
 $frSecours = 'c4cc8a228c5df61e11304579d5bdcdd82cddc63c'
+$frTempQualification = node --input-type=module -e "import { racineTemporaireQualification } from './scripts/recette/qualification-temporaire.mjs'; console.log(racineTemporaireQualification())"
+if ($LASTEXITCODE -ne 0 -or -not $frTempQualification -or $frTempQualification.Count -ne 1) { throw 'Dossier temporaire de qualification indisponible' }
+$env:TEMP = $frTempQualification
+$env:TMP = $frTempQualification
+$env:TMPDIR = $frTempQualification
 $frDepot = (Get-Location).Path
 $frRacine = Join-Path $env:TEMP ('fr-source-secours-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $frRacine | Out-Null

@@ -24,7 +24,11 @@ async function ouvrir(t, moteur) {
   const args = firefox ? ['-headless', '-no-remote', '-profile', profil, '--remote-debugging-port', '0']
     : ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
       '--proxy-server=http://127.0.0.1:9', '--user-data-dir=' + profil, '--remote-debugging-port=0', 'about:blank']
-  const navigateur = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const navigateur = spawn(executable, args, {
+    env: { ...process.env, TEMP: profil, TMP: profil, TMPDIR: profil },
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
   cycle.suivreProcessus(navigateur)
   const adresse = await new Promise((ok, non) => {
     let sortie = ''
