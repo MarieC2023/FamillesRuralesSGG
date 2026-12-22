@@ -12,6 +12,14 @@ Métadonnées des deux projets Neon non productifs attestées sans SQL. La branc
 
 La Preview historique a répondu par une redirection Vercel hors session. L’enfant Neon B a été créée et inventoriée puis suspendue avant DDL. Les relevés npm ont été produits sans mise à jour et l’essai Resend sans domaine préparé sur double. Aucun déploiement Hobby lancé tant que l’éligibilité n’est pas établie. Voir [le rapport A à H](RAPPORT-QUALIFICATION-A-H.md) pour les décisions, budgets et manipulations opératrice restantes.
 
+## Reprise de la qualification distante A à H
+
+La responsable technique accepte de poursuivre sur Hobby sous réserve du respect des conditions du fournisseur, sans demande de confirmation supplémentaire. La branche locale `feature/qualification-distante-20261222` est préparée par `73ca226`, avec son déploiement Git automatique désactivé. Sa publication attend les attestations d’isolation et le prévol. Les connexions Neon B directe et poolée strictes ont réussi sur l’enfant dédié. Les migrations 008 à 011 et le gel fermé y sont installés, la politique d’alertes est suspendue et le calcul est en veille. Aucun déploiement ni envoi de mail. Voir le [rapport de reprise A à H](RAPPORT-REPRISE-QUALIFICATION-A-H.md) pour les interventions groupées.
+
+## Attestations opératrice complémentaires et nouveau prévol
+
+La protection Preview et ses règles OIDC ont été relevées, ainsi que l’exclusion Neon Production et l’absence de Blob Production dans le périmètre inspecté. Deux identifiants API Vercel restent à attester. Le prévol refuse toujours l’ouverture et le budget des deux générations reste intact. Consulter le [rapport actualisé et la liste des variables Preview](RAPPORT-ATTESTATIONS-PREVOL-A-H.md).
+
 # 1. Présentation du projet
 
 ## Contexte

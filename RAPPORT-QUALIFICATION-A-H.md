@@ -1,5 +1,7 @@
 # Qualification distante A à H — 22 décembre 2026
 
+> Ce rapport décrit la première fenêtre. Pour la décision actualisée sur Hobby, la préparation de la branche et les contrôles Neon B réalisés depuis, voir le [rapport de reprise A à H](RAPPORT-REPRISE-QUALIFICATION-A-H.md).
+
 Base locale initiale `a978e4a`, candidat fonctionnel qualifié précédemment `16e8c8d`, politique d’alertes `e226f54`. Les autorisations de l’opératrice couvrent les lots avec leurs prérequis. Les preuves locales ne valent pas déploiement ou qualification distante.
 
 | Lot | Résultat et décision |
