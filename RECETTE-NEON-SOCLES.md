@@ -45,6 +45,8 @@ Le prévol du 12 décembre a d’abord échoué avec `CERT_HAS_EXPIRED`. Un cert
 
 Le script utilise `channel_binding: 'require'` et `require_auth: 'scram-sha-256'` en plus de TLS vérifié. Le premier réglage impose une preuve liée au canal TLS et le second borne la famille d’authentification. Le banc local a démontré qu’une offre sans PLUS ou une signature serveur invalide bloque toute requête SQL. Le succès futur de chaque connexion avec ces contraintes sera la preuve de négociation stricte du candidat. Une vue TLS côté serveur seule n’atteste pas SCRAM-PLUS.
 
+Exécuter `node scripts/recette/preparer-environnement-qualification.mjs` avant la suite de qualification Windows. Préparer d’abord le `node_modules` du worktree avec les versions verrouillées. Cette commande vérifie l’empreinte des trois modules et du verrou historique livré, puis complète uniquement les éléments absents du cache temporaire. Voir le [rapport de préparation](RAPPORT-VERCEL-CLI-ET-PREPARATION.md#préparation-reproductible-de-la-qualification-locale).
+
 Le prototype local existant se trouve dans `familles-rurales-prototypes-38c20f09/scram` sous le répertoire temporaire Windows du poste. Retrouver son dossier avant la fenêtre et vérifier son verrou de dépendances. Les URI restent dans l’environnement temporaire du processus. Le recours au pilote candidat dépend des résultats en direct et via le pooler. [Documentation Neon sur les connexions](https://neon.com/docs/connect/connect-from-any-app)
 
 ### Autorisation proposée
