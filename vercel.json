@@ -1,5 +1,13 @@
 {
   "rewrites": [
-    { "source": "/:path((?!api(?:/|$)).*)", "destination": "/" }
-  ]
+    {
+      "source": "/:path((?!api(?:/|$)).*)",
+      "destination": "/"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "feature/qualification-distante-20261222": false
+    }
+  }
 }
