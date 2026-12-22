@@ -1,0 +1,4 @@
+# Les sources du bundle doivent être identiques dans une archive et un checkout.
+src/** text=auto eol=lf
+index.html text eol=lf
+vite.config.js text eol=lf

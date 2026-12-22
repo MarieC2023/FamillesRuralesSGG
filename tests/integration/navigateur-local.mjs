@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
+import { profilNavigateur } from './profils-navigateur-local.mjs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
 async function ouvrir(t, moteur) {
   const firefox = moteur === 'firefox'
-  const profil = await mkdtemp(join(tmpdir(), 'fr-navigateur-auth-'))
+  const cycle = await profilNavigateur(t)
+  const profil = cycle.dossier
   if (firefox) await writeFile(join(profil, 'user.js'), [
     'user_pref("network.proxy.type", 1);',
     'user_pref("network.proxy.http", "127.0.0.1");',
@@ -24,12 +25,12 @@ async function ouvrir(t, moteur) {
     : ['--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run',
       '--proxy-server=http://127.0.0.1:9', '--user-data-dir=' + profil, '--remote-debugging-port=0', 'about:blank']
   const navigateur = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  t.after(() => navigateur.kill())
+  cycle.suivreProcessus(navigateur)
   const adresse = await new Promise((ok, non) => {
     let sortie = ''
     const delai = setTimeout(() => non(new Error('Débogage local indisponible')), 10000)
     function lire(contenu) {
-      sortie += contenu
+      sortie = (sortie + contenu).slice(-4096)
       const url = sortie.match(/(?:BiDi|DevTools) listening on (ws:\/\/127\.0\.0\.1:\d+)/)
       if (url) { clearTimeout(delai); ok(url[1]) }
     }
@@ -40,8 +41,8 @@ async function ouvrir(t, moteur) {
   const cible = firefox ? adresse + '/session' :
     (await fetch(adresse.replace('ws:', 'http:') + '/json/list').then(r => r.json()))[0].webSocketDebuggerUrl
   const ws = new WebSocket(cible)
+  cycle.suivreSocket(ws, firefox ? 'session.end' : 'Browser.close')
   await once(ws, 'open')
-  t.after(() => ws.close())
   let compteur = 0
   function envoyer(method, params = {}) {
     if (method === 'Page.navigate' || method === 'browsingContext.navigate') {

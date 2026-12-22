@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { verifierFenetre } from '../../scripts/recette/verifier-fenetre-operateur.mjs'
+
+const cible = type => ({
+  vercel: { projet: 'prj_fixture', deploiement: 'dpl_' + type,
+    hote: type + '.vercel.app', sha: 'a'.repeat(40), protege: type === 'recette' },
+  neon: { projet: 'projet-' + type, branche: 'br-' + type,
+    direct: 'ep-' + type + '.c-1.eu-central-1.aws.neon.tech',
+    pooler: 'ep-' + type + '-pooler.c-1.eu-central-1.aws.neon.tech' },
+  blob: { store: 'store_' + type, prive: true }
+})
+const maintenant = Date.parse('2026-12-21T12:00:00Z')
+const fixture = () => ({
+  autorisation: { operation: 'pdf', debut: '2026-12-21T11:00:00Z', fin: '2026-12-21T13:00:00Z',
+    recette: cible('recette'), production: cible('production') },
+  observation: { environnement: 'preview', cible: cible('recette') }
+})
+const verifier = ({ autorisation, observation }, operation = 'pdf', instant = maintenant) =>
+  verifierFenetre(autorisation, observation, operation, instant)
+
+test('un même projet Vercel peut héberger les deux déploiements distincts', () => {
+  assert.deepEqual(verifier(fixture()), { statut: 'CONCORDANCE_LOCALE', operation: 'pdf' })
+})
+
+test('portée, heure, environnement et SHA restent bloquants', () => {
+  assert.throws(() => verifier(fixture(), 'blob'), /FENETRE_OPERATEUR_REFUSEE/)
+  assert.throws(() => verifier(fixture(), 'pdf', Date.parse('2026-12-21T13:00:00Z')), /FENETRE_OPERATEUR_REFUSEE/)
+  const f = fixture()
+  f.observation.environnement = 'production'
+  assert.throws(() => verifier(f), /FENETRE_OPERATEUR_REFUSEE/)
+  f.observation.environnement = 'preview'
+  f.observation.cible.vercel.sha = 'b'.repeat(40)
+  assert.throws(() => verifier(f), /CIBLE_OPERATEUR_DIVERGENTE/)
+})
+
+test('aucune identité de production ni store public ne peut être repris', () => {
+  for (const [famille, propriete] of [
+    ['vercel', 'deploiement'], ['vercel', 'hote'], ['neon', 'projet'], ['neon', 'branche'], ['blob', 'store']
+  ]) {
+    const f = fixture()
+    f.autorisation.recette[famille][propriete] = f.autorisation.production[famille][propriete]
+    assert.throws(() => verifier(f), /ISOLATION_OPERATEUR_REFUSEE/)
+  }
+  const f = fixture()
+  f.autorisation.recette.blob.prive = false
+  assert.throws(() => verifier(f), /ISOLATION_OPERATEUR_REFUSEE/)
+})
+
+test('le format refuse les secrets et la confusion entre pooler et accès direct', () => {
+  const f = fixture()
+  f.observation.cible.neon.direct = 'postgresql://fixture:fixture@localhost'
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.observation.cible.neon.direct = f.autorisation.recette.neon.direct
+  f.observation.cible.neon.pooler = f.autorisation.recette.neon.direct
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.observation.cible.neon.pooler = f.autorisation.recette.neon.pooler
+  f.observation.cible.blob.cleNonAutorisee = 'fixture'
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+})
