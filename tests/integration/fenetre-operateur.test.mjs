@@ -63,6 +63,25 @@ test('une exclusion absente exige deux références indépendantes et ne dispens
   assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
 })
 
+test('une exclusion Neon sans pooler ne dispense pas de prouver le pooler de recette', () => {
+  const f = fixture()
+  f.autorisation.production.neon.pooler = null
+  assert.equal(verifier(f).statut, 'CONCORDANCE_LOCALE')
+  f.autorisation.recette.neon.pooler = null
+  f.observation.cible.neon.pooler = null
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+})
+
+test('le format exige les identifiants API Vercel sur les deux cibles', () => {
+  const f = fixture()
+  f.autorisation.production.vercel.deploiement = 'referenceTableauDeBord123'
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.autorisation.production.vercel.deploiement = 'dpl_production'
+  f.autorisation.recette.vercel.deploiement = 'referenceTableauDeBord456'
+  f.observation.cible.vercel.deploiement = 'referenceTableauDeBord456'
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+})
+
 test('le format refuse les secrets et la confusion entre pooler et accès direct', () => {
   const f = fixture()
   f.observation.cible.neon.direct = 'postgresql://fixture:fixture@localhost'
