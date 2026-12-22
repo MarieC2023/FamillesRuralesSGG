@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { origineBuildPreview, originePreview } from '../../server/vercel/preview.js'
+import { cibleApprouvee, cibleQualification } from '../../server/vercel/cible-approuvee.js'
 import { creerGelPostgres } from '../../server/vercel/gel.js'
 import { lireOptionsPostgresPreview, preparerPortsAuthPreview } from '../../server/vercel/auth-preview.js'
 import { verifierRepriseDepots } from '../../server/vercel/reconciliation-depots.js'
@@ -40,6 +41,31 @@ test('le build vérifie la région configurée et le runtime vérifie la région
   for (const ecart of [{ VERCEL_ENV: 'production' }, { VERCEL_GIT_COMMIT_REF: 'develop' }, { FR_PREVIEW_SHA: 'b'.repeat(40) }]) {
     assert.equal(origineBuildPreview({ ...build, ...ecart }, cible, configuration), null)
   }
+})
+
+test('la première génération utilise l’origine système seulement pour le projet, le dépôt et la branche attestés', () => {
+  const cible = {
+    branche: 'feature/fixture', identiteVercel: { projet: 'prj_fixture', proprietaire: 'association',
+      depot: 'site', production: 'production.vercel.app', exclusions: ['site-git-historique.vercel.app'] },
+  }
+  const contexte = { ...env, VERCEL_TARGET_ENV: 'preview', VERCEL_PROJECT_ID: 'prj_fixture',
+    VERCEL_GIT_PROVIDER: 'github', VERCEL_GIT_REPO_OWNER: 'Association', VERCEL_GIT_REPO_SLUG: 'Site',
+    VERCEL_PROJECT_PRODUCTION_URL: 'production.vercel.app', VERCEL_BRANCH_URL: 'site-git-fixture.vercel.app' }
+  const origine = 'https://site-git-fixture.vercel.app'
+  assert.equal(origineBuildPreview({ ...contexte, VERCEL_REGION: undefined }, cible, { regions: ['fra1'] }), origine)
+  assert.equal(originePreview(contexte, cible), origine)
+  assert.equal(cibleApprouvee, null)
+  assert.equal(cibleQualification.branche, 'feature/qualification-distante-20261222')
+  assert.equal(cibleQualification.identiteVercel.production, 'familles-rurales-sgg.vercel.app')
+  assert.equal(originePreview({ ...contexte, BETTER_AUTH_URL: origine }, cible), origine)
+  for (const ecart of [
+    { VERCEL_BRANCH_URL: undefined }, { VERCEL_BRANCH_URL: 'production.vercel.app' },
+    { VERCEL_BRANCH_URL: 'site-git-historique.vercel.app' }, { VERCEL_BRANCH_URL: 'site-git-fixture.vercel.app/exemple' },
+    { VERCEL_BRANCH_URL: 'site-git-fixture.vercel.app.example.org' }, { VERCEL_PROJECT_ID: 'prj_autre' },
+    { VERCEL_GIT_REPO_OWNER: 'autre' }, { VERCEL_GIT_REPO_SLUG: 'autre' }, { VERCEL_GIT_PROVIDER: 'gitlab' },
+    { VERCEL_TARGET_ENV: 'production' }, { VERCEL_GIT_COMMIT_REF: 'develop' }, { VERCEL_PROJECT_PRODUCTION_URL: undefined },
+    { FR_PREVIEW_SHA: 'b'.repeat(40) }, { VERCEL_REGION: 'iad1' }, { BETTER_AUTH_URL: 'https://site-git-autre.vercel.app' },
+  ]) assert.equal(originePreview({ ...contexte, ...ecart }, cible), null)
 })
 
 test('les deux transports Postgres.js épinglent la cible, imposent TLS et refusent les options de repli', () => {

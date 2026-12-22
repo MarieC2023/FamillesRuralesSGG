@@ -18,9 +18,20 @@ function origineCiblePreview(env, cible) {
   if (!cible || env.APP_ENV !== 'recette' || env.VERCEL_ENV !== 'preview' ||
       !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
       env.VERCEL_GIT_COMMIT_REF !== cible.branche ||
-      !/^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA) || env.VERCEL_GIT_COMMIT_SHA !== env.FR_PREVIEW_SHA ||
-      !/^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine)) return null
-  return cible.origine
+      !/^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA) || env.VERCEL_GIT_COMMIT_SHA !== env.FR_PREVIEW_SHA) return null
+  const plateforme = cible.identiteVercel
+  if (!plateforme) return /^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine) ? cible.origine : null
+  const hote = env.VERCEL_BRANCH_URL
+  if (env.VERCEL_TARGET_ENV !== 'preview' || env.VERCEL_PROJECT_ID !== plateforme.projet ||
+      env.VERCEL_GIT_PROVIDER !== 'github' ||
+      env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== plateforme.proprietaire ||
+      env.VERCEL_GIT_REPO_SLUG?.toLowerCase() !== plateforme.depot ||
+      env.VERCEL_PROJECT_PRODUCTION_URL !== plateforme.production ||
+      typeof hote !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/.test(hote) ||
+      !hote.includes('-git-') || [plateforme.production, ...plateforme.exclusions].includes(hote)) return null
+  const origine = 'https://' + hote
+  if (env.BETTER_AUTH_URL !== undefined && env.BETTER_AUTH_URL !== origine) return null
+  return origine
 }
 
 export function originePreview(env, cible) {

@@ -43,7 +43,7 @@ export function lireOptionsPostgresPreview(cible, transport, saisie) {
 
 export function preparerPortsAuthPreview({ env, cible, postgres, PostgresJSDialect }) {
   const origine = originePreview(env, cible)
-  if (!origine || env.BETTER_AUTH_URL !== origine ||
+  if (!origine || (!cible.identiteVercel && env.BETTER_AUTH_URL !== origine) ||
       typeof postgres !== 'function' || typeof PostgresJSDialect !== 'function') throw refuse()
   const options = lireOptionsPostgresPreview(cible, 'pooler', env.DATABASE_URL)
   const authSecret = secret(env.BETTER_AUTH_SECRET)

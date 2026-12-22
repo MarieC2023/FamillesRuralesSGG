@@ -32,7 +32,7 @@ test('HTTP local : neuf alias, refus stricts, permissions et Cron indépendant',
     }] } } }
   }
   let traiter
-  const hote = creerHoteDocumentaire({ routes: request => traiter(request), racine: 'dist' })
+  const hote = creerHoteDocumentaire({ routes: request => traiter(request), racine: process.env.FR_CANDIDAT_DIST ?? 'dist' })
   hote.listen(0, '127.0.0.1')
   await once(hote, 'listening')
   t.after(() => new Promise(resolve => hote.close(resolve)))
