@@ -137,7 +137,7 @@ export function projection(id, doc, revisions, maintenant, fichiers = {}, conser
 }
 
 export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStockage, validerFichier, secretCron, ouvrirPurge,
-  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale, optimiserPortrait, revisionDeployee, ouvrirPoolMaintenance, identiteMaintenance, portsMaintenance, actualiserAlertesEnLecture = false, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
+  lireEvenementsComptes, depotsDirects, deposerPdfLocal, compositionLocale: compositionExistante, ouvrirComposition, optimiserPortrait, revisionDeployee, ouvrirPoolMaintenance, identiteMaintenance, portsMaintenance, actualiserAlertesEnLecture = false, lectureSeule = false, exigerVisuel = false, horloge = () => new Date().toISOString() }) {
   async function lireContexte(headers) {
     const contexte = await lireContexteDocumentaire(await chargerAuth(), headers, cleSession)
     if (!contexte) return null
@@ -395,12 +395,13 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       if (depotDirect) return await traiterDepotDirect(request, url, depotDirect[1], depotDirect[2] === 'finaliser-depot-direct')
       const composition = /^\/api\/admin\/documents\/([^/]+)\/composer-local(?:\/([^/]+)\/(\d+))?$/.exec(url.pathname)
       if (composition) {
-        if (!compositionLocale || !uuidValide(composition[1]) || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
+        if ((!compositionExistante && !ouvrirComposition) || !uuidValide(composition[1]) || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
         if (request.method !== 'GET' && request.headers.get('origin') !== origine) return erreur(403,'ORIGINE_REFUSEE')
         const contexte = await lireContexte(request.headers)
         if (!contexte) return erreur(403,'ACCES_REFUSE')
         const version = Number(request.method === 'GET' ? url.searchParams.get('version') : request.headers.get('x-document-version'))
         if (!versionValide(version)) return erreur(400,'INTENTION_INVALIDE')
+        const compositionLocale = compositionExistante ?? await ouvrirComposition()
         const stockage = await ouvrirStockage()
         const options = { ...contexte, documentId:composition[1], version, horloge,
           expire:new Date(Date.parse(horloge())+10*60_000).toISOString() }
@@ -438,7 +439,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         if (!uuidValide(operationId) || !corps) return erreur(400,'INTENTION_INVALIDE')
         return json(200, await compositionLocale.terminer(stockage,{ ...options,operationId },corps))
       }
-      if (compositionLocale && ['/api/admin/apercu-visuel','/api/admin/apercu-alias'].includes(url.pathname)) {
+      if ((compositionExistante || ouvrirComposition) && ['/api/admin/apercu-visuel','/api/admin/apercu-alias'].includes(url.pathname)) {
         const date = url.searchParams.get('date')
         if (request.method !== 'GET' || !instantValide(date) || request.headers.get('sec-fetch-site') === 'cross-site') return erreur(404,'INTROUVABLE')
         const contexte = await lireContexte(request.headers)

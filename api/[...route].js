@@ -2,6 +2,7 @@ import process from 'node:process'
 import { assemblerPreview, originePreview } from '../server/vercel/preview.js'
 import { creerEntreeNode } from '../server/vercel/node.js'
 import { preparerPortsAuthPreview } from '../server/vercel/auth-preview.js'
+import { preparerPortsPdfPreview } from '../server/vercel/pdf-preview.js'
 import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
 import { cibleApprouvee, portsApprouves } from '../server/vercel/cible-approuvee.js'
 
@@ -16,8 +17,10 @@ async function preparer() {
     auth ??= preparerPortsAuthPreview({ env, cible: cibleApprouvee, ...pilote })
     return auth
   }
+  const { qualifierPdf, ...ports } = portsApprouves
+  const pdf = qualifierPdf && preparerPortsPdfPreview({ env, cible: cibleApprouvee, ...pilote, qualifierPdf })
   return assemblerPreview({
-    ...portsApprouves, env, cible: cibleApprouvee,
+    ...ports, ...pdf, env, cible: cibleApprouvee,
     preparerAuth: () => portsAuth().preparerAuth(),
     ouvrirPoolGel: () => portsAuth().ouvrirPoolGel(),
   })

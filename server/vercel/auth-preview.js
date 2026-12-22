@@ -20,7 +20,8 @@ function secret(valeur) {
   return valeur
 }
 
-export function lireOptionsPostgresPreview(cible, transport, saisie) {
+export function lireOptionsPostgresPreview(cible, transport, saisie, role = 'fr_recette_service') {
+  if (role !== 'fr_recette_service' && (role !== 'fr_recette_preparation' || transport !== 'pooler')) throw refuse()
   const { direct, pooler } = cible?.neon ?? {}
   if (!motifDirect.test(direct) || direct.includes('-pooler.') || pooler !== direct.replace('.', '-pooler.') ||
       !['direct', 'pooler'].includes(transport)) throw refuse()
@@ -28,7 +29,7 @@ export function lireOptionsPostgresPreview(cible, transport, saisie) {
   try { uri = new URL(saisie) } catch { throw refuse() }
   if (uri.protocol !== 'postgresql:' || uri.hostname !== (transport === 'direct' ? direct : pooler) ||
       (uri.port && uri.port !== '5432') || uri.pathname !== '/neondb' || uri.hash ||
-      uri.username !== 'fr_recette_service' || !uri.password || uri.searchParams.size !== 2 ||
+      uri.username !== role || !uri.password || uri.searchParams.size !== 2 ||
       uri.searchParams.get('sslmode') !== 'verify-full' || uri.searchParams.get('channel_binding') !== 'require') throw refuse()
   let password
   try { password = decodeURIComponent(uri.password) } catch { throw refuse() }

@@ -12,6 +12,7 @@ const routePublique = /^\/(?:api\/documents(?:\/|$)|docs\/)/
 const cron = '/api/maintenance/quotidienne'
 const retourDepot = '/api/documents/retour-depot-direct'
 const alertes = '/api/admin/notifications'
+const routeComposition = /^\/api\/admin\/(?:documents\/[^/]+\/composer-local(?:\/[^/]+\/\d+)?|apercu-visuel|apercu-alias)$/
 const lecture = methode => methode === 'GET' || methode === 'HEAD'
 
 function origineCiblePreview(env, cible) {
@@ -45,7 +46,7 @@ export function origineBuildPreview(env, cible, configuration) {
 }
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
-  depotsDirects, optimiserPortrait, ouvrirBlob = ouvrirStockageBlob, horloge, portsMaintenance }) {
+  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob = ouvrirStockageBlob, horloge, portsMaintenance }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
   let auth
@@ -89,7 +90,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     validerFichier: validerFichier ?? (() => { throw new Error('VALIDATEUR_NON_QUALIFIE') }),
     exigerVisuel: true,
   }
-  const documents = monterDocuments({ ...options, actualiserAlertesEnLecture: true, depotsDirects,
+  const documents = monterDocuments({ ...options, actualiserAlertesEnLecture: true, depotsDirects, ouvrirComposition, deposerPdfLocal,
     ...(cible.cron === true && ouvrirPurge && { secretCron: env.CRON_SECRET, ouvrirPurge }) })
   const secours = monterDocuments({ ...options, lectureSeule: true })
   const cronAutorise = creerAutorisationCron({ origine, secret: env.CRON_SECRET })
@@ -113,7 +114,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     }
     const estAuth = routeAuth.test(chemin)
     if (!estAuth && !chemin.startsWith('/api/admin/')) return repondre(404)
-    if (chemin === alertes && request.method === 'GET') {
+    if (request.method === 'GET' && (chemin === alertes || (ouvrirComposition && routeComposition.test(chemin)))) {
       return admettre(() => documents(request), () => secours(request))
     }
     if (lecture(request.method)) return estAuth ? authentifier() : secours(request)
