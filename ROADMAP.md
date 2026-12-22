@@ -20,6 +20,10 @@ La responsable technique accepte de poursuivre sur Hobby sous réserve du respec
 
 La protection Preview et ses règles OIDC ont été relevées, ainsi que l’exclusion Neon Production et l’absence de Blob Production dans le périmètre inspecté. Deux identifiants API Vercel restent à attester. Le prévol refuse toujours l’ouverture et le budget des deux générations reste intact. Consulter le [rapport actualisé et la liste des variables Preview](RAPPORT-ATTESTATIONS-PREVOL-A-H.md).
 
+## Identités Vercel confirmées et préparation du banc
+
+Les identités API de la Preview historique et de Production sont confirmées par la CLI et intégrées aux attestations privées. Le projet Vercel n’a aucun Deploy Hook. Le correctif du prévol est commité par `d731709`. La préparation historique vérifie automatiquement le verrou et les trois modules avant de compléter le cache local. Le prévol de la cible connectée reste fermé. La publication du seul amorçage et l’assemblage exact sont les prochaines opérations, selon le [rapport CLI et préparation](RAPPORT-VERCEL-CLI-ET-PREPARATION.md).
+
 # 1. Présentation du projet
 
 ## Contexte

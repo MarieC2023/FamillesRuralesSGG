@@ -1,5 +1,7 @@
 # Attestations opératrice et reprise du prévol A à H
 
+> Les deux identifiants Vercel ont depuis été confirmés. Voir le [rapport CLI et préparation du banc](RAPPORT-VERCEL-CLI-ET-PREPARATION.md).
+
 L’opératrice a relevé Vercel Authentication et Require Log In actifs avec le mode (Legacy) Standard Protection. Elle n’a relevé ni protection par mot de passe, ni Trusted IPs, ni secret de contournement, ni lien partageable actif, ni exception de domaine, ni OPTIONS Allowlist. Protected Sourcemaps est désactivé. Aucun réglage n’a été modifié. La décision sur Hobby du [rapport de reprise](RAPPORT-REPRISE-QUALIFICATION-A-H.md) reste acquise.
 
 ## Portée de la protection
