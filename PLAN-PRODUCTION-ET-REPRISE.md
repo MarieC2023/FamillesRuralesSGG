@@ -4,15 +4,16 @@
 
 Le frontend React/Vite, les Functions, Better Auth et PostgreSQL, le catalogue JSON et les objets privés sont versionnés ou sauvegardés séparément. Neon porte l’authentification et ses protections. Le lecteur public dépend du catalogue et du stockage uniquement. Le poste qualifié utilise Node 22.23.5 et npm 11.1.0, Docker Desktop Linux, QPDF 12.4.3 et Sharp 0.35.6. Réinstaller depuis le verrou dans une copie propre. En environnement hors réseau, utiliser uniquement un cache local complet et vérifié. Le paquet PDF Windows sert au développement. Le binaire PDF et ses dépendances Linux exigent des contrôles séparés sur l’artefact destiné à Vercel.
 
-Exécuter séparément, depuis le dépôt de livraison. Vérifier les codes de retour :
+Exécuter séparément, depuis une archive Git du SHA qualifié extraite dans un nouveau dossier pour obtenir l’artefact de référence. Les fins de ligne matérialisées par un checkout Windows ont changé une empreinte de bundle JavaScript lors de la répétition. La procédure documentée permet de reproduire la normalisation sans modifier les sources. Vérifier les codes de retour dans chaque étape :
 
 1. `node --version`
 2. `npm.cmd --version`
-3. `npm.cmd ci --offline --ignore-scripts` avec un cache préparé et intègre. Le package final requiert aussi la vérification des dépendances natives ou optionnelles effectivement tracées.
+3. `npm.cmd ci --offline --ignore-scripts --no-audit --no-fund` avec un cache préparé et intègre. Le package final requiert aussi la vérification des dépendances natives ou optionnelles effectivement tracées.
 4. `node node_modules/vite/bin/vite.js build --configLoader runner`
 5. `node scripts/recette/verifier-build.mjs`
 6. `node --test --test-concurrency=2 'tests/**/*.test.mjs'`
 7. `npm.cmd run lint`
+   Pour conserver une preuve d’artefact, exécuter `node scripts/recette/empreinte-livraison.mjs dist SHA_GIT_COMPLET` depuis la racine. Conserver le manifeste JSON à côté de l’artefact. Il identifie la révision, Node, le verrou et l’empreinte de chaque fichier. Rapprocher les versions npm, Vite et le système avant de comparer deux manifestes. Le SHA indiqué doit être celui de l’archive réellement extraite.
 8. `git diff --check`
 9. Pour un banc local PostgreSQL jetable, après attestation du contexte Docker : `powershell.exe -NoProfile -File scripts/recette/qualifier-retour-backend-local.ps1 -BancIsole -IntegrationEquipe -Permissions -ConserverConteneur`.
 
@@ -49,6 +50,6 @@ Une restauration de données est une décision séparée. Préserver d’abord l
 
 Proposition à valider avant activation : sept points journaliers et quatre points hebdomadaires, modulables selon la politique de conservation et les mesures de capacité. Cela ne change aucune durée documentaire. Le dernier dump local avant chiffrement pèse 84 366 468 octets. Ce dump inclut dans la fixture locale les objets portés par PostgreSQL. En distant, additionner les volumes effectivement exportés de Neon et Blob. À 800 Mo par copie d’objets, onze copies pleines représentent jusqu’à 8,8 Go hors base, avant compression ou déduplication. Mesurer aussi la sortie réseau et le coût de chaque copie et restauration avant d’engager une offre.
 
-Les sauvegardes locales DPAPI ont été relues sous l’identité Windows qui les a produites. Leur ouverture sur un autre poste et sous une autre identité n’a pas été démontrée. Traiter la perte du profil ou du poste comme un risque d’impossibilité de déchiffrement. Préparer une copie chiffrée indépendante du compte Windows, au moyen d’un outil maintenu approuvé, avec phrase de récupération conservée au coffre distinct par la responsable habilitée, support hors poste et test de restauration sur une autre machine avec une fixture. Confirmer l’emplacement, les habilitations et la rétention avant toute copie réelle.
+Les sauvegardes locales DPAPI ont été relues sous l’identité Windows qui les a produites. Leur ouverture sur un autre poste et sous une autre identité n’a pas été démontrée. Une copie portable GnuPG a été testée sur des données synthétiques avec un profil GnuPG vierge sur le même poste. Voir [la procédure indépendante de DPAPI](GUIDE-SAUVEGARDE-PORTABLE.md). Traiter la perte du profil ou du poste comme un risque d’impossibilité de déchiffrement. Préparer une copie chiffrée indépendante du compte Windows, au moyen d’un outil maintenu approuvé, avec phrase de récupération conservée au coffre distinct par la responsable habilitée, support hors poste et test de restauration sur une autre machine avec une fixture. Confirmer l’emplacement, les habilitations et la rétention avant toute copie réelle.
 
 En incident, consigner l’heure, l’environnement et le premier symptôme. En Maintenance, relever la date et le périmètre de la dernière restauration. Suspendre les écritures si l’intégrité est incertaine et prévenir la responsable. En l’absence de preuve ou lorsque la dernière restauration dépasse la cadence approuvée, ouvrir une action de vérification. Restaurer sur une cible isolée, comparer, puis décider explicitement de toute bascule. Conserver les contacts et le plan de reprise avec la copie hors poste.

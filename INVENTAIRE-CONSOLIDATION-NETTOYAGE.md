@@ -69,6 +69,10 @@ Le worktree de livraison a été construit depuis le contenu réellement en serv
 - `fr-secours-http-50ffb5f4237c` : exercice sur la copie restaurée. Base jetable, hors volume persistant.
 - `fr-pdf-livraison-bca2508695bf` : conteneur de conversion PDF local, sans réseau et limité à 512 Mio. Il a été conservé.
 
+## Relevé approfondi hors réseau
+
+Le [rapport de suite](RAPPORT-SUITE-LOCALE.md#nettoyage-préparé) rapproche l’inventaire d’origine des fichiers de livraison tels qu’ils existent après consolidation. Il confirme 573 profils principaux (18,25 Go) et relève 235 profils supplémentaires dans le banc d’outils (4,83 Go). La liste des chemins, tailles, groupes et jonctions est conservée dans `%LOCALAPPDATA%/FamillesRurales-Sauvegardes/inventaire-suite-locale-1797883208342.json`. Les fichiers et les conteneurs restent en place.
+
 ## Ordre proposé pour le nettoyage ultérieur
 
 1. Conserver le dépôt principal, le candidat de recette et la branche de livraison jusqu’à validation de la bascule et du repli distant. Vérifier où aboutissent les jonctions d’outillage.

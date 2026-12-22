@@ -2,6 +2,10 @@
 
 La responsable a validé l’intégralité de la recette fonctionnelle locale, y compris les dernières fiches Équipe salariée. La branche locale `feature/livraison-locale` porte le code consolidé `95503caa39a6a7b48c9c9e27e9b78542106a40ae`. Le candidat de référence demeure [sur le port 4188](http://127.0.0.1:4188/). Les opérations de cette campagne sont locales.
 
+## Dernière campagne hors réseau
+
+Le [rapport de clôture](RAPPORT-CLOTURE-HORS-RESEAU.md) actualise les preuves de la politique des alertes, du build Windows, des profils, des coordonnées historiques et de la sauvegarde portable. Il distingue les conditions restantes pour la première fenêtre distante. Les résultats ci-dessous conservent le contexte de la campagne de finalisation initiale.
+
 ## Matrice et risques
 
 | Chantier | Preuve locale ou résultat acquis | Réserve, critère restant et autorité |

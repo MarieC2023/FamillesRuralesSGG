@@ -16,6 +16,10 @@ Ce plan est préparé hors réseau. Chaque fenêtre utilise une cible de recette
 | 9. Mises à jour et vulnérabilités | Verrou du candidat et révision du déploiement connus. Identifier une source officielle et horodatée des avis et versions. | Autoriser la lecture du registre et des avis. Vérifier limites, éventuelles données transmises et gratuité du déclenchement. | Date fraîche, inventaire corrélé au verrou, échecs et relevés périmés affichés clairement. Aucun correctif appliqué automatiquement. |
 | 10. Sauvegardes et restaurations fournisseurs | Périmètres GitHub, Neon et Blob séparés, secrets conservés à part. Définir la durée et les procédures de vérification. | Autoriser la constitution et la restauration des copies sur les seules ressources jetables. Vérifier volume, transfert, rétention et éventuelles fonctions payantes. | Restaurer le code, la base et les objets avec empreintes et permissions concordantes, dater les preuves par fournisseur. La preuve PostgreSQL locale demeure distincte. |
 
+## Prévol des identités d’une fenêtre
+
+Préparer les attestations séparées et utiliser [le contrôle hors réseau](PREVOL-FENETRES-DISTANTES.md) avant les scripts de chaque fenêtre de recette. Une concordance locale s’ajoute à l’autorisation effective et au relevé des capacités, quotas et critères d’arrêt de la cible. Les garde-fous du runtime et des lanceurs restent applicables.
+
 ## Point de reprise du candidat
 
 La recette fonctionnelle est acquise sur `FamillesRurales-equipe-ergonomie-isolee`. Le code correspondant est consolidé dans `feature/livraison-locale` au commit `95503ca`. La suite a réussi avec 282 tests, 20 contrôles PostgreSQL et quatre parcours navigateur. Le secours HTTP a réussi sur une copie restaurée. Identifier séparément l’artefact exact avant la première opération distante.

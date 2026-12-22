@@ -2,7 +2,7 @@
 
 Dernière mise à jour : 21/12/2026
 
-La recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement Équipe salariée. Le candidat de référence est `FamillesRurales-equipe-ergonomie-isolee` sur `http://127.0.0.1:4188/`. La consolidation de livraison est isolée sur `feature/livraison-locale` avec le socle fonctionnel `95503ca`. Les qualifications distantes, la décision de production et le nettoyage restent ouverts. Voir [le rapport directeur](FINALISATION.md), [le plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) et [l’index documentaire](INDEX-DOCUMENTATION.md).
+La recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement Équipe salariée. Le candidat de référence est `FamillesRurales-equipe-ergonomie-isolee` sur `http://127.0.0.1:4188/`. La consolidation de livraison est isolée sur `feature/livraison-locale` avec le socle fonctionnel `95503ca`. La clôture hors réseau ajoute la politique des alertes sur PostgreSQL jetable, la fixture GnuPG pour un second ordinateur, une analyse des documents historiques, la reproductibilité du build public sous Windows et le nettoyage ciblé des nouveaux profils de test. L’étape suivante est l’attestation de Vercel Preview, Neon et Blob. Voir [le rapport de clôture](RAPPORT-CLOTURE-HORS-RESEAU.md). La restauration sur un second poste, les qualifications distantes, la décision de production et le nettoyage restent ouverts. Voir [le rapport de suite locale](RAPPORT-SUITE-LOCALE.md). Voir [le rapport directeur](FINALISATION.md), [le plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) et [l’index documentaire](INDEX-DOCUMENTATION.md).
 
 # 1. Présentation du projet
 
