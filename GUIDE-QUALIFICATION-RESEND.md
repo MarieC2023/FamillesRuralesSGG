@@ -6,6 +6,10 @@ La préparation concerne un seul essai sur une Preview protégée. L’envoi et 
 
 La Maintenance locale et la composition PDF locale sont validées sur le candidat consolidé. Le transport Resend reste désactivé sur le candidat local et sa qualification viendra après l’attestation de la Preview protégée. Se reporter au [plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) avant toute opération externe.
 
+## Essai sans domaine propre
+
+La variante du 22 décembre utilise `onboarding@resend.dev`. Resend ne délivre depuis cette adresse qu’à l’adresse du compte Resend qui émet. Le code de test accepte cet expéditeur dans une Preview de recette autorisée et limite la livraison au destinataire configuré. Le [rapport A à H](RAPPORT-QUALIFICATION-A-H.md#resend-sans-domaine-propre) précise les variables, la confirmation préalable et la fermeture du test. La procédure avec domaine vérifié qui suit concerne un autre périmètre, notamment les destinataires multiples. [Règle Resend](https://resend.com/docs/guides/neon-integration)
+
 ## Liste opérateur avant de commencer
 
 1. Confirmer l’accord pour créer le compte et utiliser un domaine déjà contrôlé par l’association. Identifier la personne qui peut se connecter au gestionnaire DNS. En l’absence de domaine utilisable sans achat, arrêter et demander une décision.

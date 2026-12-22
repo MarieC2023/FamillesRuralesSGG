@@ -2,6 +2,8 @@
 
 Prévoir une courte session dans les tableaux de bord Vercel et Neon. Cette première session est en lecture seule. La publication, la configuration, les connexions aux bases et les essais sur Blob feront l’objet d’autorisations distinctes. Si une valeur manque, la noter comme inconnue et poursuivre uniquement les inventaires indépendants. Les noms des écrans peuvent varier selon le tableau de bord.
 
+Consulter [le bilan du 22 décembre](RAPPORT-ATTESTATION-DISTANTE.md) pour les champs restant à relever et la différence entre région configurée au build et région observée à l’exécution.
+
 ## 1. Vercel — identifier la Preview protégée
 
 | Où aller | Contrôle à effectuer | À transmettre |

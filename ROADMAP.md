@@ -4,6 +4,14 @@ Dernière mise à jour : 21/12/2026
 
 La recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement Équipe salariée. Le candidat de référence est `FamillesRurales-equipe-ergonomie-isolee` sur `http://127.0.0.1:4188/`. La consolidation de livraison est isolée sur `feature/livraison-locale` avec le socle fonctionnel `95503ca`. La clôture hors réseau ajoute la politique des alertes sur PostgreSQL jetable, la fixture GnuPG pour un second ordinateur, une analyse des documents historiques, la reproductibilité du build public sous Windows et le nettoyage ciblé des nouveaux profils de test. L’étape suivante est l’attestation de Vercel Preview, Neon et Blob. Voir [le rapport de clôture](RAPPORT-CLOTURE-HORS-RESEAU.md). La restauration sur un second poste, les qualifications distantes, la décision de production et le nettoyage restent ouverts. Voir [le rapport de suite locale](RAPPORT-SUITE-LOCALE.md). Voir [le rapport directeur](FINALISATION.md), [le plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) et [l’index documentaire](INDEX-DOCUMENTATION.md).
 
+## Attestation distante du 22 décembre 2026
+
+Métadonnées des deux projets Neon non productifs attestées sans SQL. La branche `recette` est archivée. La Preview et le store Blob sont attestés manuellement, la corrélation des identifiants immuables, des protections et des affectations reste ouverte. Le prévol distant est en NO GO tant que ces preuves manquent. Un correctif local distingue configuration régionale de build et région observée par la Function Vercel. Le diagnostic local constate Docker et WSL actifs avec le conteneur de recette toujours arrêté. Voir [le rapport d’attestation](RAPPORT-ATTESTATION-DISTANTE.md) et [les autorisations groupées A à H](PLAN-AUTORISATIONS-QUALIFICATION.md).
+
+## Première fenêtre de qualification A à H
+
+La Preview historique a répondu par une redirection Vercel hors session. L’enfant Neon B a été créée et inventoriée puis suspendue avant DDL. Les relevés npm ont été produits sans mise à jour et l’essai Resend sans domaine préparé sur double. Aucun déploiement Hobby lancé tant que l’éligibilité n’est pas établie. Voir [le rapport A à H](RAPPORT-QUALIFICATION-A-H.md) pour les décisions, budgets et manipulations opératrice restantes.
+
 # 1. Présentation du projet
 
 ## Contexte

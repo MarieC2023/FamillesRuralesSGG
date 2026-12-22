@@ -18,6 +18,8 @@ Ce plan est préparé hors réseau. Chaque fenêtre utilise une cible de recette
 
 ## Prévol des identités d’une fenêtre
 
+La lecture du 22 décembre a attesté Neon. Les preuves Preview/Blob et les accords d’écriture suivent le [rapport d’attestation](RAPPORT-ATTESTATION-DISTANTE.md) et [le plan groupé A à H](PLAN-AUTORISATIONS-QUALIFICATION.md).
+
 Préparer les attestations séparées et utiliser [le contrôle hors réseau](PREVOL-FENETRES-DISTANTES.md) avant les scripts de chaque fenêtre de recette. Une concordance locale s’ajoute à l’autorisation effective et au relevé des capacités, quotas et critères d’arrêt de la cible. Les garde-fous du runtime et des lanceurs restent applicables.
 
 ## Point de reprise du candidat
