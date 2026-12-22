@@ -7,6 +7,7 @@ import { lireCatalogueOrigine } from './stockage.js'
 import { collecterServicesMaintenance, conserverInventaireMaintenance, enregistrerControlesMaintenance, lireControlesMaintenance, releverFournisseurMaintenance } from './controles-maintenance.js'
 import { lireParametresMaintenance, modifierParametresMaintenance, normaliserParametresMaintenance } from './parametres-maintenance.js'
 import { preparerNettoyageMaintenance } from './nettoyage-maintenance.js'
+import { lireCommandeAlertes, lirePolitiqueAlertes, modifierPolitiqueAlertes } from './politique-alertes.js'
 
 export const racineMaintenance = '/api/admin/documents/maintenance'
 const sansPort = async () => null
@@ -47,7 +48,7 @@ export function creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, 
   return async (request, url) => {
     const action = url.pathname.slice(racineMaintenance.length)
     const methodes = { '': ['GET'], '/archives': ['GET'], '/nettoyage': ['GET'], '/parametres': ['GET', 'PUT'],
-      '/verifier': ['POST'], '/email-test': ['POST'] }
+      '/verifier': ['POST'], '/email-test': ['POST'], '/politique-alertes': ['GET', 'PUT'] }
     if (url.search || !Object.hasOwn(methodes, action)) return erreur(404, 'INTROUVABLE')
     if (!methodes[action].includes(request.method)) return erreur(405, 'METHODE_REFUSEE')
     if (request.headers.get('sec-fetch-site') === 'cross-site' ||
@@ -78,6 +79,25 @@ export function creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, 
       if (!await contexte.autoriserMaintenance({ fraiche: true })) return erreur(403, 'PREUVE_COMPTE_ANCIENNE')
       const resultat = await modifierParametresMaintenance(pool, valides, contexte.acteur)
       return resultat ? json(200, resultat) : erreur(409, 'PARAMETRES_MODIFIES')
+    }
+    if (action === '/politique-alertes') {
+      if (!pool) return erreur(503, 'POLITIQUE_ALERTES_INDISPONIBLE')
+      if (request.method === 'GET') {
+        const politique = await disponible(() => lirePolitiqueAlertes(pool, instant))
+        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        return politique ? json(200, politique) : erreur(503, 'POLITIQUE_ALERTES_INDISPONIBLE')
+      }
+      const entree = await lireObjet(request, ['revision', 'suspendu', 'jour', 'mois', 'essais'])
+      const commande = lireCommandeAlertes(entree)
+      if (!commande) return erreur(400, 'POLITIQUE_ALERTES_INVALIDE')
+      // L’arrêt seul doit rester utilisable même lorsque la preuve récente a expiré.
+      const estArret = commande.suspendu && commande.jour === undefined
+      if (!await contexte.autoriserMaintenance(estArret ? undefined : { fraiche: true })) {
+        return erreur(403, estArret ? 'ACCES_REFUSE' : 'PREUVE_COMPTE_ANCIENNE')
+      }
+      const resultat = await disponible(() => modifierPolitiqueAlertes(pool, commande, contexte.acteur, instant))
+      if (resultat === null) return erreur(503, 'POLITIQUE_ALERTES_INDISPONIBLE')
+      return resultat ? json(200, { enregistre: true }) : erreur(409, 'POLITIQUE_ALERTES_NON_ATTESTEE_OU_MODIFIEE')
     }
     if (action === '/email-test') {
       const test = await lireObjet(request, ['confirmer', 'adresse'])

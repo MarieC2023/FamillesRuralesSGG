@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ModaleGestion from './ModaleGestion.jsx'
 import ConfirmationIdentite from './ConfirmationIdentite.jsx'
+import PolitiqueAlertes from './PolitiqueAlertes.jsx'
 import { appelAuth, messageAuth } from './client.js'
 import { categoriesAlertesMaintenance } from '../../shared/parametres-maintenance.js'
 import { ActionPrincipale } from '@/components/partials/Buttons'
@@ -62,6 +63,7 @@ export default function ParametresMaintenance({ section, fermer, actualiser }) {
   }
   return <ModaleGestion titre={stockage ? 'Gérer le stockage' : 'Configurer les alertes'} fermer={fermer} attente={attente} large
     modifications={donnees !== null && JSON.stringify(donnees) !== JSON.stringify(origine)}>
+    {!stockage && <PolitiqueAlertes />}
     {message && <p role="status">{message}</p>}
     {erreur && <p role="alert">{erreur}</p>}
     {confirmation ? <ConfirmationIdentite role="SUPER_ADMIN" attente={attente} confirmer={confirmer}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { creerRoutesMaintenance } from '../../server/documents/maintenance-http.js'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { codeFictif, password } from '../auth/fixture-integration.mjs'
 
@@ -38,4 +39,39 @@ test('la recette Admin+ locale exige son propre enrôlement TOTP avant les indic
   assert.equal(rapport.services.neon.etat,'non_verifie')
   assert.equal(rapport.stockage.quotaOctets,null)
   assert.equal(Object.values(rapport.stockage.repartition).reduce((a,b)=>a+b,0),rapport.stockage.octetsCatalogue)
+})
+
+test('politique d’alertes : arrêt Admin+ sans preuve fraîche et reprise protégée', async () => {
+  const origine = 'http://127.0.0.1:49123'
+  const chemin = '/api/admin/documents/maintenance/politique-alertes'
+  const url = new URL(origine + chemin)
+  const commandes = []
+  let autorise = false, fraiche = false
+  const routes = creerRoutesMaintenance({
+    origine, horloge: () => '2026-12-22T12:00:00Z',
+    lireContexte: async () => ({ acteur: { id: '00000000-0000-4000-8000-000000000075' },
+      autoriserMaintenance: async options => autorise && (!options?.fraiche || fraiche) }),
+    ouvrirPool: async () => ({ query: async (sql, args) => {
+      assert.match(sql, /UPDATE app_alertes\.politique/)
+      commandes.push(args)
+      return { rows: [{ revision: 1 }] }
+    } }),
+    lireObjet: requete => requete.json(),
+    json: (code, corps) => Response.json(corps, { status: code }),
+    erreur: (code, erreur) => Response.json({ erreur }, { status: code })
+  })
+  const requete = (corps, source = origine) =>
+    routes(new Request(url, { method: 'PUT', headers: { origin: source }, body: JSON.stringify(corps) }), url)
+  const arret = { revision: 0, suspendu: true }
+  const reprise = { revision: 0, suspendu: false, jour: 10, mois: 100, essais: 3 }
+  assert.equal((await requete(arret)).status, 403)
+  autorise = true
+  assert.equal((await requete(arret, 'http://127.0.0.1:49124')).status, 403)
+  assert.equal((await requete(reprise)).status, 403)
+  assert.equal(commandes.length, 0)
+  assert.equal((await requete(arret)).status, 200)
+  assert.deepEqual(commandes[0].slice(0, 5), [0, true, undefined, undefined, undefined])
+  fraiche = true
+  assert.equal((await requete({ ...reprise, essais: 4 })).status, 400)
+  assert.equal((await requete(reprise)).status, 200)
 })

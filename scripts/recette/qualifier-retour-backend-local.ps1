@@ -180,6 +180,11 @@ if ($frApres -cnotcontains 'permissions|true:true:false:false') { throw 'Cloison
 Write-Output 'Restauration locale cohérente : catalogue, objets, comptes, profils, sessions, journal et cloisonnement de la table de sessions.'
 node --test tests/integration/verification-alertes-techniques-postgres.mjs
 $frCode = $LASTEXITCODE
+if ($frCode -eq 0 -and $BancIsole -and (git branch --show-current) -ceq 'feature/livraison-locale') {
+  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/011_politique_alertes.sql')
+  node --test tests/integration/verification-politique-alertes-postgres.mjs
+  $frCode = $LASTEXITCODE
+}
 if ($frCode -eq 0 -and $AuthStricte) {
   $frOpenSsl = 'C:/Program Files/Git/usr/bin/openssl.exe'
   if (-not (Test-Path -LiteralPath $frOpenSsl -PathType Leaf)) { throw 'OpenSSL local absent' }
