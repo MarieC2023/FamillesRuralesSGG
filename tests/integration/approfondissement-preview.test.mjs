@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { basename, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
-import { originePreview } from '../../server/vercel/preview.js'
+import { origineBuildPreview, originePreview } from '../../server/vercel/preview.js'
 import { creerGelPostgres } from '../../server/vercel/gel.js'
 import { lireOptionsPostgresPreview, preparerPortsAuthPreview } from '../../server/vercel/auth-preview.js'
 import { verifierRepriseDepots } from '../../server/vercel/reconciliation-depots.js'
@@ -25,6 +25,21 @@ const uri = hote => 'postgresql://fr_recette_service:fixture@' + hote +
 test('la cible versionnée ne contient pas son propre SHA et l’attestation de déploiement est obligatoire', () => {
   assert.equal(originePreview(env, cible), origine)
   for (const sha of [undefined, 'b'.repeat(40)]) assert.equal(originePreview({ ...env, FR_PREVIEW_SHA: sha }, cible), null)
+})
+
+test('le build vérifie la région configurée et le runtime vérifie la région observée', () => {
+  const configuration = { regions: ['fra1'] }
+  const build = { ...env, VERCEL_REGION: undefined }
+  assert.equal(origineBuildPreview(build, cible, configuration), origine)
+  assert.equal(origineBuildPreview(build, null, configuration), null)
+  assert.equal(originePreview(build, cible), null)
+  assert.equal(originePreview({ ...env, VERCEL_REGION: 'iad1' }, cible), null)
+  for (const regions of [undefined, 'fra1', ['iad1'], ['fra1', 'iad1']]) {
+    assert.equal(origineBuildPreview(build, cible, { regions }), null)
+  }
+  for (const ecart of [{ VERCEL_ENV: 'production' }, { VERCEL_GIT_COMMIT_REF: 'develop' }, { FR_PREVIEW_SHA: 'b'.repeat(40) }]) {
+    assert.equal(origineBuildPreview({ ...build, ...ecart }, cible, configuration), null)
+  }
 })
 
 test('les deux transports Postgres.js épinglent la cible, imposent TLS et refusent les options de repli', () => {

@@ -14,13 +14,23 @@ const retourDepot = '/api/documents/retour-depot-direct'
 const alertes = '/api/admin/notifications'
 const lecture = methode => methode === 'GET' || methode === 'HEAD'
 
-export function originePreview(env, cible) {
+function origineCiblePreview(env, cible) {
   if (!cible || env.APP_ENV !== 'recette' || env.VERCEL_ENV !== 'preview' ||
-      env.VERCEL_REGION !== 'fra1' || !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
+      !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
       env.VERCEL_GIT_COMMIT_REF !== cible.branche ||
       !/^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA) || env.VERCEL_GIT_COMMIT_SHA !== env.FR_PREVIEW_SHA ||
       !/^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine)) return null
   return cible.origine
+}
+
+export function originePreview(env, cible) {
+  return env.VERCEL_REGION === 'fra1' ? origineCiblePreview(env, cible) : null
+}
+
+export function origineBuildPreview(env, cible, configuration) {
+  const regions = configuration?.regions
+  return Array.isArray(regions) && regions.length === 1 && regions[0] === 'fra1'
+    ? origineCiblePreview(env, cible) : null
 }
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,

@@ -24,19 +24,22 @@ function exigerChamps(obj, champs) {
   }
 }
 
-function validerCible(cible) {
+function validerCible(cible, absences = {}) {
   exigerChamps(cible, champsCible)
   const { vercel, neon, blob } = cible
   exigerChamps(vercel, champsVercel)
-  exigerChamps(neon, champsNeon)
-  exigerChamps(blob, champsBlob)
-  if (![vercel.projet, vercel.deploiement, neon.projet, neon.branche, blob.store].every(
+  if (!Object.hasOwn(absences, 'neon')) exigerChamps(neon, champsNeon)
+  if (!Object.hasOwn(absences, 'blob')) exigerChamps(blob, champsBlob)
+  const identifiants = [vercel.projet, vercel.deploiement]
+  if (!Object.hasOwn(absences, 'neon')) identifiants.push(neon.projet, neon.branche)
+  if (!Object.hasOwn(absences, 'blob')) identifiants.push(blob.store)
+  if (!identifiants.every(
     valeur => typeof valeur === 'string' && identifiant.test(valeur)
   ) || typeof vercel.hote !== 'string' || !hote.test(vercel.hote) ||
       typeof vercel.sha !== 'string' || !sha.test(vercel.sha) ||
-      typeof neon.direct !== 'string' || !endpoint.test(neon.direct) || /-pooler\./.test(neon.direct) ||
-      typeof neon.pooler !== 'string' || neon.pooler !== neon.direct.replace('.', '-pooler.') ||
-      typeof vercel.protege !== 'boolean' || typeof blob.prive !== 'boolean') {
+      (!Object.hasOwn(absences, 'neon') && (typeof neon.direct !== 'string' || !endpoint.test(neon.direct) ||
+        /-pooler\./.test(neon.direct) || typeof neon.pooler !== 'string' || neon.pooler !== neon.direct.replace('.', '-pooler.'))) ||
+      typeof vercel.protege !== 'boolean' || (!Object.hasOwn(absences, 'blob') && typeof blob.prive !== 'boolean')) {
     erreur('ATTESTATION_FORMAT_REFUSE')
   }
 }
@@ -47,9 +50,24 @@ function cibleIdentique(attendue, observee) {
     champsBlob.every(champ => attendue.blob[champ] === observee.blob[champ])
 }
 
+function verifierAbsences(production, observation) {
+  const absences = ['neon', 'blob'].filter(service => production[service]?.absent === true)
+  exigerChamps(observation, absences)
+  for (const service of absences) {
+    exigerChamps(production[service], ['absent', 'preuveRef'])
+    const accord = production[service].preuveRef
+    const constat = observation[service]
+    if (typeof accord !== 'string' || !identifiant.test(accord) || typeof constat !== 'string' ||
+        !identifiant.test(constat) || accord === constat) erreur('ATTESTATION_FORMAT_REFUSE')
+  }
+  return observation
+}
+
 export function verifierFenetre(autorisation, observation, operation, instant = Date.now()) {
   exigerChamps(autorisation, ['operation', 'debut', 'fin', 'recette', 'production'])
-  exigerChamps(observation, ['environnement', 'cible'])
+  const champsObservation = ['environnement', 'cible']
+  if (observation && Object.hasOwn(observation, 'absencesProduction')) champsObservation.push('absencesProduction')
+  exigerChamps(observation, champsObservation)
   if (!operations.has(operation) || autorisation.operation !== operation ||
       observation.environnement !== 'preview') erreur('FENETRE_OPERATEUR_REFUSEE')
   const { debut, fin, recette, production } = autorisation
@@ -58,7 +76,9 @@ export function verifierFenetre(autorisation, observation, operation, instant = 
     erreur('FENETRE_OPERATEUR_REFUSEE')
   }
   validerCible(recette)
-  validerCible(production)
+  exigerChamps(production, champsCible)
+  const absences = verifierAbsences(production, observation.absencesProduction === undefined ? {} : observation.absencesProduction)
+  validerCible(production, absences)
   validerCible(observation.cible)
   if (!recette.vercel.protege || !recette.vercel.hote.endsWith('.vercel.app') || !recette.blob.prive ||
       recette.vercel.deploiement === production.vercel.deploiement || recette.vercel.hote === production.vercel.hote ||

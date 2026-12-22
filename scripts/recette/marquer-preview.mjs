@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { cibleApprouvee } from '../../server/vercel/cible-approuvee.js'
 import { verifierPackagePreview } from './verifier-package-preview.mjs'
 import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
-import { originePreview } from '../../server/vercel/preview.js'
+import { origineBuildPreview } from '../../server/vercel/preview.js'
 
 const portraitsHistoriques = new Set(equipeHistorique.map(fiche => fiche.image))
 
@@ -35,7 +35,8 @@ export async function finaliserStatiquePreview(publicDir, dist) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (!originePreview(process.env, cibleApprouvee)) {
+  const configuration = JSON.parse(await readFile('vercel.json', 'utf8'))
+  if (!origineBuildPreview(process.env, cibleApprouvee, configuration)) {
     throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE')
   }
   await verifierPackagePreview()

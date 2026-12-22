@@ -47,6 +47,22 @@ test('aucune identité de production ni store public ne peut être repris', () =
   assert.throws(() => verifier(f), /ISOLATION_OPERATEUR_REFUSEE/)
 })
 
+test('une exclusion absente exige deux références indépendantes et ne dispense pas de cibler la Preview', () => {
+  const f = fixture()
+  f.autorisation.production.blob = { absent: true, preuveRef: 'accord-operatrice-fixture' }
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.observation.absencesProduction = { blob: 'constat-inventaire-fixture' }
+  assert.equal(verifier(f).statut, 'CONCORDANCE_LOCALE')
+  f.observation.absencesProduction.blob = 'accord-operatrice-fixture'
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.observation.absencesProduction.blob = 'constat-inventaire-fixture'
+  f.observation.cible.blob = { absent: true, preuveRef: 'autre' }
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+  f.observation.cible = cible('recette')
+  f.autorisation.production.vercel = { absent: true, preuveRef: 'accord-vercel' }
+  assert.throws(() => verifier(f), /ATTESTATION_FORMAT_REFUSE/)
+})
+
 test('le format refuse les secrets et la confusion entre pooler et accès direct', () => {
   const f = fixture()
   f.observation.cible.neon.direct = 'postgresql://fixture:fixture@localhost'
