@@ -22,6 +22,7 @@ for (const fichier of preview ? [] : docs) {
 }
 
 const fichiers = readdirSync(dist, { recursive: true })
+assert(!fichiers.some(chemin => /\.map(?:\.gz|\.br)?$/i.test(chemin)), 'Source map presente dans la sortie publique')
 const html = readFileSync(new URL('index.html', dist), 'utf8')
 assert.equal(html.includes('<meta name="catalogue-public" content="actif">'), preview)
 if (preview) assert(!fichiers.some(chemin => /(?:^|\/)docs(?:\/|$)|\.pdf$/i.test(chemin.replaceAll('\\', '/'))))
@@ -34,21 +35,38 @@ assert(!fichiers.some(p => /(?:^|[/\\])(?:api|scripts|server|recette)(?:[/\\]|$)
 for (const fichier of fichiers.filter(p => /\.(?:html|js|css)$/.test(p))) {
   const contenu = readFileSync(new URL(fichier.replaceAll('\\', '/'), dist), 'utf8')
   assert.doesNotMatch(contenu, prive, fichier)
+  assert.doesNotMatch(contenu, /sourceMappingURL\s*=/, fichier)
   if (preview) assert(!equipeHistorique.some(fiche => contenu.includes(fiche.image) ||
     (fiche.presentation && contenu.includes(fiche.presentation))), 'Données historiques de l’équipe dans ' + fichier)
 }
 
-const { rewrites: [rewrite], functions } = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
-assert.equal(rewrite.destination, '/')
-assert.match(rewrite.source, /^\/:path\(.+\)$/)
-const spa = new RegExp(`^/${rewrite.source.slice(7, -1)}$`)
-for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue', '/docs/DossierInscription.pdf']) {
-  assert(spa.test(p), p)
+const configuration = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
+if (configuration.routes) {
+  const { git, ...overlay } = configuration
+  const attendu = JSON.parse(readFileSync(new URL('../../config/vercel.preview.json', import.meta.url), 'utf8'))
+  assert.deepEqual(overlay, attendu)
+  assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
+  const [documents, , fallback] = configuration.routes
+  const repli = new RegExp('^' + fallback.src + '$')
+  assert(new RegExp('^' + documents.src + '$').test('/docs/DossierInscription.pdf'))
+  assert.equal(documents.dest, '/api/__document-historique/$1')
+  for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue']) assert(repli.test(p), p)
+  for (const p of ['/api', '/api/', '/api/auth/get-session', '/docs/DossierInscription.pdf', '/assets/image.webp']) {
+    assert(!repli.test(p), p)
+  }
+} else {
+  const { rewrites: [rewrite], functions } = configuration
+  assert.equal(rewrite.destination, '/')
+  assert.match(rewrite.source, /^\/:path\(.+\)$/)
+  const spa = new RegExp(`^/${rewrite.source.slice(7, -1)}$`)
+  for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue', '/docs/DossierInscription.pdf']) {
+    assert(spa.test(p), p)
+  }
+  for (const p of ['/api', '/api/', '/api/recette-neon', '/api/recette-blob', '/api/recette-blob/', '/api/auth/get-session']) {
+    assert(!spa.test(p), p)
+  }
+  assert.equal(functions, undefined)
 }
-for (const p of ['/api', '/api/', '/api/recette-neon', '/api/recette-blob', '/api/recette-blob/', '/api/auth/get-session']) {
-  assert(!spa.test(p), p)
-}
-assert.equal(functions, undefined)
 for (const chemin of ['api/recette-neon.js', 'api/recette-blob.js', 'server/recette/sonde.js']) {
   assert(!existsSync(new URL('../../' + chemin, import.meta.url)), chemin)
 }

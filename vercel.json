@@ -1,8 +1,26 @@
 {
-  "rewrites": [
+  "framework": "vite",
+  "buildCommand": "node scripts/recette/marquer-preview.mjs",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
+  "regions": [
+    "fra1"
+  ],
+  "routes": [
     {
-      "source": "/:path((?!api(?:/|$)).*)",
-      "destination": "/"
+      "src": "/docs/([^/]+)",
+      "dest": "/api/__document-historique/$1"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(?!api(?:/|$)|docs(?:/|$)|assets(?:/|$))(.*)",
+      "dest": "/"
     }
   ],
   "git": {

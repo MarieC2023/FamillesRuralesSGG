@@ -1,12 +1,25 @@
-﻿param([switch]$AuthStricte, [switch]$IntegrationEquipe, [switch]$BancIsole, [switch]$Permissions, [switch]$ConserverConteneur)
+﻿param([switch]$AuthStricte, [switch]$IntegrationEquipe, [switch]$BancIsole, [switch]$Permissions, [switch]$ConserverConteneur, [string]$RevisionQualification)
 
 $ErrorActionPreference = 'Stop'
 if ($Permissions -and (-not $BancIsole -or -not $IntegrationEquipe)) { throw 'Les permissions exigent le banc isole equipe' }
 $env:GIT_NO_LAZY_FETCH = '1'
+$frQualificationDistante = $false
+if ($RevisionQualification -and -not $BancIsole) { throw 'La revision de qualification exige le banc isole' }
 if ($BancIsole) {
   $frRacineGit = (git rev-parse --show-toplevel).Replace('\','/')
-  if ($frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-locale') {
-    if ((git branch --show-current) -cne 'feature/livraison-locale') { throw 'Branche de livraison inattendue' }
+  $frQualificationDistante = $frRacineGit -ceq 'D:/Marie/FamillesRurales-qualification-distante-20261222'
+  if ($RevisionQualification -and -not $frQualificationDistante) { throw 'Revision reservee au worktree de qualification' }
+  if ($frQualificationDistante) {
+    if ((git branch --show-current) -cne 'feature/qualification-distante-20261222' -or
+        $RevisionQualification -cnotmatch '^[a-f0-9]{40}$' -or
+        (git rev-parse HEAD) -cne $RevisionQualification -or (git status --porcelain)) {
+      throw 'Etat exact du candidat distant requis'
+    }
+    git merge-base --is-ancestor 73ca226b693a9749aa1f8de50fd0e8b144f0c699 HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Amorcage de qualification introuvable' }
+  }
+  if ($frQualificationDistante -or $frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-locale') {
+    if (-not $frQualificationDistante -and (git branch --show-current) -cne 'feature/livraison-locale') { throw 'Branche de livraison inattendue' }
     git merge-base --is-ancestor 30a9b7af194e0836000c8264c31cf1fce6f0e444 HEAD
     if ($LASTEXITCODE -ne 0) { throw 'La livraison doit conserver le socle qualifie' }
     if (-not $ConserverConteneur) { throw 'Le banc de livraison exige la conservation du conteneur' }
@@ -180,7 +193,7 @@ if ($frApres -cnotcontains 'permissions|true:true:false:false') { throw 'Cloison
 Write-Output 'Restauration locale cohérente : catalogue, objets, comptes, profils, sessions, journal et cloisonnement de la table de sessions.'
 node --test tests/integration/verification-alertes-techniques-postgres.mjs
 $frCode = $LASTEXITCODE
-if ($frCode -eq 0 -and $BancIsole -and (git branch --show-current) -ceq 'feature/livraison-locale') {
+if ($frCode -eq 0 -and $BancIsole -and ($frQualificationDistante -or (git branch --show-current) -ceq 'feature/livraison-locale')) {
   SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/011_politique_alertes.sql')
   node --test tests/integration/verification-politique-alertes-postgres.mjs
   $frCode = $LASTEXITCODE
