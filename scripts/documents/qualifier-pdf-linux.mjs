@@ -4,37 +4,21 @@ import { createReadStream } from 'node:fs'
 import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
 import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
 
-const args = process.argv.slice(2)
-const fixturePreview = args.at(-1) === '--fixture-preview'
-if (fixturePreview) args.pop()
-const [entree, essai] = args
-if (process.platform !== 'linux' || !entree || args.length > 2 || ![undefined, 'flux', 'volume', 'temps'].includes(essai)) {
-  throw Error('QUALIFICATION_LINUX_ARGUMENTS')
-}
-
-const fichier = resolve(entree)
-const limites = {
-  source:16_000_000, pages:4, objets:256,
-  flux:essai === 'flux' ? 22_000_000 : 32_000_000,
-  volume:essai === 'volume' ? 22_000_000 : 128_000_000,
-  pixels:24_000_000, dimension:6000
-}
 const bornesQpdf = ['--global', '--parser-max-nesting=64', '--parser-max-container-size=5000', '--max-stream-filters=8', '--']
-const debut = performance.now()
-const echeance = debut + (essai === 'temps' ? 1 : 50_000)
 
 function exiger(condition, code) {
   if (!condition) throw Error(code)
 }
 
-function executer(programme, args, { maximum = 65_536, capturer = false, attendu = 0, budget = 'BUDGET_SORTIE' } = {}) {
+function executer(echeance, env, programme, args, { maximum = 65_536, capturer = false, attendu = 0, budget = 'BUDGET_SORTIE' } = {}) {
   const restant = Math.min(echeance - performance.now(), 25_000)
   exiger(restant > 0, 'BUDGET_DUREE')
   return new Promise((ok, non) => {
-    const enfant = spawn(programme,args,{ stdio:['ignore','pipe','ignore'] })
+    const enfant = spawn(programme,args,{ env, stdio:['ignore','pipe','ignore'] })
     const blocs = []
     let octets = 0
     let arret
@@ -69,15 +53,26 @@ async function lireCompteurCgroup(chemins) {
   return null
 }
 
-async function mesurer() {
+export async function analyserPdfLinux(entree, { essai, fixturePreview = false, validerSeulement = false,
+  retournerDerives = false, profilComposition = false, environnement = process.env } = {}) {
+  exiger(process.platform === 'linux' && typeof entree === 'string' && entree.length > 0 &&
+    [undefined, 'flux', 'volume', 'temps'].includes(essai), 'QUALIFICATION_LINUX_ARGUMENTS')
+  const fichier = resolve(entree)
+  const limites = { source:16_000_000, pages:4, objets:profilComposition ? 32 : 256,
+    flux:profilComposition || essai === 'flux' ? 22_000_000 : 32_000_000,
+    volume:profilComposition || essai === 'volume' ? 22_000_000 : 128_000_000,
+    pixels:24_000_000, dimension:6000 }
+  const debut = performance.now()
+  const echeance = debut + (essai === 'temps' ? 1 : 50_000)
+  const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, options)
   const plafondMemoire = await lireCompteurCgroup(['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'])
   exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
   const source = await stat(fichier)
   exiger(source.isFile() && source.size > 0 && source.size <= limites.source, 'BUDGET_SOURCE')
   if (fixturePreview) await verifierFixturePdfPreview(fichier)
-  const versionQpdf = await executer('qpdf',['--version'],{ maximum:4096, capturer:true })
-  exiger(/^qpdf version 12\.4\.3(?:\r?\n|$)/.test(versionQpdf.texte), 'MOTEUR_QPDF_NON_QUALIFIE')
-  const qpdf = (args, options) => executer('qpdf',[...bornesQpdf, ...args, fichier],options)
+  const versionQpdf = await lancer('qpdf',['--version'],{ maximum:4096, capturer:true })
+  exiger(/^qpdf version 12\.4\.4(?:\r?\n|$)/.test(versionQpdf.texte), 'MOTEUR_QPDF_NON_QUALIFIE')
+  const qpdf = (args, options) => lancer('qpdf',[...bornesQpdf, ...args, fichier],options)
   await qpdf(['--is-encrypted'],{ attendu:2 })
   const json = await qpdf(['--json', '--json-stream-data=none'],{ maximum:2_000_000, capturer:true })
   const arbre = JSON.parse(json.texte)
@@ -97,8 +92,9 @@ async function mesurer() {
     maxFlux = Math.max(maxFlux, donnees.octets)
   }
   await qpdf(['--check'])
+  if (validerSeulement) return { nombrePages:arbre.pages.length }
   const finValidation = performance.now()
-  const informations = await executer('pdfinfo',['-f','1','-l',String(arbre.pages.length),fichier],{ capturer:true })
+  const informations = await lancer('pdfinfo',['-f','1','-l',String(arbre.pages.length),fichier],{ capturer:true })
   const dimensions = [...informations.texte.matchAll(/^Page\s+\d+\s+size:\s+(\d+(?:\.\d+)?)\s+x\s+(\d+(?:\.\d+)?) pts/gm)]
   exiger(dimensions.length === arbre.pages.length, 'PROFIL_PDF_REFUSE')
   let pixels = 0
@@ -115,13 +111,14 @@ async function mesurer() {
   exiger(dirname(dossier) === racine, 'DOSSIER_HORS_PERIMETRE')
   try {
     const sorties = []
+    const derives = []
     let pixelsReels = 0
     for (let numero = 1; numero <= arbre.pages.length; numero++) {
       const prefixe = join(dossier, 'page-' + numero)
       const png = prefixe + '.png'
       const webp = prefixe + '.webp'
       const debutPage = performance.now()
-      await executer('pdftocairo',['-f',String(numero),'-l',String(numero),'-r','144','-singlefile','-png',fichier,prefixe])
+      await lancer('pdftocairo',['-f',String(numero),'-l',String(numero),'-r','144','-singlefile','-png',fichier,prefixe])
       const arretRendu = performance.now()
       const image = await open(png)
       const entete = Buffer.alloc(24)
@@ -134,23 +131,37 @@ async function mesurer() {
       pixelsReels += largeur * hauteur
       exiger(largeur > 0 && hauteur > 0 && largeur <= limites.dimension && hauteur <= limites.dimension &&
         pixelsReels <= limites.pixels, 'BUDGET_PIXELS')
-      await executer('cwebp',['-quiet','-lossless','-exact',png,'-o',webp])
+      await lancer('cwebp',['-quiet','-lossless','-exact',png,'-o',webp])
       const empreinte = createHash('sha256')
       for await (const bloc of createReadStream(webp)) empreinte.update(bloc)
       sorties.push({ numero, largeur, hauteur, octets:(await stat(webp)).size,
         sha256:empreinte.digest('hex'),
         renduMs:Math.round(arretRendu-debutPage), webpMs:Math.round(performance.now()-arretRendu) })
+      if (retournerDerives) {
+        exiger(sorties.at(-1).octets <= 4_000_000, 'BUDGET_SORTIE')
+        derives.push({ numero, largeur, hauteur, octets:await readFile(webp) })
+      }
       await rm(png)
       await rm(webp)
     }
     const picCgroupOctets = await lireCompteurCgroup(['/sys/fs/cgroup/memory.peak', '/sys/fs/cgroup/memory/memory.max_usage_in_bytes'])
-    console.log(JSON.stringify({ originauxOctets:source.size, objets:flux.length, cumule, maxFlux, sorties,
-      validationMs:Math.round(finValidation-debut), totalMs:Math.round(performance.now()-debut), picCgroupOctets }))
+    return { nombrePages:arbre.pages.length, derives, mesures:{ originauxOctets:source.size, objets:flux.length, cumule, maxFlux, sorties,
+      validationMs:Math.round(finValidation-debut), totalMs:Math.round(performance.now()-debut), picCgroupOctets } }
   } finally { await rm(dossier,{ recursive:true, force:true }) }
 }
 
-await mesurer().catch(erreur => {
-  const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
-  console.error(code)
-  process.exitCode = 1
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2)
+  const fixturePreview = args.at(-1) === '--fixture-preview'
+  if (fixturePreview) args.pop()
+  const [entree, essai] = args
+  try {
+    exiger(args.length <= 2, 'QUALIFICATION_LINUX_ARGUMENTS')
+    const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview })
+    console.log(JSON.stringify(mesures))
+  } catch (erreur) {
+    const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
+    console.error(code)
+    process.exitCode = 1
+  }
+}

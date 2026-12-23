@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import zipfile
 
-QPDF_SHA = "03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781"
+QPDF_SHA = "97a6a97d983827e9e89694b02936c41bd832af0646a7dd0058825cb4f6da4f04"
 WEBP_SHA = "1c5ffab71efecefa0e3c23516c3a3a1dccb45cc310ae1095c6f14ae268e38067"
 NOTICES_WEBP = {
     'COPYING': '5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf',
@@ -54,7 +54,7 @@ def assembler(outils, fixtures, dossier, sortie, structure_seulement=False, webp
     racine = dossier / "paquet"
     for nom in ("bin", "lib", "fixtures", "notices", "etc/fonts", "share/fonts"):
         (racine / nom).mkdir(parents=True, exist_ok=False)
-    qpdf = outils / "qpdf-12.4.3-bin-linux-x86_64.zip"
+    qpdf = outils / "qpdf-12.4.4-bin-linux-x86_64.zip"
     webp = webp_archive or outils / "libwebp-1.6.0-linux-x86-64.tar.gz"
     if digest(qpdf) != QPDF_SHA:
         raise SystemExit("EMPREINTE_QPDF_REFUSEE")
@@ -68,7 +68,7 @@ def assembler(outils, fixtures, dossier, sortie, structure_seulement=False, webp
             cible = racine / chemin
             octets = archive.read(entree)
             if stat.S_ISLNK(entree.external_attr >> 16):
-                if chemin != Path("lib/libqpdf.so.30") or octets != b"libqpdf.so.30.4.3":
+                if chemin != Path("lib/libqpdf.so.30") or octets != b"libqpdf.so.30.4.4":
                     raise SystemExit("LIEN_ARCHIVE_REFUSE")
                 cible.symlink_to(octets.decode("ascii"))
             else:
