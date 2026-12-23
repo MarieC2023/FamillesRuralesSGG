@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../../server/vercel/paquet-qualification-pdf.js'
 import { verifierCodecPreview } from '../../server/vercel/codecs-qualification.js'
+import { ouvrirLectureArchivesPreview } from './archives-preview-blob.mjs'
 
 const archives = [
   ['pdf', 'paquet-webp160-qpdf-12.4.4-notices-local.tar.gz',
@@ -15,15 +16,19 @@ const archives = [
     8_559_926, 'c017efb552e1242e1524bfe6656203da1e64101fc8ea975e3e2050b51097c9e4']
 ]
 
-async function extraire(dossier, travail, [type, nom, octets, empreinte]) {
-  const origine = join(dossier, nom)
-  const info = await lstat(origine)
-  if (!info.isFile() || info.size !== octets) throw new Error('TAILLE_ARCHIVE_PREVIEW_REFUSEE')
+async function verifierEtPreparerArchive(source, travail, archive) {
+  const [, nom, octets, empreinte] = archive
   const fichier = join(travail, nom)
-  await copyFile(origine, fichier, constants.COPYFILE_EXCL)
+  await source(archive, fichier)
+  const info = await lstat(fichier)
+  if (!info.isFile() || info.size !== octets) throw new Error('TAILLE_ARCHIVE_PREVIEW_REFUSEE')
   if (createHash('sha256').update(await readFile(fichier)).digest('hex') !== empreinte) {
     throw new Error('EMPREINTE_ARCHIVE_PREVIEW_REFUSEE')
   }
+  return fichier
+}
+
+async function extraire(travail, type, fichier) {
   const extrait = join(travail, 'resultat', type)
   await mkdir(extrait, { recursive: true })
   // Seules les deux archives immuables examinées en local arrivent à l’extracteur.
@@ -37,7 +42,7 @@ async function extraire(dossier, travail, [type, nom, octets, empreinte]) {
   return extrait
 }
 
-export async function monterPaquetPreviewLocal(dossier = fileURLToPath(new URL('../../qualification-input/', import.meta.url))) {
+async function monterPaquetPreview(source) {
   if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('ASSEMBLAGE_LINUX_X64_REQUIS')
   const destination = dirname(racinePaquetPdfPreview.replace(/\/$/, ''))
   const racine = dirname(destination)
@@ -48,8 +53,10 @@ export async function monterPaquetPreviewLocal(dossier = fileURLToPath(new URL('
   }))) throw new Error('ASSEMBLAGE_LOCAL_EXISTANT')
   const travail = await mkdtemp(join(racine, '.fr-paquet-preview-'))
   try {
-    const pdf = await extraire(dossier, travail, archives[0])
-    const codec = await extraire(dossier, travail, archives[1])
+    const fichierPdf = await verifierEtPreparerArchive(source, travail, archives[0])
+    const fichierCodec = await verifierEtPreparerArchive(source, travail, archives[1])
+    const pdf = await extraire(travail, archives[0][0], fichierPdf)
+    const codec = await extraire(travail, archives[1][0], fichierCodec)
     const natif = await verifierPaquetPdfPreview(pdf)
     const octetsCodec = await verifierCodecPreview(codec)
     await rename(join(travail, 'resultat'), destination)
@@ -57,6 +64,19 @@ export async function monterPaquetPreviewLocal(dossier = fileURLToPath(new URL('
   } finally {
     await rm(travail, { recursive: true, force: true })
   }
+}
+
+export function monterPaquetPreviewLocal(dossier = fileURLToPath(new URL('../../qualification-input/', import.meta.url))) {
+  return monterPaquetPreview(async ([, nom, octets], fichier) => {
+    const origine = join(dossier, nom)
+    const info = await lstat(origine)
+    if (!info.isFile() || info.size !== octets) throw new Error('TAILLE_ARCHIVE_PREVIEW_REFUSEE')
+    await copyFile(origine, fichier, constants.COPYFILE_EXCL)
+  })
+}
+
+export function monterPaquetPreviewBlob(env) {
+  return monterPaquetPreview(ouvrirLectureArchivesPreview(env))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

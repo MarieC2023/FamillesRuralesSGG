@@ -7,7 +7,7 @@ import { verifierPackagePreview } from './verifier-package-preview.mjs'
 import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
 
-import { monterPaquetPreviewLocal } from './monter-paquet-preview-local.mjs'
+import { monterPaquetPreviewBlob } from './monter-paquet-preview-local.mjs'
 
 export function diagnostiquerPreparationPreview(env, configuration) {
   const cible = env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : cibleApprouvee
@@ -53,7 +53,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   await verifierPackagePreview()
   if (process.env.FR_PREVIEW_MODE === 'qualification') {
-    await monterPaquetPreviewLocal()
+    await monterPaquetPreviewBlob(process.env)
   }
   await compilerStatiquePreview()
 }
