@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { test } from 'node:test'
 import { creerQualificationPreview, messageQualificationPreview } from '../../server/vercel/preview-qualification.js'
-import { originePreparationPreview } from '../../scripts/recette/marquer-preview.mjs'
+import { diagnostiquerPreparationPreview, originePreparationPreview } from '../../scripts/recette/marquer-preview.mjs'
 import { cibleApprouvee, cibleQualification, portsApprouves } from '../../server/vercel/cible-approuvee.js'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -41,6 +41,25 @@ test('le build de qualification accepte seulement le contexte Preview exact sans
   assert.equal(cibleApprouvee, null)
   assert.deepEqual(portsApprouves, {})
 })
+
+test('le prévol distingue les variables absentes et incohérentes, sans journaliser leur valeur', () => {
+  const simulation = { ...env, VERCEL_GIT_PROVIDER: undefined, VERCEL_GIT_COMMIT_REF: undefined,
+    VERCEL_BRANCH_URL: undefined, VERCEL_PROJECT_ID: 'marqueur-confidentiel-fixture' }
+  const configuration = { regions: ['fra1'] }
+  const diagnostic = diagnostiquerPreparationPreview(simulation, configuration)
+  assert.equal(diagnostic.origine, null)
+  assert.deepEqual(diagnostic.refus, [
+    'VERCEL_GIT_COMMIT_REF_ABSENT', 'VERCEL_PROJECT_ID_REFUSE', 'VERCEL_GIT_PROVIDER_ABSENT', 'VERCEL_BRANCH_URL_ABSENT'
+  ])
+  assert.doesNotMatch(JSON.stringify(diagnostic), /marqueur-confidentiel-fixture/)
+  assert.deepEqual(diagnostiquerPreparationPreview({ ...env, FR_PREVIEW_MODE: undefined }, configuration).refus,
+    ['CIBLE_PREVIEW_ABSENTE'])
+  assert.deepEqual(diagnostiquerPreparationPreview(env, { regions: ['iad1'] }).refus, ['CONFIGURATION_REGIONS_REFUSEE'])
+  assert.deepEqual(diagnostiquerPreparationPreview({ ...env, FR_PREVIEW_SHA: undefined }, configuration).refus,
+    ['FR_PREVIEW_SHA_ABSENT'])
+  assert.deepEqual(diagnostiquerPreparationPreview(env, configuration), { origine, refus: [] })
+})
+
 
 test('le runtime refuse tickets absents, expirés, inversés ou destinés à un autre déploiement', async () => {
   const controle = { env, cible: cibleQualification, horloge: () => maintenant, mesurer: () => assert.fail(),

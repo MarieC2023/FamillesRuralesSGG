@@ -5,13 +5,17 @@ import { pathToFileURL } from 'node:url'
 import { cibleApprouvee, cibleQualification } from '../../server/vercel/cible-approuvee.js'
 import { verifierPackagePreview } from './verifier-package-preview.mjs'
 import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
-import { origineBuildPreview } from '../../server/vercel/preview.js'
+import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
 
 import { monterPaquetPreviewLocal } from './monter-paquet-preview-local.mjs'
 
-export function originePreparationPreview(env, configuration) {
+export function diagnostiquerPreparationPreview(env, configuration) {
   const cible = env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : cibleApprouvee
-  return origineBuildPreview(env, cible, configuration)
+  return diagnostiquerBuildPreview(env, cible, configuration)
+}
+
+export function originePreparationPreview(env, configuration) {
+  return diagnostiquerPreparationPreview(env, configuration).origine
 }
 
 const portraitsHistoriques = new Set(equipeHistorique.map(fiche => fiche.image))
@@ -43,8 +47,9 @@ export async function finaliserStatiquePreview(publicDir, dist) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const configuration = JSON.parse(await readFile('vercel.json', 'utf8'))
-  if (!originePreparationPreview(process.env, configuration)) {
-    throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE')
+  const { origine, refus } = diagnostiquerPreparationPreview(process.env, configuration)
+  if (!origine) {
+    throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE : ' + refus.join(', '))
   }
   await verifierPackagePreview()
   if (process.env.FR_PREVIEW_MODE === 'qualification') {

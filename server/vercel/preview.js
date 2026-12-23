@@ -15,35 +15,62 @@ const alertes = '/api/admin/notifications'
 const routeComposition = /^\/api\/admin\/(?:documents\/[^/]+\/composer-local(?:\/[^/]+\/\d+)?|apercu-visuel|apercu-alias)$/
 const lecture = methode => methode === 'GET' || methode === 'HEAD'
 
-function origineCiblePreview(env, cible) {
-  if (!cible || env.APP_ENV !== 'recette' || env.VERCEL_ENV !== 'preview' ||
-      !/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche) ||
-      env.VERCEL_GIT_COMMIT_REF !== cible.branche ||
-      !/^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA) || env.VERCEL_GIT_COMMIT_SHA !== env.FR_PREVIEW_SHA) return null
+function evaluerOrigineCiblePreview(env, cible) {
+  if (!cible) return { origine: null, refus: ['CIBLE_PREVIEW_ABSENTE'] }
+  const refus = []
+  const verifier = (nom, valide) => {
+    if (!valide) refus.push(nom + (env[nom] === undefined || env[nom] === '' ? '_ABSENT' : '_REFUSE'))
+  }
+
+  verifier('APP_ENV', env.APP_ENV === 'recette')
+  verifier('VERCEL_ENV', env.VERCEL_ENV === 'preview')
+  if (!/^feature\/[a-z\d][a-z\d/-]*$/.test(cible.branche)) refus.push('BRANCHE_CIBLE_REFUSEE')
+  verifier('VERCEL_GIT_COMMIT_REF', env.VERCEL_GIT_COMMIT_REF === cible.branche)
+  const shaAttenduValide = /^[a-f0-9]{40}$/.test(env.FR_PREVIEW_SHA)
+  verifier('FR_PREVIEW_SHA', shaAttenduValide)
+  verifier('VERCEL_GIT_COMMIT_SHA', /^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA) &&
+    (!shaAttenduValide || env.VERCEL_GIT_COMMIT_SHA === env.FR_PREVIEW_SHA))
+
   const plateforme = cible.identiteVercel
-  if (!plateforme) return /^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine) ? cible.origine : null
+  if (!plateforme) {
+    if (!/^https:\/\/[a-z\d-]+\.vercel\.app$/.test(cible.origine)) refus.push('ORIGINE_CIBLE_REFUSEE')
+    return { origine: refus.length ? null : cible.origine, refus }
+  }
+
+  verifier('VERCEL_TARGET_ENV', env.VERCEL_TARGET_ENV === 'preview')
+  verifier('VERCEL_PROJECT_ID', env.VERCEL_PROJECT_ID === plateforme.projet)
+  verifier('VERCEL_GIT_PROVIDER', env.VERCEL_GIT_PROVIDER === 'github')
+  verifier('VERCEL_GIT_REPO_OWNER', env.VERCEL_GIT_REPO_OWNER?.toLowerCase() === plateforme.proprietaire)
+  verifier('VERCEL_GIT_REPO_SLUG', env.VERCEL_GIT_REPO_SLUG?.toLowerCase() === plateforme.depot)
+  verifier('VERCEL_PROJECT_PRODUCTION_URL', env.VERCEL_PROJECT_PRODUCTION_URL === plateforme.production)
   const hote = env.VERCEL_BRANCH_URL
-  if (env.VERCEL_TARGET_ENV !== 'preview' || env.VERCEL_PROJECT_ID !== plateforme.projet ||
-      env.VERCEL_GIT_PROVIDER !== 'github' ||
-      env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== plateforme.proprietaire ||
-      env.VERCEL_GIT_REPO_SLUG?.toLowerCase() !== plateforme.depot ||
-      env.VERCEL_PROJECT_PRODUCTION_URL !== plateforme.production ||
-      typeof hote !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/.test(hote) ||
-      !hote.includes('-git-') || [plateforme.production, ...plateforme.exclusions].includes(hote)) return null
-  const origine = 'https://' + hote
-  if (env.BETTER_AUTH_URL !== undefined && env.BETTER_AUTH_URL !== origine) return null
-  return origine
+  const valide = typeof hote === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/.test(hote) &&
+    hote.includes('-git-') && ![plateforme.production, ...plateforme.exclusions].includes(hote)
+  verifier('VERCEL_BRANCH_URL', valide)
+  const origine = valide ? 'https://' + hote : null
+  if (origine && env.BETTER_AUTH_URL !== undefined && env.BETTER_AUTH_URL !== origine) {
+    verifier('BETTER_AUTH_URL', false)
+  }
+  return { origine: refus.length ? null : origine, refus }
 }
 
 export function originePreview(env, cible) {
-  return env.VERCEL_REGION === 'fra1' ? origineCiblePreview(env, cible) : null
+  return env.VERCEL_REGION === 'fra1' ? evaluerOrigineCiblePreview(env, cible).origine : null
+}
+
+export function diagnostiquerBuildPreview(env, cible, configuration) {
+  const regions = configuration?.regions
+  const diagnostic = evaluerOrigineCiblePreview(env, cible)
+  if (!Array.isArray(regions) || regions.length !== 1 || regions[0] !== 'fra1') {
+    return { origine: null, refus: ['CONFIGURATION_REGIONS_REFUSEE', ...diagnostic.refus] }
+  }
+  return diagnostic
 }
 
 export function origineBuildPreview(env, cible, configuration) {
-  const regions = configuration?.regions
-  return Array.isArray(regions) && regions.length === 1 && regions[0] === 'fra1'
-    ? origineCiblePreview(env, cible) : null
+  return diagnostiquerBuildPreview(env, cible, configuration).origine
 }
+
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
   depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob = ouvrirStockageBlob, horloge, portsMaintenance }) {
