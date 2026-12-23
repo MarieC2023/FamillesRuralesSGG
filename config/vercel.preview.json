@@ -2,7 +2,7 @@
   "framework": "vite",
   "buildCommand": "node scripts/recette/marquer-preview.mjs",
   "outputDirectory": "dist",
-  "functions": { "api/*.js": { "maxDuration": 60 } },
+  "functions": { "api/*.js": { "maxDuration": 60, "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs}" } },
   "regions": ["fra1"],
   "routes": [
     { "src": "/docs/([^/]+)", "dest": "/api/__document-historique/$1" },
