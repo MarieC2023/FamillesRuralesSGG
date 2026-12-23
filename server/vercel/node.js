@@ -14,6 +14,19 @@ export function creerEntreeNode({ origine, traiter }) {
         return
       }
       const url = new URL(chemin, origine)
+      const chemins = url.searchParams.getAll('__peri_path')
+      if (chemins.length || url.pathname === '/api/index') {
+        const [publicPath] = chemins
+        if (chemins.length !== 1 || !/^\/api(?:\/[A-Za-z0-9._~-]+)*\/?$/.test(publicPath) ||
+            publicPath.split('/').some(segment => segment === '.' || segment === '..') ||
+            (url.pathname !== '/api/index' && url.pathname !== publicPath) ||
+            /^\/api\/index(?:\.js)?\/?$/i.test(publicPath)) {
+          res.writeHead(404, { 'cache-control': 'no-store' }).end()
+          return
+        }
+        url.pathname = publicPath
+        url.searchParams.delete('__peri_path')
+      }
       const reecrit = url.pathname.startsWith('/api/__document-historique/')
       if (reecrit) {
         const nom = url.pathname.split('/').at(-1)

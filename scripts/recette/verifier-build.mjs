@@ -46,10 +46,12 @@ if (configuration.routes) {
   const attendu = JSON.parse(readFileSync(new URL('../../config/vercel.preview.json', import.meta.url), 'utf8'))
   assert.deepEqual(overlay, attendu)
   assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
-  const [documents, , fallback] = configuration.routes
+  const [documents, entreeInterne, api, , fallback] = configuration.routes
   const repli = new RegExp('^' + fallback.src + '$')
   assert(new RegExp('^' + documents.src + '$').test('/docs/DossierInscription.pdf'))
   assert.equal(documents.dest, '/api/__document-historique/$1')
+  assert.equal(entreeInterne.status, 404)
+  assert.equal(api.dest, '/api/index?__peri_path=$1')
   for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue']) assert(repli.test(p), p)
   for (const p of ['/api', '/api/', '/api/auth/get-session', '/docs/DossierInscription.pdf', '/assets/image.webp']) {
     assert(!repli.test(p), p)

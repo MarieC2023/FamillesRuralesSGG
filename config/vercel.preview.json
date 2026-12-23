@@ -5,7 +5,9 @@
   "functions": { "api/*.js": { "maxDuration": 60, "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs}" } },
   "regions": ["fra1"],
   "routes": [
-    { "src": "/docs/([^/]+)", "dest": "/api/__document-historique/$1" },
+    { "src": "/docs/([^/]+)", "dest": "/api/index?__peri_path=/api/__document-historique/$1" },
+    { "src": "/api/index(?:[.]js)?/?", "status": 404 },
+    { "src": "(/api(?:/[A-Za-z0-9._~-]+)*/?)", "dest": "/api/index?__peri_path=$1" },
     { "handle": "filesystem" },
     { "src": "/(?!api(?:/|$)|docs(?:/|$)|assets(?:/|$))(.*)", "dest": "/" }
   ]

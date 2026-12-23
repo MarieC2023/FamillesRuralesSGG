@@ -12,7 +12,7 @@ test('les racines envoyées restent traversables avec et sans barre oblique fina
     assert.equal(filtre.ignores(dossier), false, dossier)
     assert.equal(filtre.ignores(dossier + '/'), false, dossier + '/')
   }
-  const route = 'api/[...route].js'
+  const route = 'api/index.js'
   for (const chemin of [route, 'vercel.json', 'package.json', 'package-lock.json',
     'qualification-input/paquet-webp160-qpdf-12.4.4-notices-local.tar.gz',
     'qualification-input/codecs-linux-x64.tar.gz', 'scripts/documents/inspecter-docx-local.py']) {
