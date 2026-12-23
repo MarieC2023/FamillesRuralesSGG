@@ -70,8 +70,9 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
       if (actionsPdf.has(action)) return await mesurer(new Request(request.url, { method: 'POST', headers: request.headers }), { maintenant, expiration })
       await lireBlob()
       return repondre(200, 'LECTURE_BLOB_OK')
-    } catch {
-      return repondre(503, 'QUALIFICATION_ECHOUEE')
+    } catch (erreur) {
+      return repondre(503, erreur?.message === 'ISOLATION_MEMOIRE_REQUISE'
+        ? 'ISOLATION_MEMOIRE_REQUISE' : 'QUALIFICATION_ECHOUEE')
     } finally { occupee = false }
   }
 }
