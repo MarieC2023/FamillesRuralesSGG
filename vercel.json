@@ -4,7 +4,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/*.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/inspecter-docx-local.py}"
     }
   },
   "regions": [

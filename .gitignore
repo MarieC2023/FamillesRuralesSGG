@@ -22,6 +22,8 @@ pgpass.conf
 .pg_service.conf
 pg_service.conf
 .vercel
+/qualification-runtime/
+/qualification-input/
 
 # Editor directories and files
 .vscode/*

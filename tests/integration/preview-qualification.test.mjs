@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { test } from 'node:test'
+import { creerQualificationPreview, messageQualificationPreview } from '../../server/vercel/preview-qualification.js'
+import { originePreparationPreview } from '../../scripts/recette/marquer-preview.mjs'
+import { cibleApprouvee, cibleQualification, portsApprouves } from '../../server/vercel/cible-approuvee.js'
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const maintenant = 1_798_000_000_000
+const expiration = maintenant + 60_000
+const origine = 'https://site-git-qualification.vercel.app'
+const deploiement = 'dpl_Synthetique123456'
+const sha = 'a'.repeat(40)
+const env = {
+  APP_ENV: 'recette', FR_PREVIEW_MODE: 'qualification', VERCEL_ENV: 'preview', VERCEL_REGION: 'fra1',
+  VERCEL_PROJECT_ID: cibleQualification.identiteVercel.projet, VERCEL_GIT_PROVIDER: 'github',
+  VERCEL_GIT_REPO_OWNER: cibleQualification.identiteVercel.proprietaire,
+  VERCEL_GIT_REPO_SLUG: cibleQualification.identiteVercel.depot,
+  VERCEL_PROJECT_PRODUCTION_URL: cibleQualification.identiteVercel.production,
+  VERCEL_TARGET_ENV: 'preview', VERCEL_BRANCH_URL: new URL(origine).host,
+  VERCEL_GIT_COMMIT_REF: cibleQualification.branche, VERCEL_GIT_COMMIT_SHA: sha, FR_PREVIEW_SHA: sha,
+  VERCEL_DEPLOYMENT_ID: deploiement, FR_PREVIEW_QUALIFICATION_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
+}
+const chemin = action => action === 'blob' ? '/api/qualification/blob' : '/api/mesurer-pdf/' + action
+const signer = (action, contexte) => {
+  const contenu = { origine, deploiement, sha, action, expiration, ...contexte }
+  return contenu.expiration + '.' + sign(null, Buffer.from(messageQualificationPreview(contenu)), privateKey).toString('base64url')
+}
+const requete = (action, ticket, options) => new Request(origine + chemin(action), {
+  method: 'POST', headers: { origin: origine, 'sec-fetch-site': 'same-origin', 'x-peri-qualification': ticket }, ...options
+})
+
+test('le build de qualification accepte seulement le contexte Preview exact sans ouvrir le registre métier', () => {
+  const build = { ...env, VERCEL_DEPLOYMENT_ID: undefined, FR_PREVIEW_QUALIFICATION_PUBLIC_KEY: undefined }
+  const configuration = { regions: ['fra1'] }
+  assert.equal(originePreparationPreview(build, configuration), origine)
+  for (const ecart of [{ FR_PREVIEW_MODE: undefined }, { FR_PREVIEW_SHA: 'b'.repeat(40) }, { VERCEL_ENV: 'production' },
+    { VERCEL_BRANCH_URL: undefined }, { VERCEL_GIT_COMMIT_REF: 'develop' }, { BETTER_AUTH_URL: 'https://autre.vercel.app' }]) {
+    assert.equal(originePreparationPreview({ ...build, ...ecart }, configuration), null)
+  }
+  assert.equal(cibleApprouvee, null)
+  assert.deepEqual(portsApprouves, {})
+})
+
+test('le runtime refuse tickets absents, expirés, inversés ou destinés à un autre déploiement', async () => {
+  const controle = { env, cible: cibleQualification, horloge: () => maintenant, mesurer: () => assert.fail(),
+    lireBlob: () => assert.fail() }
+  const traiter = creerQualificationPreview(controle)
+  for (const demande of [requete('distinct', ''), requete('distinct', signer('court')),
+    requete('distinct', signer('distinct', { deploiement: 'dpl_autre1234567' })),
+    requete('distinct', signer('distinct', { expiration: maintenant })),
+    requete('distinct', signer('distinct', { expiration: maintenant + 120_001 })),
+    requete('court', signer('court'), { body: 'fichier utilisateur' }),
+    new Request(origine + '/api/admin/documents', { method: 'POST' })]) {
+    assert.equal((await traiter(demande)).status, 404)
+  }
+  const ferme = creerQualificationPreview({ ...controle, env: { ...env, VERCEL_DEPLOYMENT_ID: undefined } })
+  assert.equal((await ferme(requete('blob', signer('blob')))).status, 404)
+})
+
+test('les autorisations valides ouvrent uniquement une mesure synthétique ou une lecture bornée par instance', async () => {
+  let mesures = 0
+  let lectures = 0
+  const traiter = creerQualificationPreview({ env, cible: cibleQualification, horloge: () => maintenant,
+    async mesurer(request) {
+      assert.equal(request.body, null)
+      mesures++
+      return new Response(null, { status: 204 })
+    },
+    async lireBlob() { lectures++ }
+  })
+  const fluxVide = new ReadableStream({ start(flux) { flux.close() } })
+  assert.equal((await traiter(requete('court', signer('court'), { body: fluxVide, duplex: 'half' }))).status, 204)
+  assert.equal((await traiter(requete('court', signer('court')))).status, 409)
+  assert.equal((await traiter(requete('blob', signer('blob')))).status, 200)
+  assert.equal((await traiter(requete('blob', signer('blob')))).status, 409)
+  assert.deepEqual([mesures, lectures], [1, 1])
+})

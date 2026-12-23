@@ -1,0 +1,77 @@
+import { createPublicKey, verify } from 'node:crypto'
+import { Buffer } from 'node:buffer'
+import { originePreview } from './preview.js'
+
+const actionsPdf = new Set(['court', 'distinct', 'volume', 'duree'])
+const dureeMax = 120_000
+const repondre = (status, statut) => Response.json({ statut }, {
+  status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+})
+
+export function messageQualificationPreview({ deploiement, origine, sha, action, expiration }) {
+  return JSON.stringify(['peri-preview-qualification-v1', deploiement, origine, sha, action, expiration])
+}
+
+export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now }) {
+  const origine = originePreview(env, cible)
+  const deploiement = env.VERCEL_DEPLOYMENT_ID
+  const sha = env.FR_PREVIEW_SHA
+  let cle
+  try {
+    if (/^[A-Za-z0-9_-]{59}$/.test(env.FR_PREVIEW_QUALIFICATION_PUBLIC_KEY ?? '')) {
+      const der = Buffer.from(env.FR_PREVIEW_QUALIFICATION_PUBLIC_KEY, 'base64url')
+      const candidate = createPublicKey({ key: der, format: 'der', type: 'spki' })
+      if (candidate.asymmetricKeyType === 'ed25519') cle = candidate
+    }
+  } catch {
+    // Une configuration inconnue n’ouvre aucune route.
+  }
+  if (!origine || !cle || !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deploiement ?? '')) {
+    return () => repondre(404, 'INTROUVABLE')
+  }
+  const realisees = new Set()
+  let occupee = false
+  return async request => {
+    const url = new URL(request.url)
+    const action = /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
+      (url.pathname === '/api/qualification/blob' ? 'blob' : null)
+    if (!action || url.origin !== origine || url.search || request.method !== 'POST' ||
+        request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') !== 'same-origin') {
+      return repondre(404, 'INTROUVABLE')
+    }
+    const ticket = /^(\d{13})\.([A-Za-z0-9_-]{86})$/.exec(request.headers.get('x-peri-qualification') ?? '')
+    const expiration = Number(ticket?.[1])
+    const maintenant = horloge()
+    const message = messageQualificationPreview({ deploiement, origine, sha, action, expiration })
+    if (!ticket || expiration <= maintenant || expiration > maintenant + dureeMax ||
+        !verify(null, Buffer.from(message), cle, Buffer.from(ticket[2], 'base64url'))) {
+      return repondre(404, 'INTROUVABLE')
+    }
+    if (request.body !== null) {
+      // L’adaptateur Node représente un POST sans contenu par un flux vide.
+      const lecteur = request.body.getReader()
+      let delai
+      try {
+        const fin = await Promise.race([
+          lecteur.read(),
+          new Promise(resolve => { delai = setTimeout(() => resolve({ done: false }), 1000) })
+        ])
+        if (!fin.done) return repondre(404, 'INTROUVABLE')
+      } finally {
+        clearTimeout(delai)
+        void lecteur.cancel().catch(() => {})
+      }
+    }
+    if (horloge() >= expiration) return repondre(404, 'INTROUVABLE')
+    if (occupee || realisees.has(action)) return repondre(409, 'QUALIFICATION_DEJA_ADMISE')
+    occupee = true
+    realisees.add(action)
+    try {
+      if (actionsPdf.has(action)) return await mesurer(new Request(request.url, { method: 'POST', headers: request.headers }), { maintenant, expiration })
+      await lireBlob()
+      return repondre(200, 'LECTURE_BLOB_OK')
+    } catch {
+      return repondre(503, 'QUALIFICATION_ECHOUEE')
+    } finally { occupee = false }
+  }
+}

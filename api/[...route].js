@@ -4,9 +4,37 @@ import { creerEntreeNode } from '../server/vercel/node.js'
 import { preparerPortsAuthPreview } from '../server/vercel/auth-preview.js'
 import { preparerPortsPdfPreview } from '../server/vercel/pdf-preview.js'
 import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
-import { cibleApprouvee, portsApprouves } from '../server/vercel/cible-approuvee.js'
+import { cibleApprouvee, cibleQualification, portsApprouves } from '../server/vercel/cible-approuvee.js'
+
+import { join } from 'node:path'
+import { qualifierCodecsPreview } from '../server/vercel/codecs-qualification.js'
+import { creerQualificationPreview } from '../server/vercel/preview-qualification.js'
+import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../server/vercel/paquet-qualification-pdf.js'
+import { creerRouteMesurePdfPreview } from '../scripts/documents/route-mesure-pdf-preview.mjs'
+import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
 
 const env = process.env
+const qualification = env.FR_PREVIEW_MODE === 'qualification'
+const origine = originePreview(env, qualification ? cibleQualification : cibleApprouvee)
+const traiterQualification = qualification && creerQualificationPreview({
+  env, cible: cibleQualification,
+  async mesurer(request, { maintenant, expiration }) {
+    if (new URL(request.url).pathname.endsWith('/court')) {
+      await qualifierCodecsPreview(join(racinePaquetPdfPreview, '..', 'codec', 'node_modules'))
+    }
+    return creerRouteMesurePdfPreview({
+      origine, sha: env.FR_PREVIEW_SHA, ouverture: maintenant, fermeture: expiration,
+      dossier: join(racinePaquetPdfPreview, 'paquet'), verifierArtefact: () => verifierPaquetPdfPreview(), environnement: env
+    })(request)
+  },
+  async lireBlob() {
+    if (env.VERCEL_BLOB_RETRIES !== '0') throw new Error('POLITIQUE_REJEU_BLOB_INVALIDE')
+    const port = ouvrirStockageBlob({
+      environnement: 'recette', storeId: env.FR_BLOB_STORE_ID, token: env.BLOB_RECETTE_READ_WRITE_TOKEN
+    })
+    await port.listerFichiers({ prefixe: 'fichiers/', curseur: null, limite: 1 })
+  }
+})
 let assemblage
 async function preparer() {
   const pilote = await chargerPilotePreview()
@@ -26,8 +54,9 @@ async function preparer() {
   })
 }
 export default creerEntreeNode({
-  origine: originePreview(env, cibleApprouvee),
+  origine,
   async traiter(request) {
+    if (qualification) return traiterQualification(request)
     assemblage ??= preparer()
     const traiter = await assemblage
     return traiter(request)
