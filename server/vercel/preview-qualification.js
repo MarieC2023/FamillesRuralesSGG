@@ -61,11 +61,14 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
       const lecteur = request.body.getReader()
       let delai
       try {
-        const fin = await Promise.race([
-          lecteur.read(),
-          new Promise(resolve => { delai = setTimeout(() => resolve({ done: false }), 1000) })
-        ])
-        if (!fin.done) return refuser('CORPS_NON_VIDE')
+        const debut = performance.now()
+        const limite = new Promise(resolve => { delai = setTimeout(() => resolve(null), 1000) })
+        for (;;) {
+          const bloc = await Promise.race([lecteur.read(), limite])
+          if (!bloc || performance.now() - debut >= 1000) return refuser('CORPS_DELAI')
+          if (bloc.done) break
+          if (!(bloc.value instanceof Uint8Array) || bloc.value.byteLength !== 0) return refuser('CORPS_NON_VIDE')
+        }
       } finally {
         clearTimeout(delai)
         void lecteur.cancel().catch(() => {})

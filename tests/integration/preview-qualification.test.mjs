@@ -113,3 +113,19 @@ test('les motifs serveur distinguent le 404 de ticket sans modifier le corps pub
     assert.equal(refus.pop(), code)
   }
 })
+
+test('un bloc de z?ro octet est vide, mais un octet qui suit reste refus?', async () => {
+  const refus = []
+  const traiter = creerQualificationPreview({ env, cible: cibleQualification, horloge: () => maintenant,
+    signalerRefus: code => refus.push(code), mesurer: async () => new Response(null, { status: 204 }),
+    lireBlob: () => assert.fail() })
+  const flux = avecOctet => new ReadableStream({ start(c) {
+    c.enqueue(new Uint8Array())
+    if (avecOctet) c.enqueue(Uint8Array.of(42))
+    c.close()
+  } })
+  const envoyer = avecOctet => traiter(requete('court', signer('court'), { body: flux(avecOctet), duplex: 'half' }))
+  assert.equal((await envoyer(true)).status, 404)
+  assert.deepEqual(refus, ['CORPS_NON_VIDE'])
+  assert.equal((await envoyer(false)).status, 204)
+})
