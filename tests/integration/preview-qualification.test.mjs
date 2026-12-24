@@ -245,3 +245,44 @@ test('la sonde HTTP partage le garde, isole les tickets et ne dispose d’aucun 
   assert.equal(effets, 0)
   assert.equal(JSON.stringify(diagnostics).includes(ticket), false)
 })
+
+test('la fin de lecture ne dépend pas de la fermeture du côté inscriptible du transport', async () => {
+  const { Duplex, Readable, Writable } = await import('node:stream')
+  const { creerEntreeNode } = await import('../../server/vercel/node.js')
+  const creerFlux = (bloc, termine = true) => new Duplex({
+    read() {
+      if (bloc) this.push(bloc)
+      if (termine) this.push(null)
+    },
+    write(_bloc, _encodage, fait) { fait() }
+  })
+  const temoin = creerFlux(null)
+  const lecteur = Readable.toWeb(temoin).getReader()
+  const attente = lecteur.read()
+  assert.equal(await Promise.race([attente, new Promise(ok => setTimeout(ok, 50, 'en attente'))]), 'en attente')
+  assert.equal(temoin.readableEnded, true)
+  assert.equal(temoin.writableFinished, false)
+  await lecteur.cancel()
+  await attente
+
+  for (const [bloc, complete, termine, statut] of [
+    [null, true, true, 200], [Buffer.of(42), true, true, 404], [null, false, true, 503], [null, true, false, 404]
+  ]) {
+    const req = creerFlux(bloc, termine)
+    req.complete = complete
+    req.url = '/api/index?__peri_path=/api/qualification/sonde-http'
+    req.method = 'POST'
+    req.headers = { host: new URL(origine).host, origin: origine, 'sec-fetch-site': 'same-origin',
+      'content-length': bloc ? '1' : '0', 'x-peri-qualification': signer('sonde-http') }
+    const traiter = creerQualificationPreview({ env: { ...env, FR_PREVIEW_HTTP_ONLY: '1' }, cible: cibleQualification,
+      horloge: () => maintenant, mesurer: () => assert.fail(), lireBlob: () => assert.fail() })
+    const res = new Writable({ write(_bloc, _encodage, fait) { fait() } })
+    res.setHeader = () => {}
+    res.writeHead = code => { res.statut = code; return res }
+    try {
+      await creerEntreeNode({ origine, traiter, observerCorps: true })(req, res)
+      assert.equal(res.statut, statut)
+      assert.equal(req.writableFinished, false)
+    } finally { req.destroy() }
+  }
+})

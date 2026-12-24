@@ -25,6 +25,46 @@ const etatFlux = req => ({
   disturbed: Readable.isDisturbed(req)
 })
 
+function adapterLectureQualification(req) {
+  let nettoyer
+  return new ReadableStream({
+    start(controleur) {
+      const echec = () => {
+        nettoyer()
+        controleur.error(new Error('FLUX_HTTP_INCOMPLET'))
+      }
+      const terminer = () => {
+        if (req.complete !== true || req.aborted) {
+          echec()
+          return
+        }
+        nettoyer()
+        controleur.close()
+      }
+      const recevoir = bloc => {
+        controleur.enqueue(bloc)
+        if (controleur.desiredSize <= 0) req.pause()
+      }
+      nettoyer = () => {
+        req.off('data', recevoir)
+        req.off('end', terminer)
+        req.off('error', echec)
+        req.off('close', echec)
+      }
+      req.pause()
+      req.on('end', terminer)
+      req.on('error', echec)
+      req.on('close', echec)
+      req.on('data', recevoir)
+    },
+    pull() { req.resume() },
+    cancel() {
+      nettoyer()
+      req.destroy()
+    }
+  }, { highWaterMark: 0 })
+}
+
 export function creerEntreeNode({ origine, traiter, observerCorps = false, signalerRefus = () => {} }) {
   return async (req, res) => {
     try {
@@ -65,7 +105,7 @@ export function creerEntreeNode({ origine, traiter, observerCorps = false, signa
       const cadre = observerCorps ? cadrage(req.headers) : null
       // Un flux déjà lu ne peut pas être remis à Request. Le garde refuse cet état après le ticket.
       const corps = ['GET', 'HEAD'].includes(methode) || avant?.disturbed
-        ? {} : { body: Readable.toWeb(req), duplex: 'half' }
+        ? {} : { body: (observerCorps ? adapterLectureQualification(req) : Readable.toWeb(req)), duplex: 'half' }
       const demande = new Request(url, { method: methode, headers: entetes, ...corps })
       const apres = observerCorps ? etatFlux(req) : null
       const reponse = await traiter(demande, observerCorps ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)
