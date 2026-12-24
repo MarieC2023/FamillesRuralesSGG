@@ -21,7 +21,8 @@ const etatFlux = req => ({
   readableEnded: req.readableEnded === true,
   destroyed: req.destroyed === true,
   aborted: req.aborted === true,
-  readableDidRead: req.readableDidRead === true
+  readableDidRead: req.readableDidRead === true,
+  disturbed: Readable.isDisturbed(req)
 })
 
 export function creerEntreeNode({ origine, traiter, observerCorps = false, signalerRefus = () => {} }) {
@@ -62,7 +63,9 @@ export function creerEntreeNode({ origine, traiter, observerCorps = false, signa
       const entetes = new Headers(req.headers)
       const avant = observerCorps ? etatFlux(req) : null
       const cadre = observerCorps ? cadrage(req.headers) : null
-      const corps = ['GET', 'HEAD'].includes(methode) ? {} : { body: Readable.toWeb(req), duplex: 'half' }
+      // Un flux déjà lu ne peut pas être remis à Request. Le garde refuse cet état après le ticket.
+      const corps = ['GET', 'HEAD'].includes(methode) || avant?.disturbed
+        ? {} : { body: Readable.toWeb(req), duplex: 'half' }
       const demande = new Request(url, { method: methode, headers: entetes, ...corps })
       const apres = observerCorps ? etatFlux(req) : null
       const reponse = await traiter(demande, observerCorps ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)

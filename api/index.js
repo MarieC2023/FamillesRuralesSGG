@@ -8,7 +8,7 @@ import { cibleApprouvee, cibleQualification, portsApprouves } from '../server/ve
 
 import { join } from 'node:path'
 import { qualifierCodecsPreview } from '../server/vercel/codecs-qualification.js'
-import { creerQualificationPreview } from '../server/vercel/preview-qualification.js'
+import { cheminSondeHttp, creerQualificationPreview } from '../server/vercel/preview-qualification.js'
 import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../server/vercel/paquet-qualification-pdf.js'
 import { creerRouteMesurePdfPreview } from '../scripts/documents/route-mesure-pdf-preview.mjs'
 import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
@@ -60,6 +60,9 @@ export default creerEntreeNode({
   origine, signalerRefus, observerCorps: qualification && Boolean(signalerRefus),
   async traiter(request, etatTransport) {
     if (qualification) return traiterQualification(request, etatTransport)
+    if (env.FR_PREVIEW_HTTP_ONLY !== undefined || new URL(request.url).pathname === cheminSondeHttp) {
+      return Response.json({ statut: 'INTROUVABLE' }, { status: 404, headers: { 'cache-control': 'no-store' } })
+    }
     assemblage ??= preparer()
     const traiter = await assemblage
     return traiter(request)

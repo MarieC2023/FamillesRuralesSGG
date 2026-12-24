@@ -163,9 +163,85 @@ test('le diagnostic HTTP est borné et ne change pas la décision du garde', asy
     [['CORPS_NON_VIDE', 'OCTETS', 'POSITIF'], ['CORPS_DELAI', 'DELAI', 'ZERO']])
   for (const { transport } of diagnostics) {
     for (const phase of ['avant', 'apres', 'auRefus']) {
-      assert.deepEqual(Object.keys(transport[phase]), ['complete', 'readableEnded', 'destroyed', 'aborted', 'readableDidRead'])
+      assert.deepEqual(Object.keys(transport[phase]), ['complete', 'readableEnded', 'destroyed', 'aborted', 'readableDidRead', 'disturbed'])
       assert(Object.values(transport[phase]).every(valeur => typeof valeur === 'boolean'))
     }
   }
   assert.equal(JSON.stringify(diagnostics).includes('secret-test'), false)
+})
+
+test('la sonde HTTP partage le garde, isole les tickets et ne dispose d’aucun port métier', async () => {
+  const { PassThrough, Writable } = await import('node:stream')
+  const { creerEntreeNode } = await import('../../server/vercel/node.js')
+  const path = '/api/qualification/sonde-http'
+  const action = 'sonde-http'
+  const ticket = signer(action)
+  const refusPublic = '{"statut":"INTROUVABLE"}'
+  const diagnostics = []
+  const gardes = []
+  let effets = 0
+  const interdit = () => { effets++; assert.fail('port PDF ou Blob atteint') }
+  const fixture = (seule = true) => creerQualificationPreview({
+    env: { ...env, FR_PREVIEW_HTTP_ONLY: seule ? '1' : undefined }, cible: cibleQualification,
+    horloge: () => maintenant, signalerRefus: code => gardes.push(code),
+    signalerCorps: info => diagnostics.push(info), mesurer: interdit, lireBlob: interdit
+  })
+  const construire = (valeur, options) => new Request(origine + path, {
+    method: 'POST', headers: { origin: origine, 'sec-fetch-site': 'same-origin', 'x-peri-qualification': valeur },
+    ...options
+  })
+  const verifier = async (reponse, code, texte) => {
+    assert.equal(reponse.status, code)
+    assert.equal(await reponse.text(), texte)
+  }
+  const garde = fixture()
+  for (const valeur of ['', 'invalide', signer('court'), signer('blob')]) {
+    await verifier(await garde(construire(valeur)), 404, refusPublic)
+  }
+  for (const route of ['court', 'blob']) {
+    await verifier(await garde(requete(route, ticket)), 404, refusPublic)
+    await verifier(await garde(requete(route, signer(route))), 404, refusPublic)
+    await verifier(await fixture(false)(requete(route, ticket)), 404, refusPublic)
+  }
+  await verifier(await fixture(false)(construire(ticket)), 404, refusPublic)
+  assert.equal(diagnostics.length, 0)
+  const flux = start => ({ body: new ReadableStream({ start }), duplex: 'half' })
+  const vide = () => flux(c => { c.enqueue(new Uint8Array()); c.close() })
+  const contenu = flux(c => { c.enqueue(new Uint8Array()); c.enqueue(Uint8Array.of(42)); c.close() })
+  await verifier(await garde(construire(ticket, contenu)), 404, refusPublic)
+  assert.equal(gardes.at(-1), 'CORPS_NON_VIDE')
+  let annule = false
+  const nonTermine = { body: new ReadableStream({ cancel() { annule = true } }), duplex: 'half' }
+  await verifier(await garde(construire(ticket, nonTermine)), 404, refusPublic)
+  assert.equal(gardes.at(-1), 'CORPS_DELAI')
+  assert.equal(annule, true)
+  const consommee = construire(ticket, { body: 'contenu deja lu' })
+  await consommee.text()
+  await verifier(await garde(consommee), 404, refusPublic)
+  assert.equal(gardes.at(-1), 'CORPS_ETAT_INITIAL')
+  await verifier(await garde(construire(ticket, vide())), 200, '{"statut":"SONDE_HTTP_OK"}')
+  assert.equal(diagnostics.at(-1).blocVideObserve, true)
+  assert.equal(diagnostics.at(-1).lecture, 'FIN')
+  await verifier(await garde(construire(ticket)), 409, '{"statut":"QUALIFICATION_DEJA_ADMISE"}')
+
+  for (const consomme of [false, true]) {
+    const req = new PassThrough()
+    req.method = 'POST'
+    req.url = '/api/index?__peri_path=' + path
+    req.headers = { host: new URL(origine).host, origin: origine, 'sec-fetch-site': 'same-origin',
+      'content-length': consomme ? '1' : '0', 'x-peri-qualification': ticket }
+    req.complete = true
+    req.end(consomme ? 'X' : '')
+    if (consomme) for await (const _ of req) { /* Consommation par un adaptateur en amont. */ }
+    const chunks = []
+    const res = new Writable({ write(chunk, _, done) { chunks.push(chunk); done() } })
+    res.setHeader = () => {}
+    res.writeHead = statut => { res.statut = statut; return res }
+    await creerEntreeNode({ origine, traiter: fixture(), observerCorps: true })(req, res)
+    assert.equal(res.statut, consomme ? 404 : 200)
+    assert.equal(Buffer.concat(chunks).toString(), consomme ? refusPublic : '{"statut":"SONDE_HTTP_OK"}')
+    assert.equal(diagnostics.at(-1).transport.avant.readableDidRead, consomme)
+  }
+  assert.equal(effets, 0)
+  assert.equal(JSON.stringify(diagnostics).includes(ticket), false)
 })

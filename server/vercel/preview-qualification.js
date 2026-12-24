@@ -2,6 +2,8 @@ import { createPublicKey, verify } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { originePreview } from './preview.js'
 
+export const cheminSondeHttp = '/api/qualification/sonde-http'
+const actionSondeHttp = 'sonde-http'
 const actionsPdf = new Set(['court', 'distinct', 'volume', 'duree'])
 const dureeMax = 120_000
 const repondre = (status, statut) => Response.json({ statut }, {
@@ -33,11 +35,15 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
   if (!origine || !cle || !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deploiement ?? '')) {
     return () => refuser(!origine ? 'ORIGINE_RUNTIME' : !cle ? 'CLE_PUBLIQUE' : 'ID_DEPLOIEMENT')
   }
+  const sondeSeule = env.FR_PREVIEW_HTTP_ONLY === '1'
+  if (env.FR_PREVIEW_HTTP_ONLY !== undefined && !sondeSeule) return () => refuser('MODE_SONDE')
   const realisees = new Set()
   let occupee = false
   return async (request, etatTransport) => {
     const url = new URL(request.url)
-    const action = /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
+    const action = sondeSeule
+      ? (url.pathname === cheminSondeHttp ? actionSondeHttp : null)
+      : /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
       (url.pathname === '/api/qualification/blob' ? 'blob' : null)
     if (!action || url.origin !== origine || url.search || request.method !== 'POST' ||
         request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') !== 'same-origin') {
@@ -56,15 +62,25 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
         : expiration > maintenant + dureeMax ? 'TICKET_DUREE' : 'TICKET_SIGNATURE'
       return refuser(code)
     }
+    const transportInitial = etatTransport?.()
+    let blocVideObserve = false
+    const signalerLecture = (code, lecture) => {
+      signalerCorps({ code, lecture, blocVideObserve, transport: etatTransport?.() })
+    }
+    const refuserCorps = (code, lecture) => {
+      signalerLecture(code, lecture)
+      return refuser(code)
+    }
+    if (request.bodyUsed || request.body?.locked || transportInitial?.avant.readableEnded ||
+        transportInitial?.avant.readableDidRead || transportInitial?.avant.disturbed ||
+        transportInitial?.avant.aborted || transportInitial?.avant.destroyed) {
+      return refuserCorps('CORPS_ETAT_INITIAL', 'INDETERMINE')
+    }
     if (request.body !== null) {
       // L’adaptateur Node représente un POST sans contenu par un flux vide.
       const lecteur = request.body.getReader()
       let delai
-      let blocVideObserve = false
-      const refuserCorps = (code, lecture) => {
-        signalerCorps({ code, lecture, blocVideObserve, transport: etatTransport?.() })
-        return refuser(code)
-      }
+
       try {
         const debut = performance.now()
         const limite = new Promise(resolve => { delai = setTimeout(() => resolve(null), 1000) })
@@ -77,18 +93,25 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
           blocVideObserve = true
         }
       } catch (erreur) {
-        signalerCorps({ code: 'CORPS_LECTURE', lecture: 'ERREUR', blocVideObserve, transport: etatTransport?.() })
+        signalerLecture('CORPS_LECTURE', 'ERREUR')
         throw erreur
       } finally {
         clearTimeout(delai)
         void lecteur.cancel().catch(() => {})
       }
     }
+    if (['POSITIF', 'CONTRADICTOIRE', 'INVALIDE', 'TRANSFERT_AUTRE'].includes(transportInitial?.cadre)) {
+      return refuserCorps('CORPS_CADRAGE', 'INDETERMINE')
+    }
     if (horloge() >= expiration) return refuser('TICKET_EXPIRE')
     if (occupee || realisees.has(action)) return repondre(409, 'QUALIFICATION_DEJA_ADMISE')
     occupee = true
     realisees.add(action)
     try {
+      if (action === actionSondeHttp) {
+        signalerLecture('CORPS_VIDE', 'FIN')
+        return repondre(200, 'SONDE_HTTP_OK')
+      }
       if (actionsPdf.has(action)) return await mesurer(new Request(request.url, { method: 'POST', headers: request.headers }), { maintenant, expiration })
       await lireBlob()
       return repondre(200, 'LECTURE_BLOB_OK')
