@@ -95,3 +95,21 @@ test('les autorisations valides ouvrent uniquement une mesure synthétique ou un
   assert.equal((await traiter(requete('blob', signer('blob')))).status, 409)
   assert.deepEqual([mesures, lectures], [1, 1])
 })
+
+test('les motifs serveur distinguent le 404 de ticket sans modifier le corps public', async () => {
+  const refus = []
+  const traiter = creerQualificationPreview({ env, cible: cibleQualification, horloge: () => maintenant,
+    signalerRefus: code => refus.push(code), mesurer: () => assert.fail(), lireBlob: () => assert.fail() })
+  const cas = [
+    [requete('distinct', ''), 'TICKET_FORMAT'],
+    [requete('distinct', signer('court')), 'TICKET_SIGNATURE'],
+    [requete('distinct', signer('distinct', { expiration: maintenant })), 'TICKET_EXPIRE'],
+    [requete('court', signer('court'), { body: 'fixture' }), 'CORPS_NON_VIDE']
+  ]
+  for (const [requeteTest, code] of cas) {
+    const reponse = await traiter(requeteTest)
+    assert.equal(reponse.status, 404)
+    assert.deepEqual(await reponse.json(), { statut: 'INTROUVABLE' })
+    assert.equal(refus.pop(), code)
+  }
+})

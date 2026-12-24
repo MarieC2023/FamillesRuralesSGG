@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
 import { test } from 'node:test'
 import { creerEntreeNode } from '../../server/vercel/node.js'
 import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
@@ -32,13 +32,22 @@ test('le serveur conserve méthode et requête, refuse les chemins ambigus et re
   const serveur = createServer((req, res) => entree(req, res))
   await new Promise(ok => serveur.listen(0, '127.0.0.1', ok))
   origine = 'http://127.0.0.1:' + serveur.address().port
-  const entree = creerEntreeNode({ origine, async traiter(request) {
+  const refus = []
+  const entree = creerEntreeNode({ origine, signalerRefus: code => refus.push(code), async traiter(request) {
     const url = new URL(request.url)
     return Response.json({ chemin: url.pathname, query: url.search, methode: request.method })
   } })
   try {
     const post = await fetch(origine + '/api/index?__peri_path=/api/mesurer-pdf/court', { method: 'POST' })
     assert.deepEqual(await post.json(), { chemin: '/api/mesurer-pdf/court', query: '', methode: 'POST' })
+    const statutHost = await new Promise((ok, non) => {
+      get(origine + '/api/mesurer-pdf/court', { headers: { Host: 'autre.invalid' } }, reponse => {
+        reponse.resume()
+        ok(reponse.statusCode)
+      }).once('error', non)
+    })
+    assert.equal(statutHost, 404)
+    assert.equal(refus.pop(), 'HOST_RUNTIME')
     const auth = await fetch(origine + '/api/index?__peri_path=/api/auth/get-session&lang=fr')
     assert.deepEqual(await auth.json(), { chemin: '/api/auth/get-session', query: '?lang=fr', methode: 'GET' })
     const nom = Object.values(EMPLACEMENTS)[0]

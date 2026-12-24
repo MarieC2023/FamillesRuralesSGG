@@ -14,10 +14,12 @@ import { creerRouteMesurePdfPreview } from '../scripts/documents/route-mesure-pd
 import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
 
 const env = process.env
+const signalerRefus = env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === cibleQualification.branche
+  ? code => console.warn('PERI_PREVIEW_REFUS', code) : undefined
 const qualification = env.FR_PREVIEW_MODE === 'qualification'
 const origine = originePreview(env, qualification ? cibleQualification : cibleApprouvee)
 const traiterQualification = qualification && creerQualificationPreview({
-  env, cible: cibleQualification,
+  env, cible: cibleQualification, signalerRefus,
   async mesurer(request, { maintenant, expiration }) {
     if (new URL(request.url).pathname.endsWith('/court')) {
       await qualifierCodecsPreview(join(racinePaquetPdfPreview, '..', 'codec', 'node_modules'))
@@ -54,7 +56,7 @@ async function preparer() {
   })
 }
 export default creerEntreeNode({
-  origine,
+  origine, signalerRefus,
   async traiter(request) {
     if (qualification) return traiterQualification(request)
     assemblage ??= preparer()

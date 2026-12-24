@@ -4,12 +4,13 @@ import { EMPLACEMENTS } from '../documents/referentiel.js'
 
 const alias = new Set(Object.values(EMPLACEMENTS))
 
-export function creerEntreeNode({ origine, traiter }) {
+export function creerEntreeNode({ origine, traiter, signalerRefus = () => {} }) {
   return async (req, res) => {
     try {
       const chemin = req.url
       if (!origine || req.headers.host !== new URL(origine).host || !chemin?.startsWith('/') ||
           chemin.startsWith('//') || /[\\\r\n#]/.test(chemin) || /%(?:2f|5c|2e)/i.test(chemin.split('?')[0])) {
+        signalerRefus(!origine ? 'ORIGINE_RUNTIME' : req.headers.host !== new URL(origine).host ? 'HOST_RUNTIME' : 'URL_ENTREE')
         res.writeHead(404, { 'cache-control': 'no-store' }).end()
         return
       }
@@ -21,6 +22,7 @@ export function creerEntreeNode({ origine, traiter }) {
             publicPath.split('/').some(segment => segment === '.' || segment === '..') ||
             (url.pathname !== '/api/index' && url.pathname !== publicPath) ||
             /^\/api\/index(?:\.js)?\/?$/i.test(publicPath)) {
+          signalerRefus('REECRITURE')
           res.writeHead(404, { 'cache-control': 'no-store' }).end()
           return
         }
