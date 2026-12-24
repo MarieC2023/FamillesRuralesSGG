@@ -12,7 +12,7 @@ export function messageQualificationPreview({ deploiement, origine, sha, action,
   return JSON.stringify(['peri-preview-qualification-v1', deploiement, origine, sha, action, expiration])
 }
 
-export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now, signalerRefus = () => {} }) {
+export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
   const refuser = code => {
     signalerRefus(code)
     return repondre(404, 'INTROUVABLE')
@@ -35,7 +35,7 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
   }
   const realisees = new Set()
   let occupee = false
-  return async request => {
+  return async (request, etatTransport) => {
     const url = new URL(request.url)
     const action = /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
       (url.pathname === '/api/qualification/blob' ? 'blob' : null)
@@ -60,15 +60,25 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
       // L’adaptateur Node représente un POST sans contenu par un flux vide.
       const lecteur = request.body.getReader()
       let delai
+      let blocVideObserve = false
+      const refuserCorps = (code, lecture) => {
+        signalerCorps({ code, lecture, blocVideObserve, transport: etatTransport?.() })
+        return refuser(code)
+      }
       try {
         const debut = performance.now()
         const limite = new Promise(resolve => { delai = setTimeout(() => resolve(null), 1000) })
         for (;;) {
           const bloc = await Promise.race([lecteur.read(), limite])
-          if (!bloc || performance.now() - debut >= 1000) return refuser('CORPS_DELAI')
+          if (!bloc || performance.now() - debut >= 1000) return refuserCorps('CORPS_DELAI', 'DELAI')
           if (bloc.done) break
-          if (!(bloc.value instanceof Uint8Array) || bloc.value.byteLength !== 0) return refuser('CORPS_NON_VIDE')
+          if (!(bloc.value instanceof Uint8Array)) return refuserCorps('CORPS_NON_VIDE', 'TYPE_INATTENDU')
+          if (bloc.value.byteLength !== 0) return refuserCorps('CORPS_NON_VIDE', 'OCTETS')
+          blocVideObserve = true
         }
+      } catch (erreur) {
+        signalerCorps({ code: 'CORPS_LECTURE', lecture: 'ERREUR', blocVideObserve, transport: etatTransport?.() })
+        throw erreur
       } finally {
         clearTimeout(delai)
         void lecteur.cancel().catch(() => {})

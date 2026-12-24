@@ -129,3 +129,43 @@ test('un bloc de z?ro octet est vide, mais un octet qui suit reste refus?', asyn
   assert.deepEqual(refus, ['CORPS_NON_VIDE'])
   assert.equal((await envoyer(false)).status, 204)
 })
+
+test('le diagnostic HTTP est borné et ne change pas la décision du garde', async () => {
+  const { PassThrough, Writable } = await import('node:stream')
+  const { creerEntreeNode } = await import('../../server/vercel/node.js')
+  const diagnostics = []
+  const traiter = creerQualificationPreview({ env, cible: cibleQualification, horloge: () => maintenant,
+    signalerCorps: info => diagnostics.push(info),
+    mesurer: async () => new Response(null, { status: 204 }), lireBlob: () => assert.fail() })
+  const entree = creerEntreeNode({ origine, traiter, observerCorps: true })
+  const appeler = async (contenu, longueur, invalide = false) => {
+    const req = new PassThrough()
+    req.method = 'POST'
+    req.url = '/api/index?__peri_path=/api/mesurer-pdf/court'
+    req.headers = { host: new URL(origine).host, origin: origine, 'sec-fetch-site': 'same-origin',
+      'content-length': longueur, 'x-peri-qualification': invalide ? 'ticket-invalide' : signer('court') }
+    req.complete = true
+    if (contenu !== null) req.end(contenu)
+    const morceaux = []
+    const res = new Writable({ write(chunk, _, done) { morceaux.push(chunk); done() } })
+    res.setHeader = () => {}
+    res.writeHead = statut => { res.statut = statut; return res }
+    await entree(req, res)
+    return [res.statut, Buffer.concat(morceaux).toString()]
+  }
+  const refus = [404, '{"statut":"INTROUVABLE"}']
+  assert.deepEqual(await appeler('secret-test', '11', true), refus)
+  assert.equal(diagnostics.length, 0)
+  assert.deepEqual(await appeler('secret-test', '11'), refus)
+  assert.deepEqual(await appeler(null, '0'), refus)
+  assert.deepEqual(await appeler('', '0'), [204, ''])
+  assert.deepEqual(diagnostics.map(({ code, lecture, transport }) => [code, lecture, transport.cadre]),
+    [['CORPS_NON_VIDE', 'OCTETS', 'POSITIF'], ['CORPS_DELAI', 'DELAI', 'ZERO']])
+  for (const { transport } of diagnostics) {
+    for (const phase of ['avant', 'apres', 'auRefus']) {
+      assert.deepEqual(Object.keys(transport[phase]), ['complete', 'readableEnded', 'destroyed', 'aborted', 'readableDidRead'])
+      assert(Object.values(transport[phase]).every(valeur => typeof valeur === 'boolean'))
+    }
+  }
+  assert.equal(JSON.stringify(diagnostics).includes('secret-test'), false)
+})

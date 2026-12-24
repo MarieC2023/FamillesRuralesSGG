@@ -20,6 +20,7 @@ const qualification = env.FR_PREVIEW_MODE === 'qualification'
 const origine = originePreview(env, qualification ? cibleQualification : cibleApprouvee)
 const traiterQualification = qualification && creerQualificationPreview({
   env, cible: cibleQualification, signalerRefus,
+  signalerCorps: signalerRefus && (etat => console.warn('PERI_PREVIEW_CORPS', JSON.stringify(etat))),
   async mesurer(request, { maintenant, expiration }) {
     if (new URL(request.url).pathname.endsWith('/court')) {
       await qualifierCodecsPreview(join(racinePaquetPdfPreview, '..', 'codec', 'node_modules'))
@@ -56,9 +57,9 @@ async function preparer() {
   })
 }
 export default creerEntreeNode({
-  origine, signalerRefus,
-  async traiter(request) {
-    if (qualification) return traiterQualification(request)
+  origine, signalerRefus, observerCorps: qualification && Boolean(signalerRefus),
+  async traiter(request, etatTransport) {
+    if (qualification) return traiterQualification(request, etatTransport)
     assemblage ??= preparer()
     const traiter = await assemblage
     return traiter(request)

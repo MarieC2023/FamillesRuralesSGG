@@ -4,7 +4,27 @@ import { EMPLACEMENTS } from '../documents/referentiel.js'
 
 const alias = new Set(Object.values(EMPLACEMENTS))
 
-export function creerEntreeNode({ origine, traiter, signalerRefus = () => {} }) {
+function cadrage(headers) {
+  const longueur = headers['content-length']
+  const transfert = headers['transfer-encoding']
+  if (transfert !== undefined) {
+    if (longueur !== undefined) return 'CONTRADICTOIRE'
+    return typeof transfert === 'string' && /^chunked$/i.test(transfert) ? 'SEGMENTE' : 'TRANSFERT_AUTRE'
+  }
+  if (longueur === undefined) return 'ABSENT'
+  if (typeof longueur !== 'string' || !/^\d+$/.test(longueur)) return 'INVALIDE'
+  return /^0+$/.test(longueur) ? 'ZERO' : 'POSITIF'
+}
+
+const etatFlux = req => ({
+  complete: req.complete === true,
+  readableEnded: req.readableEnded === true,
+  destroyed: req.destroyed === true,
+  aborted: req.aborted === true,
+  readableDidRead: req.readableDidRead === true
+})
+
+export function creerEntreeNode({ origine, traiter, observerCorps = false, signalerRefus = () => {} }) {
   return async (req, res) => {
     try {
       const chemin = req.url
@@ -40,8 +60,12 @@ export function creerEntreeNode({ origine, traiter, signalerRefus = () => {} }) 
       }
       const methode = req.method
       const entetes = new Headers(req.headers)
+      const avant = observerCorps ? etatFlux(req) : null
+      const cadre = observerCorps ? cadrage(req.headers) : null
       const corps = ['GET', 'HEAD'].includes(methode) ? {} : { body: Readable.toWeb(req), duplex: 'half' }
-      const reponse = await traiter(new Request(url, { method: methode, headers: entetes, ...corps }))
+      const demande = new Request(url, { method: methode, headers: entetes, ...corps })
+      const apres = observerCorps ? etatFlux(req) : null
+      const reponse = await traiter(demande, observerCorps ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)
       for (const [cle, valeur] of reponse.headers) if (cle !== 'set-cookie') res.setHeader(cle, valeur)
       const cookies = reponse.headers.getSetCookie()
       if (cookies.length) res.setHeader('set-cookie', cookies)
