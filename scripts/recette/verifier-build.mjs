@@ -45,7 +45,7 @@ if (configuration.routes) {
   const { git, ...overlay } = configuration
   const attendu = JSON.parse(readFileSync(new URL('../../config/vercel.preview.json', import.meta.url), 'utf8'))
   assert.deepEqual(overlay, attendu)
-  assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
+  assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false } })
   const [documents, entreeInterne, pdf, api, , fallback] = configuration.routes
   const repli = new RegExp('^' + fallback.src + '$')
   assert(new RegExp('^' + documents.src + '$').test('/docs/DossierInscription.pdf'))

@@ -125,7 +125,7 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   if (base.routes) {
     const { git, ...configEffective } = base
     assert.deepEqual(configEffective, overlay)
-    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
+    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false } })
   } else {
     assert.equal(base.functions, undefined)
   }

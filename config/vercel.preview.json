@@ -8,7 +8,7 @@
     },
     "api/pdf-runtime.js": {
       "maxDuration": 60,
-      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/borner-processus-pdf.py,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs}"
+      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/borner-processus-pdf.py,scripts/documents/sonde-capacite-pdf.py,scripts/documents/sonde-capacite-worker.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs}"
     }
   },
   "regions": [
@@ -24,7 +24,7 @@
       "status": 404
     },
     {
-      "src": "(/api/mesurer-pdf/(?:court|distinct|volume|duree))",
+      "src": "(/api/(?:mesurer-pdf/(?:court|distinct|volume|duree)|qualification/capacite-pdf))",
       "dest": "/api/pdf-runtime?__peri_path=$1"
     },
     {

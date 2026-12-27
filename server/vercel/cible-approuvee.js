@@ -22,5 +22,10 @@ export const cibleQualification = Object.freeze({
 })
 
 // Le port PDF reste à raccorder et à vérifier dans le bundle de la Function.
+export const cibleCapacitePdf = Object.freeze({
+  ...cibleQualification,
+  branche: 'feature/sonde-capacite-pdf-locale'
+})
+
 export const cibleApprouvee = null
 export const portsApprouves = Object.freeze({})
