@@ -257,6 +257,9 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
       ? ['categorie', 'version', 'sources', 'pages', 'annexes', 'originauxPublics']
       : ['fileId', 'version', 'direct'])
     if (!champs || !versionValide(champs.version)) return erreur(400, 'INTENTION_INVALIDE')
+    if (!finalisation && depotsDirects.accepterReservation && !depotsDirects.accepterReservation(champs.direct)) {
+      return erreur(400, 'RESERVATION_INVALIDE')
+    }
     const stockage = await ouvrirStockage()
     if (finalisation) {
       return json(200, await finaliserDossierDirect(stockage, { ...champs, documentId }, {

@@ -4,7 +4,7 @@ import { creerEntreeNode } from '../server/vercel/node.js'
 import { preparerPortsAuthPreview } from '../server/vercel/auth-preview.js'
 import { preparerPortsPdfPreview } from '../server/vercel/pdf-preview.js'
 import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
-import { cibleApprouvee, cibleQualification, portsApprouves } from '../server/vercel/cible-approuvee.js'
+import { choisirCiblePreview, cibleQualification, portsApprouves } from '../server/vercel/cible-approuvee.js'
 
 import { join } from 'node:path'
 import { qualifierCodecsPreview } from '../server/vercel/codecs-qualification.js'
@@ -12,12 +12,14 @@ import { cheminSondeHttp, creerQualificationPreview } from '../server/vercel/pre
 import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../server/vercel/paquet-qualification-pdf.js'
 import { creerRouteMesurePdfPreview } from '../scripts/documents/route-mesure-pdf-preview.mjs'
 import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
+import { portsBlobQualification } from '../server/vercel/fixtures-blob-preview.js'
 
 const env = process.env
 const signalerRefus = env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === cibleQualification.branche
   ? code => console.warn('PERI_PREVIEW_REFUS', code) : undefined
 const qualification = env.FR_PREVIEW_MODE === 'qualification'
-const origine = originePreview(env, qualification ? cibleQualification : cibleApprouvee)
+const cible = qualification ? cibleQualification : choisirCiblePreview(env)
+const origine = originePreview(env, cible)
 const traiterQualification = qualification && creerQualificationPreview({
   env, cible: cibleQualification, signalerRefus,
   signalerCorps: signalerRefus && (etat => console.warn('PERI_PREVIEW_CORPS', JSON.stringify(etat))),
@@ -40,18 +42,19 @@ const traiterQualification = qualification && creerQualificationPreview({
 })
 let assemblage
 async function preparer() {
-  const pilote = await chargerPilotePreview()
+  const pilote = cible?.fixtureBlob === 'secours' ? null : await chargerPilotePreview()
   let auth
   // Garder la validation des accès Neon paresseuse. Les lectures publiques
   // n'utilisent ni le pool métier ni le pool d'admission.
   const portsAuth = () => {
-    auth ??= preparerPortsAuthPreview({ env, cible: cibleApprouvee, ...pilote })
+    auth ??= preparerPortsAuthPreview({ env, cible, ...pilote })
     return auth
   }
   const { qualifierPdf, ...ports } = portsApprouves
-  const pdf = qualifierPdf && preparerPortsPdfPreview({ env, cible: cibleApprouvee, ...pilote, qualifierPdf })
+  const pdf = qualifierPdf && preparerPortsPdfPreview({ env, cible, ...pilote, qualifierPdf })
   return assemblerPreview({
-    ...ports, ...pdf, env, cible: cibleApprouvee,
+    ...ports, ...pdf, ...(cible?.fixtureBlob === 'connectee' && portsBlobQualification),
+    env, cible,
     preparerAuth: () => portsAuth().preparerAuth(),
     ouvrirPoolGel: () => portsAuth().ouvrirPoolGel(),
   })

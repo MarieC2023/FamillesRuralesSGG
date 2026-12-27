@@ -23,4 +23,16 @@ export const cibleQualification = Object.freeze({
 
 // Le port PDF reste à raccorder et à vérifier dans le bundle de la Function.
 export const cibleApprouvee = null
+const branchesFixture = new Map([
+  ['feature/qualification-blob-secours-isoles', 'connectee'],
+  ['feature/qualification-secours-isolee', 'secours']
+])
+
+export function choisirCiblePreview(env) {
+  if (env.FR_PREVIEW_MODE !== 'qualification-blob-secours') return cibleApprouvee
+  const branche = env.VERCEL_GIT_COMMIT_REF
+  const fixtureBlob = branchesFixture.get(branche)
+  if (!fixtureBlob || env.FR_PREVIEW_HTTP_ONLY !== undefined) return null
+  return { ...cibleQualification, branche, fixtureBlob }
+}
 export const portsApprouves = Object.freeze({})

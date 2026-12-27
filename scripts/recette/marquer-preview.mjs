@@ -2,7 +2,7 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cibleApprouvee, cibleQualification } from '../../server/vercel/cible-approuvee.js'
+import { choisirCiblePreview, cibleQualification } from '../../server/vercel/cible-approuvee.js'
 import { verifierPackagePreview } from './verifier-package-preview.mjs'
 import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
@@ -10,7 +10,7 @@ import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
 import { monterPaquetPreviewBlob } from './monter-paquet-preview-local.mjs'
 
 export function diagnostiquerPreparationPreview(env, configuration) {
-  const cible = env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : cibleApprouvee
+  const cible = env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : choisirCiblePreview(env)
   return diagnostiquerBuildPreview(env, cible, configuration)
 }
 
