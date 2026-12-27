@@ -2,15 +2,14 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cibleApprouvee, cibleQualification } from '../../server/vercel/cible-approuvee.js'
-import { verifierPackagePreview } from './verifier-package-preview.mjs'
+import { cibleApprouvee, cibleQualification, cibleQualificationBlob } from '../../server/vercel/cible-approuvee.js'
 import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
 
-import { monterPaquetPreviewBlob } from './monter-paquet-preview-local.mjs'
 
 export function diagnostiquerPreparationPreview(env, configuration) {
-  const cible = env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : cibleApprouvee
+  const cible = env.FR_PREVIEW_MODE === 'qualification-blob' ? cibleQualificationBlob
+    : env.FR_PREVIEW_MODE === 'qualification' ? cibleQualification : cibleApprouvee
   return diagnostiquerBuildPreview(env, cible, configuration)
 }
 
@@ -51,10 +50,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!origine) {
     throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE : ' + refus.join(', '))
   }
-  await verifierPackagePreview()
-  if (process.env.FR_PREVIEW_MODE === 'qualification') {
-    await monterPaquetPreviewBlob(process.env)
-  }
+  if (process.env.FR_PREVIEW_MODE !== 'qualification-blob') throw new Error('MODE_BLOB_REQUIS')
   await compilerStatiquePreview()
 }
 

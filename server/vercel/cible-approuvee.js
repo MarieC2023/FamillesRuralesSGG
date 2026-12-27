@@ -22,5 +22,7 @@ export const cibleQualification = Object.freeze({
 })
 
 // Le port PDF reste à raccorder et à vérifier dans le bundle de la Function.
+export const cibleQualificationBlob = Object.freeze({ ...cibleQualification, branche: 'feature/qualification-blob-20261227' })
+
 export const cibleApprouvee = null
 export const portsApprouves = Object.freeze({})

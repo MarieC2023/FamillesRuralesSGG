@@ -286,3 +286,31 @@ test('la fin de lecture ne dépend pas de la fermeture du côté inscriptible du
     } finally { req.destroy() }
   }
 })
+
+test('le mode Blob refuse PDF, sonde, tickets croises et une seconde lecture sur la meme instance', async () => {
+  const environnement = { ...env, FR_PREVIEW_MODE: 'qualification-blob' }
+  let lectures = 0
+  const ports = { cible: cibleQualification, lectureBlobSeule: true, horloge: () => maintenant,
+    async lireBlob() { lectures++ }, mesurer: () => assert.fail('PDF atteint') }
+  const traiter = creerQualificationPreview({ ...ports, env: environnement })
+  const ferme = creerQualificationPreview({ ...ports, env: { ...environnement, FR_PREVIEW_HTTP_ONLY: '1' } })
+  assert.equal((await ferme(requete('blob', signer('blob')))).status, 404)
+  assert.equal((await traiter(requete('court', signer('court')))).status, 404)
+  assert.equal((await traiter(requete('court', signer('blob')))).status, 404)
+  assert.equal((await traiter(requete('blob', signer('court')))).status, 404)
+  assert.equal((await traiter(requete('blob', signer('blob'), { body: 'contenu interdit' }))).status, 404)
+  const resultat = await traiter(requete('blob', signer('blob')))
+  assert.equal(resultat.status, 200)
+  assert.deepEqual(await resultat.json(), { statut: 'LECTURE_BLOB_OK' })
+  assert.equal((await traiter(requete('blob', signer('blob')))).status, 409)
+  assert.equal(lectures, 1)
+})
+
+test('le build Blob atteste la branche specifique et conserve les PDF hors sortie statique', async () => {
+  const { cibleQualificationBlob } = await import('../../server/vercel/cible-approuvee.js')
+  const configuration = { regions: ['fra1'] }
+  const build = { ...env, FR_PREVIEW_MODE: 'qualification-blob', VERCEL_GIT_COMMIT_REF: cibleQualificationBlob.branche }
+  assert.equal(originePreparationPreview(build, configuration), origine)
+  assert.equal(originePreparationPreview({ ...build, VERCEL_GIT_COMMIT_REF: cibleQualification.branche }, configuration), null)
+  assert.equal(originePreparationPreview({ ...build, VERCEL_ENV: 'production' }, configuration), null)
+})

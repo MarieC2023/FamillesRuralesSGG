@@ -14,7 +14,7 @@ export function messageQualificationPreview({ deploiement, origine, sha, action,
   return JSON.stringify(['peri-preview-qualification-v1', deploiement, origine, sha, action, expiration])
 }
 
-export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
+export function creerQualificationPreview({ env, cible, mesurer, lireBlob, lectureBlobSeule = false, horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
   const refuser = code => {
     signalerRefus(code)
     return repondre(404, 'INTROUVABLE')
@@ -35,13 +35,18 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
   if (!origine || !cle || !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deploiement ?? '')) {
     return () => refuser(!origine ? 'ORIGINE_RUNTIME' : !cle ? 'CLE_PUBLIQUE' : 'ID_DEPLOIEMENT')
   }
+  if (lectureBlobSeule && (env.FR_PREVIEW_MODE !== 'qualification-blob' || env.FR_PREVIEW_HTTP_ONLY !== undefined)) {
+    return () => refuser('MODE_BLOB')
+  }
   const sondeSeule = env.FR_PREVIEW_HTTP_ONLY === '1'
   if (env.FR_PREVIEW_HTTP_ONLY !== undefined && !sondeSeule) return () => refuser('MODE_SONDE')
   const realisees = new Set()
   let occupee = false
   return async (request, etatTransport) => {
     const url = new URL(request.url)
-    const action = sondeSeule
+    const action = lectureBlobSeule
+      ? (url.pathname === '/api/qualification/blob' ? 'blob' : null)
+      : sondeSeule
       ? (url.pathname === cheminSondeHttp ? actionSondeHttp : null)
       : /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
       (url.pathname === '/api/qualification/blob' ? 'blob' : null)
