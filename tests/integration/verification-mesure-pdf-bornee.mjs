@@ -19,20 +19,25 @@ if (process.argv[3] === '--refus-cgroup') {
 }
 const fichiers = () => readdir(tmpdir()).then(noms => noms.filter(nom => nom.startsWith('fr-mesure-pdf-')).sort())
 const avant = await fichiers()
+const enveloppeVercel = process.argv[3] === '--profil-processus'
+const plafond = (enveloppeVercel ? 2048 : 512) * 1024 * 1024
+let fins = 0
+const confirmerFin = () => { fins++ }
 try {
   const mesure = await lancerMesure({ dossier, fichier: 'annexe-synthetique.pdf',
-    bornerProcessus: true, verifierCodecs: true })
+    bornerProcessus: true, verifierCodecs: true, enveloppeVercel, confirmerFin })
   assert.equal(mesure.sorties.length, 1)
-  assert(mesure.picCgroupOctets > 0 && mesure.picCgroupOctets <= 512 * 1024 * 1024)
+  assert(mesure.picCgroupOctets > 0 && mesure.picCgroupOctets <= plafond)
   console.log(JSON.stringify({ cas: 'court', page: mesure.sorties[0], pic: mesure.picCgroupOctets }))
   for (const [fichier, pages] of [['pages-distinctes.pdf', 4], ['programme-synthetique-152.pdf', 4]]) {
-    const resultat = await lancerMesure({ dossier, fichier, bornerProcessus: true })
+    const resultat = await lancerMesure({ dossier, fichier, bornerProcessus: true, enveloppeVercel, confirmerFin })
     assert.equal(resultat.sorties.length, pages)
-    assert(resultat.picCgroupOctets > 0 && resultat.picCgroupOctets <= 512 * 1024 * 1024)
+    assert(resultat.picCgroupOctets > 0 && resultat.picCgroupOctets <= plafond)
     console.log(JSON.stringify({ cas: fichier, pages, pic: resultat.picCgroupOctets }))
   }
-  const duree = await lancerMesure({ dossier, fichier: 'pages-distinctes.pdf', essai: 'temps', bornerProcessus: true })
+  const duree = await lancerMesure({ dossier, fichier: 'pages-distinctes.pdf', essai: 'temps', bornerProcessus: true, enveloppeVercel, confirmerFin })
   assert.deepEqual(duree, { arret: 'BUDGET_DUREE' })
+  assert.equal(fins, 4)
 } finally {
   assert.deepEqual(await fichiers(), avant)
 }

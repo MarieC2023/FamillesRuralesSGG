@@ -7,18 +7,52 @@ import { cibleQualification } from '../server/vercel/cible-approuvee.js'
 import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../server/vercel/paquet-qualification-pdf.js'
 import { creerRouteMesurePdfPreview, lancerMesure } from '../scripts/documents/route-mesure-pdf-preview.mjs'
 
+import { creerAdmissionPdfPostgres } from '../server/vercel/admission-pdf.js'
+import { lireOptionsPostgresPreview } from '../server/vercel/auth-preview.js'
+import { creerPortSqlPostgresJs } from '../scripts/auth/runtime-postgres-js.js'
+import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
+import { verifierEnveloppePdf } from '../server/vercel/enveloppe-pdf.js'
+
 const env = process.env
-const active = env.FR_PREVIEW_MODE === 'qualification' && env.FR_PREVIEW_HTTP_ONLY === undefined
+const enveloppeVercel = env.FR_PREVIEW_PDF_PROFILE === 'processus-v1'
+let portAdmission
+async function ouvrirAdmission() {
+  portAdmission ??= (async () => {
+    const options = lireOptionsPostgresPreview(cibleQualification, 'pooler', env.FR_PDF_DATABASE_URL, 'fr_recette_pdf')
+    const { postgres } = await chargerPilotePreview()
+    return creerAdmissionPdfPostgres({
+      pool: creerPortSqlPostgresJs(postgres({
+        ...options, max: 1, idle_timeout: 5
+      })),
+      revision: env.FR_PREVIEW_SHA, deploiement: env.VERCEL_DEPLOYMENT_ID
+    })
+  })()
+  return portAdmission
+}
+const active = env.FR_PREVIEW_MODE === 'qualification' && env.FR_PREVIEW_HTTP_ONLY === undefined &&
+  (env.FR_PREVIEW_PDF_PROFILE === undefined || enveloppeVercel)
 const origine = active ? originePreview(env, cibleQualification) : null
 const signalerRefus = origine ? code => console.warn('PERI_PREVIEW_REFUS', code) : undefined
 const traiter = creerQualificationPreview({
   env, cible: cibleQualification, portee: 'pdf', signalerRefus,
   signalerCorps: etat => console.warn('PERI_PREVIEW_CORPS', JSON.stringify(etat)),
   async mesurer(request, { maintenant, expiration }) {
+    const plafondPic = enveloppeVercel ? await verifierEnveloppePdf() : undefined
+    const action = new URL(request.url).pathname.split('/').at(-1)
+    const mesurer = (options, confirmerFin) => lancerMesure({
+      ...options, bornerProcessus: true, verifierCodecs: action === 'court', enveloppeVercel, confirmerFin
+    })
     return creerRouteMesurePdfPreview({
       origine, sha: env.FR_PREVIEW_SHA, ouverture: maintenant, fermeture: expiration,
-      dossier: join(racinePaquetPdfPreview, 'paquet'), verifierArtefact: () => verifierPaquetPdfPreview(), environnement: env,
-      mesurer: options => lancerMesure({ ...options, bornerProcessus: true, verifierCodecs: new URL(request.url).pathname.endsWith('/court') })
+      dossier: join(racinePaquetPdfPreview, 'paquet'), environnement: env,
+      verifierArtefact: async () => { if (!enveloppeVercel) await verifierPaquetPdfPreview() },
+      plafondPic,
+      mesurer: enveloppeVercel
+        ? async options => (await ouvrirAdmission())({ action, expiration }, async fin => {
+          try { await verifierPaquetPdfPreview() } catch (erreur) { fin(); throw erreur }
+          return mesurer(options, fin)
+        })
+        : options => mesurer(options)
     })(request)
   },
 })

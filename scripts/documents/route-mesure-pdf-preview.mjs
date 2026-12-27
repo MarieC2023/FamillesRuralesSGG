@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
+
 const fixtures = Object.freeze({
   court: { fichier: 'annexe-synthetique.pdf' },
   distinct: { fichier: 'pages-distinctes.pdf' },
@@ -15,21 +17,30 @@ const script = fileURLToPath(new URL('./qualifier-pdf-linux.mjs', import.meta.ur
 
 const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
 
-export async function lancerMesure({ dossier, fichier, essai, bornerProcessus = false, verifierCodecs = false }) {
+export async function lancerMesure({ dossier, fichier, essai, bornerProcessus = false, verifierCodecs = false, enveloppeVercel = false, confirmerFin = () => {} }) {
+  if (enveloppeVercel) {
+    if (!bornerProcessus) throw new Error('ISOLATION_MEMOIRE_REQUISE')
+    await verifierEnveloppePdf()
+  }
   const args = [script, resolve(dossier, 'fixtures', fichier)]
   if (essai) args.push(essai)
   args.push('--fixture-preview')
   if (verifierCodecs) args.push('--codecs-preview')
   if (bornerProcessus) args.push('--processus-bornes')
+  if (enveloppeVercel) args.push('--enveloppe-vercel')
   const espace = bornerProcessus ? await mkdtemp(join(tmpdir(), 'fr-mesure-pdf-job-')) : undefined
+  let groupeArrete = false
   try {
-    return await executerMesure(dossier, args, essai, bornerProcessus, espace)
+    return await executerMesure(dossier, args, essai, bornerProcessus, espace, () => { groupeArrete = true })
   } finally {
-    if (espace) await rm(espace, { recursive: true, force: true })
+    if (espace && groupeArrete) {
+      await rm(espace, { recursive: true, force: true })
+      confirmerFin()
+    }
   }
 }
 
-function executerMesure(dossier, args, essai, bornerProcessus, espace) {
+function executerMesure(dossier, args, essai, bornerProcessus, espace, confirmerArret) {
   return new Promise((ok, non) => {
     const [executable, parametres] = bornerProcessus
       ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, 'node', process.execPath, '--jitless', '--max-old-space-size=96', '--max-semi-space-size=4', '--v8-pool-size=1', ...args]]
@@ -65,7 +76,11 @@ function executerMesure(dossier, args, essai, bornerProcessus, espace) {
     })
     enfant.stderr.setEncoding('utf8')
     enfant.stderr.on('data', bloc => { diagnostic = (diagnostic + bloc).slice(-256) })
-    enfant.once('error', () => { clearTimeout(delai); non(new Error('MESURE_INDISPONIBLE')) })
+    enfant.once('error', () => {
+      clearTimeout(delai)
+      if (!enfant.pid) confirmerArret()
+      non(new Error('MESURE_INDISPONIBLE'))
+    })
     enfant.once('close', code => {
       clearTimeout(delai)
       if (bornerProcessus && enfant.pid) {
@@ -73,7 +88,8 @@ function executerMesure(dossier, args, essai, bornerProcessus, espace) {
           process.kill(-enfant.pid, 'SIGKILL')
           interrompu = true
         } catch (erreur) {
-          if (erreur.code !== 'ESRCH') interrompu = true
+          if (erreur.code === 'ESRCH') confirmerArret()
+          else interrompu = true
         }
       }
       const motif = diagnostic.trim().split(/\r?\n/).at(-1)
@@ -90,7 +106,7 @@ function executerMesure(dossier, args, essai, bornerProcessus, espace) {
 }
 
 export function creerRouteMesurePdfPreview({ origine, sha, ouverture, fermeture, dossier, verifierArtefact,
-  environnement = process.env, horloge = Date.now, mesurer = lancerMesure }) {
+  environnement = process.env, horloge = Date.now, mesurer = lancerMesure, plafondPic = 512 * 1024 * 1024 }) {
   const origineVercel = new URL(origine)
   if (origineVercel.origin !== origine || origineVercel.protocol !== 'https:' ||
       !origineVercel.hostname.endsWith('.vercel.app') || !/^[0-9a-f]{40}$/.test(sha) ||
@@ -118,9 +134,10 @@ export function creerRouteMesurePdfPreview({ origine, sha, ouverture, fermeture,
       const mesures = await mesurer({ dossier, ...fixtures[fixture[1]] })
       if (fixture[1] === 'duree' && mesures?.arret === 'BUDGET_DUREE') return repondre(422, 'BUDGET_DUREE')
       if (!Number.isSafeInteger(mesures?.picCgroupOctets) || mesures.picCgroupOctets <= 0 ||
-          mesures.picCgroupOctets > 512 * 1024 * 1024) return repondre(503, 'PIC_AGREGE_NON_ATTESTE')
+          mesures.picCgroupOctets > plafondPic) return repondre(503, 'PIC_AGREGE_NON_ATTESTE')
       return repondre(200, 'MESURE_OK', mesures)
     } catch (erreur) {
+      if (erreur?.message === 'ADMISSION_PDF_REFUSEE') return repondre(409, 'ADMISSION_PDF_REFUSEE')
       return repondre(503, erreur?.message === 'ISOLATION_MEMOIRE_REQUISE'
         ? 'ISOLATION_MEMOIRE_REQUISE' : 'MESURE_ECHOUEE')
     }

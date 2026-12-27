@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
+import { verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
 import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
 
 const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
@@ -58,7 +59,7 @@ async function lireCompteurCgroup(chemins) {
 }
 
 export async function analyserPdfLinux(entree, { essai, fixturePreview = false, validerSeulement = false,
-  retournerDerives = false, profilComposition = false, bornerProcessus = false, environnement = process.env } = {}) {
+  retournerDerives = false, profilComposition = false, bornerProcessus = false, enveloppeVercel = false, environnement = process.env } = {}) {
   exiger(process.platform === 'linux' && typeof entree === 'string' && entree.length > 0 &&
     [undefined, 'flux', 'volume', 'temps'].includes(essai), 'QUALIFICATION_LINUX_ARGUMENTS')
   const fichier = resolve(entree)
@@ -69,8 +70,13 @@ export async function analyserPdfLinux(entree, { essai, fixturePreview = false, 
   const debut = performance.now()
   const echeance = debut + (essai === 'temps' ? 1 : 50_000)
   const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, { ...options, bornerProcessus })
-  const plafondMemoire = await lireCompteurCgroup(['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'])
-  exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
+  if (enveloppeVercel) {
+    exiger(fixturePreview && bornerProcessus, 'ISOLATION_MEMOIRE_REQUISE')
+    await verifierEnveloppePdf({ worker: true })
+  } else {
+    const plafondMemoire = await lireCompteurCgroup(['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'])
+    exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
+  }
   const source = await stat(fichier)
   exiger(source.isFile() && source.size > 0 && source.size <= limites.source, 'BUDGET_SOURCE')
   if (fixturePreview) await verifierFixturePdfPreview(fichier)
@@ -156,6 +162,8 @@ export async function analyserPdfLinux(entree, { essai, fixturePreview = false, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2)
+  const enveloppeVercel = args.at(-1) === '--enveloppe-vercel'
+  if (enveloppeVercel) args.pop()
   const bornerProcessus = args.at(-1) === '--processus-bornes'
   if (bornerProcessus) args.pop()
   const verifierCodecs = args.at(-1) === '--codecs-preview'
@@ -168,9 +176,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (verifierCodecs) {
       exiger(fixturePreview && bornerProcessus, 'QUALIFICATION_LINUX_ARGUMENTS')
       const { qualifierCodecsPreview } = await import('../../server/vercel/codecs-qualification.js')
-      await qualifierCodecsPreview(resolve(dirname(entree), '../../../codec/node_modules'), { reduireConcurrence: true })
+      await qualifierCodecsPreview(resolve(dirname(entree), '../../../codec/node_modules'), { reduireConcurrence: true, enveloppeVercel })
     }
-    const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview, bornerProcessus })
+    const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview, bornerProcessus, enveloppeVercel })
     console.log(JSON.stringify(mesures))
   } catch (erreur) {
     const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
