@@ -7,6 +7,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 psqlq -c 'CREATE ROLE fr_recette_pdf LOGIN'
 psqlq -f /source/db/propositions/admission-pdf-preview.sql
+psqlq -f /source/db/propositions/maintenance-admission-pdf.sql
 rev=$(printf '%040d' 1)
 dpl=dpl_LocalSynthetique01
 un=00000000-0000-4000-8000-000000000001
@@ -59,5 +60,23 @@ test "$(psqlq -c "SELECT pg_terminate_backend($pid)")" = t
 if wait "$interrompu"; then exit 16; fi
 test "$(psqlq -c "SELECT reservation='$un' FROM app_pdf_qualification.creneau")" = t
 test "$(reserver duree "$deux")" = f
-test "$(liberer "$un")" = t
+if psqlq -U fr_recette_pdf -c 'SELECT app_pdf_qualification.etat_maintenance()' >/dev/null 2>&1; then exit 17; fi
+if psqlq -U fr_recette_pdf -c 'SELECT app_pdf_qualification.reconcilier(NULL,NULL,NULL,NULL)' >/dev/null 2>&1; then exit 18; fi
+psqlq -c "UPDATE app_pdf_qualification.creneau SET echeance=clock_timestamp()-interval '1 second'"
+deadline=$(psqlq -c 'SELECT echeance FROM app_pdf_qualification.creneau')
+test "$(psqlq -c 'SELECT app_pdf_qualification.etat_maintenance()')" = FIN_NON_CONFIRMEE
+restaurer() { psqlq -c "SELECT app_pdf_qualification.reconcilier('$rev','$dpl','$1','$deadline')"; }
+test "$(restaurer "$un")" = f
+psqlq -c 'UPDATE app_pdf_qualification.creneau SET ouvert=false'
+test "$(restaurer "$deux")" = f
+restaurer "$un" >/tmp/rec1 &
+r1=$!
+restaurer "$un" >/tmp/rec2 &
+r2=$!
+wait "$r1"
+wait "$r2"
+case "$(cat /tmp/rec1 /tmp/rec2 | tr -d '\n')" in tf|ft) ;; *) exit 19 ;; esac
+test "$(psqlq -c 'SELECT app_pdf_qualification.etat_maintenance()')" = FERME
+test "$(reserver duree "$deux")" = f
+test "$(psqlq -c "SELECT count(*) FROM app_pdf_qualification.appel WHERE action='volume'")" = 1
 echo 'PG_OK interruption fermeture ACL concurrence expiration rejeu liberation conditionnelle'

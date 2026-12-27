@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { readdir } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { mesurerMemoirePdf, verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
 import { verifierCodecPreview } from '../../server/vercel/codecs-qualification.js'
 import { verifierPaquetPdfPreview } from '../../server/vercel/paquet-qualification-pdf.js'
 import { tmpdir } from 'node:os'
@@ -20,7 +21,12 @@ if (process.argv[3] === '--refus-cgroup') {
 const fichiers = () => readdir(tmpdir()).then(noms => noms.filter(nom => nom.startsWith('fr-mesure-pdf-')).sort())
 const avant = await fichiers()
 const enveloppeVercel = process.argv[3] === '--profil-processus'
-const plafond = (enveloppeVercel ? 2048 : 512) * 1024 * 1024
+const lire = async (chemin, encodage) => {
+  const contenu = await readFile(chemin, encodage)
+  if (chemin.includes('memory.')) console.log(JSON.stringify({ prevol: chemin.split('/').at(-1), valeur: contenu.trim() }))
+  return contenu
+}
+const plafond = enveloppeVercel ? await verifierEnveloppePdf({ lire }) : 512 * 1024 * 1024
 let fins = 0
 const confirmerFin = () => { fins++ }
 try {
@@ -28,7 +34,8 @@ try {
     bornerProcessus: true, verifierCodecs: true, enveloppeVercel, confirmerFin })
   assert.equal(mesure.sorties.length, 1)
   assert(mesure.picCgroupOctets > 0 && mesure.picCgroupOctets <= plafond)
-  console.log(JSON.stringify({ cas: 'court', page: mesure.sorties[0], pic: mesure.picCgroupOctets }))
+  console.log(JSON.stringify({ cas: 'court', page: mesure.sorties[0], pic: mesure.picCgroupOctets, phases: mesure.memoire,
+    apresNettoyage: enveloppeVercel ? await mesurerMemoirePdf() : undefined }))
   for (const [fichier, pages] of [['pages-distinctes.pdf', 4], ['programme-synthetique-152.pdf', 4]]) {
     const resultat = await lancerMesure({ dossier, fichier, bornerProcessus: true, enveloppeVercel, confirmerFin })
     assert.equal(resultat.sorties.length, pages)

@@ -43,7 +43,7 @@ export async function lancerMesure({ dossier, fichier, essai, bornerProcessus = 
 function executerMesure(dossier, args, essai, bornerProcessus, espace, confirmerArret) {
   return new Promise((ok, non) => {
     const [executable, parametres] = bornerProcessus
-      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, 'node', process.execPath, '--jitless', '--max-old-space-size=96', '--max-semi-space-size=4', '--v8-pool-size=1', ...args]]
+      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, String(process.pid), 'node', process.execPath, '--jitless', '--max-old-space-size=96', '--max-semi-space-size=4', '--v8-pool-size=1', ...args]]
       : [process.execPath, args]
     const enfant = spawn(executable, parametres, { detached: bornerProcessus, stdio: ['ignore', 'pipe', 'pipe'],
       env: { PATH: resolve(dossier, 'bin'), LD_LIBRARY_PATH: resolve(dossier, 'lib'),

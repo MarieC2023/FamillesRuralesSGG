@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises'
 const mio = 1024 * 1024
 const cgroup = '/sys/fs/cgroup/'
 export const plafondPreviewPdf = 2048 * mio
-const socleMax = 192 * mio
+const socleMax = 256 * mio
 const bornes = [
-  ['Max address space', 1152 * mio],
+  ['Max address space', 1024 * mio],
   ['Max cpu time', 30],
   ['Max file size', 32 * mio],
   ['Max open files', 128],
@@ -42,7 +42,7 @@ export async function verifierEnveloppePdf({ worker = false, lire = readFile } =
       ? await lireEntier(lire, point + '/memory.memsw.limit_in_bytes') === plafond &&
         await lireEntier(lire, point + '/memory.swappiness') === 0
       : await lireEntier(lire, point + '/memory.swap.max') === 0
-    if (plafond < 2_000_000_000 || plafond > plafondPreviewPdf || !sansSwap) throw refuser()
+    if (plafond < 1904 * mio || plafond > plafondPreviewPdf || !sansSwap) throw refuser()
     if (!worker) {
       const usage = await lireEntier(lire, point + (ver === 1 ? '/memory.usage_in_bytes' : '/memory.current'))
       if (usage > socleMax) throw refuser()
@@ -58,4 +58,12 @@ export async function verifierEnveloppePdf({ worker = false, lire = readFile } =
   } catch {
     throw refuser()
   }
+}
+
+export async function mesurerMemoirePdf() {
+  const appartenance = await readFile('/proc/self/cgroup', 'utf8')
+  const v1 = /^\d+:memory:/m.test(appartenance)
+  const [courant, pic] = v1 ? ['memory/memory.usage_in_bytes', 'memory/memory.max_usage_in_bytes']
+    : ['memory.current', 'memory.peak']
+  return { courant: await lireEntier(readFile, cgroup + courant), pic: await lireEntier(readFile, cgroup + pic) }
 }

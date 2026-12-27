@@ -53,7 +53,7 @@ export async function qualifierCodecsPreview(racine, { reduireConcurrence = fals
   const python = '/usr/bin/python3'
   const prefixePython = reduireConcurrence ? ['-I', '-B', fileURLToPath(new URL(
     '../../scripts/documents/borner-processus-pdf.py', import.meta.url
-  )), 'docx', python] : []
+  )), String(process.pid), 'docx', python] : []
   const ports = creerPortsValidationLocale({ sharp, python, prefixePython, relevés: {} })
   const image = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#446688' } }).png().toBuffer()
   if (!(await ports.decoderImage(image, { pixels: 16, dimension: 4 })) ||

@@ -77,7 +77,29 @@ while True: time.sleep(1)
         if parent.poll() is None:
             os.killpg(parent.pid, signal.SIGKILL)
             parent.wait(timeout=3)
-    print("NOYAU_OK heredite memoire cpu fichier delai descendants nettoyage")
+    arret_parent = essai("""
+import os, subprocess, sys
+worker = subprocess.Popen([sys.executable, '-I', '-B',
+    '/source/scripts/documents/borner-processus-pdf.py', str(os.getpid()), 'node',
+    '/usr/bin/node-22', '--jitless', '--max-old-space-size=96', '--v8-pool-size=1',
+    '-e', 'console.log(process.pid); setInterval(()=>{},1000)'], stdout=subprocess.PIPE)
+print(worker.stdout.readline().decode().strip(), flush=True)
+os._exit(0)
+""")
+    assert arret_parent.returncode == 0
+    pid_worker = int(arret_parent.stdout.strip())
+    for _ in range(50):
+        etat = pathlib.Path(f"/proc/{pid_worker}/stat")
+        try:
+            if etat.read_text().split(") ", 1)[1][0] == "Z":
+                break
+        except FileNotFoundError:
+            break
+        import time
+        time.sleep(0.02)
+    else:
+        raise AssertionError("worker actif apres disparition du parent")
+    print("NOYAU_OK mort-parent heredite memoire cpu fichier delai descendants nettoyage")
 
 
 if __name__ == "__main__":

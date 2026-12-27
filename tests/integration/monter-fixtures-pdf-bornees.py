@@ -1,4 +1,4 @@
-import hashlib, pathlib, subprocess, sys, tarfile
+import hashlib, os, pathlib, subprocess, sys, tarfile
 base=pathlib.Path('/tmp/runtime')
 for nom, destination, taille, sha in [
  ('paquet-webp160-qpdf-12.4.4-notices-local.tar.gz',base/'pdf',10634300,'9f1b54b4bd64e3bb3d3013ce8fb1d43a57352d0498ed6953a39de2101eeb2ae8'),
@@ -28,6 +28,6 @@ if pathlib.Path('/corpus/recette-deux-pages.pdf').is_file():
         'MALLOC_ARENA_MAX':'2', 'UV_THREADPOOL_SIZE':'1'
     }
     subprocess.run(['/usr/bin/python3','-I','-B','/source/scripts/documents/borner-processus-pdf.py',
-                    'node','/usr/bin/node-22','--jitless','--max-old-space-size=96','--max-semi-space-size=4',
+                    str(os.getpid()),'node','/usr/bin/node-22','--jitless','--max-old-space-size=96','--max-semi-space-size=4',
                     '--v8-pool-size=1','/source/tests/integration/verification-corpus-pdf-borne.mjs'],
                    env=environnement,check=True)

@@ -64,7 +64,7 @@ test('le profil refuse un autre montage, le swap, un socle haut et un plafond wo
     ['/sys/fs/cgroup/memory.max', '2147483648'],
     ['/sys/fs/cgroup/memory.swap.max', '0'],
     ['/sys/fs/cgroup/memory.current', '167772160'],
-    ['/proc/self/limits', ['Max address space 1207959552 1207959552 bytes',
+    ['/proc/self/limits', ['Max address space 1073741824 1073741824 bytes',
       'Max cpu time 30 30 seconds', 'Max file size 33554432 33554432 bytes',
       'Max open files 128 128 files', 'Max core file size 0 0 bytes'].join('\n')]
   ])
@@ -74,7 +74,7 @@ test('le profil refuse un autre montage, le swap, un socle haut et un plafond wo
   for (const [cle, valeur, worker] of [
     ['/proc/self/cgroup', '0::/autre', false],
     ['/sys/fs/cgroup/memory.swap.max', '1024', false],
-    ['/sys/fs/cgroup/memory.current', '202000000', false],
+    ['/sys/fs/cgroup/memory.current', '280000000', false],
     ['/proc/self/limits', 'Max address space unlimited unlimited bytes', true]
   ]) {
     const original = valeurs.get(cle)

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
-import { verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
+import { mesurerMemoirePdf, verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
 import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
 
 const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
@@ -21,7 +21,7 @@ function executer(echeance, env, programme, args, { maximum = 65_536, capturer =
   exiger(restant > 0, 'BUDGET_DUREE')
   return new Promise((ok, non) => {
     const [executable, parametres] = bornerProcessus
-      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, 'outil', programme, ...args]]
+      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, String(process.pid), 'outil', programme, ...args]]
       : [programme, args]
     const enfant = spawn(executable, parametres, { env, stdio: ['ignore', 'pipe', 'ignore'] })
     const blocs = []
@@ -173,12 +173,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [entree, essai] = args
   try {
     exiger(args.length <= 2, 'QUALIFICATION_LINUX_ARGUMENTS')
+    const points = enveloppeVercel ? { avantMoteur: await mesurerMemoirePdf() } : undefined
     if (verifierCodecs) {
       exiger(fixturePreview && bornerProcessus, 'QUALIFICATION_LINUX_ARGUMENTS')
       const { qualifierCodecsPreview } = await import('../../server/vercel/codecs-qualification.js')
       await qualifierCodecsPreview(resolve(dirname(entree), '../../../codec/node_modules'), { reduireConcurrence: true, enveloppeVercel })
     }
+    if (points && verifierCodecs) points.apresCodecs = await mesurerMemoirePdf()
     const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview, bornerProcessus, enveloppeVercel })
+    if (points) mesures.memoire = { ...points, apresMoteur: await mesurerMemoirePdf() }
     console.log(JSON.stringify(mesures))
   } catch (erreur) {
     const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
