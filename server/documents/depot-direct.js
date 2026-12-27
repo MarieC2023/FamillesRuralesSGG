@@ -36,7 +36,7 @@ export async function reserverDepotDirect(stockage, { horloge, plafonds, ...dema
     validUntil: exigerInstant(expiresAt)
   })
   exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
-  return { pathname, expiresAt, autorisation }
+  return { pathname: stockage.cheminTeleversement?.(pathname) ?? pathname, expiresAt, autorisation }
 }
 
 // Une notification authentifiée peut annoncer un objet. Seule la relecture à l’origine fait foi.

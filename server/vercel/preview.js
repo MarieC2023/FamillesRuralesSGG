@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { ouvrirStockageBlob } from '../documents/adaptateur-blob.js'
+import { creerOuvertureBlobFixture, ouvrirStockageBlob } from '../documents/adaptateur-blob.js'
 import { monterDocuments } from '../documents/montage.js'
 import { lireJournalComptes } from '../auth/journal.js'
 import { creerGelPostgres } from './gel.js'
@@ -13,6 +13,7 @@ const cron = '/api/maintenance/quotidienne'
 const retourDepot = '/api/documents/retour-depot-direct'
 const alertes = '/api/admin/notifications'
 const routeComposition = /^\/api\/admin\/(?:documents\/[^/]+\/composer-local(?:\/[^/]+\/\d+)?|apercu-visuel|apercu-alias)$/
+const ouvrirBlobFixture = creerOuvertureBlobFixture()
 const lecture = methode => methode === 'GET' || methode === 'HEAD'
 
 function evaluerOrigineCiblePreview(env, cible) {
@@ -73,9 +74,13 @@ export function origineBuildPreview(env, cible, configuration) {
 
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
-  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob = ouvrirStockageBlob, horloge, portsMaintenance }) {
+  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
+  const fixture = cible.fixtureBlob
+  if (fixture !== undefined && fixture !== 'connectee' && fixture !== 'secours') return () => repondre(404)
+  const blocageSecours = fixture === 'secours'
+  const ouvrirPortBlob = ouvrirBlob ?? (fixture ? ouvrirBlobFixture : ouvrirStockageBlob)
   let auth
   let gel
   const authentification = () => {
@@ -94,16 +99,26 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     }
   }
   const ouvrirStockage = async () => {
-    const port = await ouvrirBlob({
+    const port = await ouvrirPortBlob({
       environnement: 'recette', storeId: env.FR_BLOB_STORE_ID, token: env.BLOB_RECETTE_READ_WRITE_TOKEN
     })
+    if (fixture && port?.espaceBlobFixture !== true) throw new Error('CIBLE_BLOB_FIXTURE_REFUSEE')
+    if (blocageSecours) {
+      // Ne pas transmettre de capacité de mutation au lecteur de la seconde génération.
+      return {
+        modeCatalogue: 'lecture-seule',
+        lireCatalogue: port.lireCatalogue,
+        lireFichier: port.lireFichier,
+        lirePlageFichier: port.lirePlageFichier
+      }
+    }
     return { ...port, modeCatalogue: 'v3' }
   }
   const options = {
     origine, ouvrirStockage, horloge, revisionDeployee: env.FR_PREVIEW_SHA,
     identiteMaintenance: { environnement: 'recette', deploiementId: env.VERCEL_DEPLOYMENT_ID },
     ouvrirPoolMaintenance: () => options.chargerAuth().pool,
-    portsMaintenance: { ...portsMaintenance, ...creerTransportTestMaintenance(env) },
+    portsMaintenance: { ...portsMaintenance, ...(!fixture && creerTransportTestMaintenance(env)) },
     // Ce secret distinct sert à l’autorisation des opérations documentaires.
     cleSession: /^[a-f0-9]{64}$/.test(env.FR_DOCUMENT_SESSION_KEY) ? Buffer.from(env.FR_DOCUMENT_SESSION_KEY, 'hex') : undefined,
     chargerAuth: () => {
@@ -117,17 +132,20 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     validerFichier: validerFichier ?? (() => { throw new Error('VALIDATEUR_NON_QUALIFIE') }),
     exigerVisuel: true,
   }
-  const documents = monterDocuments({ ...options, actualiserAlertesEnLecture: true, depotsDirects, ouvrirComposition, deposerPdfLocal,
-    ...(cible.cron === true && ouvrirPurge && { secretCron: env.CRON_SECRET, ouvrirPurge }) })
+  const documents = blocageSecours ? null : monterDocuments({
+    ...options, actualiserAlertesEnLecture: true, depotsDirects, ouvrirComposition, deposerPdfLocal,
+    ...(!fixture && cible.cron === true && ouvrirPurge && { secretCron: env.CRON_SECRET, ouvrirPurge })
+  })
   const secours = monterDocuments({ ...options, lectureSeule: true })
   const cronAutorise = creerAutorisationCron({ origine, secret: env.CRON_SECRET })
   return async request => {
     const url = new URL(request.url)
     if (url.origin !== origine) return repondre(404)
     const chemin = url.pathname
+    if (blocageSecours) return routePublique.test(chemin) && lecture(request.method) ? secours(request) : repondre(404)
     if (chemin === cron) {
       // Le traitement existant contrôle son Bearer avant d’ouvrir ses ports.
-      return cible.cron === true && ouvrirPurge && cronAutorise(request)
+      return !fixture && cible.cron === true && ouvrirPurge && cronAutorise(request)
         ? admettre(() => documents(request)) : repondre(404)
     }
     if (chemin === retourDepot) {

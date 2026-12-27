@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { env } from 'node:process'
 import { BlobPreconditionFailedError, del, get, head, list, put } from '@vercel/blob'
 import { generateClientTokenFromReadWriteToken, handleUpload } from '@vercel/blob/client'
-import { ErreurDocumentaire, validerCatalogue } from './catalogue.js'
+import { catalogueVide, ErreurDocumentaire, validerCatalogue } from './catalogue.js'
 import { protegerOuvertureBlob } from './cible-blob.js'
 import { STORES_BLOB_APPROUVES } from './stores-blob-approuves.js'
 import { DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIRECT, typeDepotDirectValide, TYPES_FICHIER, uuidValide } from './referentiel.js'
@@ -11,6 +11,8 @@ import { DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX, OCTETS_MAX_DIREC
 const CATALOGUE = 'catalogue/v1.json'
 const PREFIXE_FICHIERS = 'fichiers/'
 const MAX_CATALOGUE = 4_000_000
+const PREFIXE_QUALIFICATION = 'qualification/blob-secours-20261227/'
+const sdkBlob = { get, put, head, list, del, generateClientTokenFromReadWriteToken, handleUpload }
 
 function exiger(condition, code) {
   if (!condition) throw new ErreurDocumentaire(code)
@@ -24,9 +26,9 @@ function verifierETag(etag) {
   exiger(typeof etag === 'string' && /^"[!#-~]+"$/.test(etag), 'ETAG_BLOB_INVALIDE')
 }
 
-function verifierMutationSansRejeu() {
+function verifierMutationSansRejeu(environnementSdk) {
   // SDK 2.4.0 relance sinon les mutations au niveau transport, avant leur réconciliation métier.
-  exiger(env.VERCEL_BLOB_RETRIES === '0', 'POLITIQUE_REJEU_BLOB_INVALIDE')
+  exiger(environnementSdk.VERCEL_BLOB_RETRIES === '0', 'POLITIQUE_REJEU_BLOB_INVALIDE')
 }
 
 async function lireOctets(stream, limite) {
@@ -49,14 +51,23 @@ async function lireOctets(stream, limite) {
   }
 }
 
-function construireStockage({ token, access, storeId }) {
+function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkBlob, environnementSdk = env) {
+  const physique = pathname => prefixe + pathname
+  const fichierLogique = pathname => {
+    exiger(typeof pathname === 'string' && pathname.startsWith(prefixe), 'CHEMIN_FICHIER_INVALIDE')
+    const fichier = pathname.slice(prefixe.length)
+    verifierFichier(fichier)
+    return fichier
+  }
+  const verifierEcriture = () => verifierMutationSansRejeu(environnementSdk)
   const options = () => ({ token, abortSignal: AbortSignal.timeout(4000) })
   const origine = 'https://' + storeId.toLowerCase() + '.private.blob.vercel-storage.com'
 
-  async function lire(pathname, headers) {
+  async function lire(chemin, headers) {
+    const pathname = physique(chemin)
     let reponse
     try {
-      reponse = await get(pathname, { ...options(), access, useCache: false, ...(headers ? { headers } : {}) })
+      reponse = await sdk.get(pathname, { ...options(), access, useCache: false, ...(headers ? { headers } : {}) })
     } catch {
       throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
     }
@@ -69,10 +80,11 @@ function construireStockage({ token, access, storeId }) {
     return reponse
   }
 
-  async function ecrire(pathname, octets, contentType, conditions) {
-    verifierMutationSansRejeu()
+  async function ecrire(chemin, octets, contentType, conditions) {
+    verifierEcriture()
+    const pathname = physique(chemin)
     try {
-      const resultat = await put(pathname, octets, {
+      const resultat = await sdk.put(pathname, octets, {
         ...options(), access, contentType, addRandomSuffix: false, ...conditions
       })
       exiger(resultat.pathname === pathname && resultat.url === origine + '/' + pathname, 'REPONSE_BLOB_INVALIDE')
@@ -87,10 +99,11 @@ function construireStockage({ token, access, storeId }) {
     }
   }
 
-  async function releverDate(pathname, blob) {
+  async function releverDate(chemin, blob) {
+    const pathname = physique(chemin)
     let meta
     try {
-      meta = await head(pathname, options())
+      meta = await sdk.head(pathname, options())
     } catch {
       throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
     }
@@ -99,7 +112,25 @@ function construireStockage({ token, access, storeId }) {
     return meta.uploadedAt.toISOString()
   }
 
+  function serialiserCatalogue(catalogue) {
+    const octets = Buffer.from(JSON.stringify(validerCatalogue(catalogue)))
+    exiger(octets.length <= MAX_CATALOGUE, 'CATALOGUE_TROP_VOLUMINEUX')
+    return octets
+  }
+
   return {
+    ...(prefixe && {
+      espaceBlobFixture: true,
+      cheminTeleversement(pathname) {
+        verifierFichier(pathname)
+        return physique(pathname)
+      },
+      initialiserCatalogueFixture(maintenant) {
+        // Amorçage vide et ponctuel. Aucun catalogue externe n'est accepté.
+        const catalogue = { ...catalogueVide(maintenant), schemaVersion: 3 }
+        return ecrire(CATALOGUE, serialiserCatalogue(catalogue), 'application/json', { allowOverwrite: false })
+      }
+    }),
     async emettreAutorisationDepotDirect({ pathname, operationId, access, allowedContentTypes, maximumSizeInBytes, validUntil,
       addRandomSuffix, allowOverwrite }, callbackUrl) {
       verifierFichier(pathname)
@@ -116,8 +147,8 @@ function construireStockage({ token, access, storeId }) {
           retour.pathname === '/api/documents/retour-depot-direct', 'RETOUR_DEPOT_REFUSE')
         onUploadCompleted = { callbackUrl: retour.href, tokenPayload: operationId }
       }
-      return generateClientTokenFromReadWriteToken({
-        token, pathname, allowedContentTypes, maximumSizeInBytes, validUntil, addRandomSuffix, allowOverwrite,
+      return sdk.generateClientTokenFromReadWriteToken({
+        token, pathname: physique(pathname), allowedContentTypes, maximumSizeInBytes, validUntil, addRandomSuffix, allowOverwrite,
         ...(onUploadCompleted ? { onUploadCompleted } : {})
       })
     },
@@ -126,13 +157,13 @@ function construireStockage({ token, access, storeId }) {
           !/^[a-f0-9]{64}$/i.test(request.headers.get('x-vercel-signature') ?? '')) return null
       let notification
       try {
-        await handleUpload({
+        await sdk.handleUpload({
           token, request, body,
           onBeforeGenerateToken: () => { throw new ErreurDocumentaire('RETOUR_DEPOT_REFUSE') },
           onUploadCompleted({ blob, tokenPayload }) {
-            verifierFichier(blob?.pathname)
-            exiger(blob.url === origine + '/' + blob.pathname && uuidValide(tokenPayload), 'RETOUR_DEPOT_REFUSE')
-            notification = { pathname: blob.pathname, operationId: tokenPayload }
+            const pathname = fichierLogique(blob?.pathname)
+            exiger(blob.url === origine + '/' + physique(pathname) && uuidValide(tokenPayload), 'RETOUR_DEPOT_REFUSE')
+            notification = { pathname, operationId: tokenPayload }
           }
         })
       } catch {
@@ -165,9 +196,7 @@ function construireStockage({ token, access, storeId }) {
     },
     async ecrireCatalogue(catalogue, { ifMatch } = {}) {
       verifierETag(ifMatch)
-      const octets = Buffer.from(JSON.stringify(validerCatalogue(catalogue)))
-      exiger(octets.length <= MAX_CATALOGUE, 'CATALOGUE_TROP_VOLUMINEUX')
-      return ecrire(CATALOGUE, octets, 'application/json', { allowOverwrite: true, ifMatch })
+      return ecrire(CATALOGUE, serialiserCatalogue(catalogue), 'application/json', { allowOverwrite: true, ifMatch })
     },
     // Les octets de ce port ont déjà été validés par le futur appelant autorisé.
     async deposerFichier(pathname, octetsValides, mediaType) {
@@ -228,9 +257,9 @@ function construireStockage({ token, access, storeId }) {
       exiger(prefixe === PREFIXE_FICHIERS && Number.isSafeInteger(limite) && limite > 0 && limite <= 1000 &&
         (curseur === null || typeof curseur === 'string' && curseur.length > 0), 'PAGE_STOCKAGE_INVALIDE')
       try {
-        const resultat = await list({ ...options(), prefix: prefixe, limit: limite, cursor: curseur ?? undefined })
+        const resultat = await sdk.list({ ...options(), prefix: physique(prefixe), limit: limite, cursor: curseur ?? undefined })
         return {
-          objets: resultat.blobs.map(({ pathname, etag, uploadedAt }) => ({ pathname, etag, createdAt: uploadedAt.toISOString() })),
+          objets: resultat.blobs.map(({ pathname, etag, uploadedAt }) => ({ pathname: fichierLogique(pathname), etag, createdAt: uploadedAt.toISOString() })),
           suivant: resultat.hasMore ? resultat.cursor : null
         }
       } catch {
@@ -240,9 +269,9 @@ function construireStockage({ token, access, storeId }) {
     async supprimerFichier(pathname, { ifMatch } = {}) {
       verifierFichier(pathname)
       verifierETag(ifMatch)
-      verifierMutationSansRejeu()
+      verifierEcriture()
       try {
-        await del(origine + '/' + pathname, { ...options(), ifMatch })
+        await sdk.del(origine + '/' + physique(pathname), { ...options(), ifMatch })
       } catch (erreur) {
         if (erreur instanceof BlobPreconditionFailedError) throw new ErreurDocumentaire('OBJET_MODIFIE')
         // L’accusé peut avoir été perdu. Seule la relecture ci-dessous tranche l’absence.
@@ -263,3 +292,10 @@ function construireStockage({ token, access, storeId }) {
 }
 
 export const ouvrirStockageBlob = protegerOuvertureBlob(STORES_BLOB_APPROUVES, construireStockage)
+
+export function creerOuvertureBlobFixture(sdk = sdkBlob, environnementSdk = env) {
+  return protegerOuvertureBlob(STORES_BLOB_APPROUVES, options => {
+    verifierMutationSansRejeu(environnementSdk)
+    return construireStockage(options, PREFIXE_QUALIFICATION, sdk, environnementSdk)
+  }, environnementSdk)
+}

@@ -125,16 +125,22 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   if (base.routes) {
     const { git, ...configEffective } = base
     assert.deepEqual(configEffective, overlay)
-    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false } })
+    assert.deepEqual(git, { deploymentEnabled: {
+      'feature/qualification-distante-20261222': false,
+      'feature/qualification-blob-secours-isoles': false,
+      'feature/qualification-secours-isolee': false
+    } })
   } else {
     assert.equal(base.functions, undefined)
   }
   const { routes, functions, crons } = overlay
   assert.equal(crons, undefined)
-  assert.equal(routes[0].dest, '/api/__document-historique/$1')
+  assert.equal(routes[0].dest, '/api/index?__peri_path=/api/__document-historique/$1')
   assert(new RegExp('^' + routes[0].src + '$').test('/docs/DossierInscription.pdf'))
-  assert.equal(routes[1].handle, 'filesystem')
-  const spa = new RegExp('^' + routes[2].src + '$')
+  assert.equal(routes[1].status, 404)
+  assert.equal(routes[2].dest, '/api/index?__peri_path=$1')
+  assert.equal(routes[3].handle, 'filesystem')
+  const spa = new RegExp('^' + routes[4].src + '$')
   for (const chemin of ['/api', '/api/inconnue', '/docs', '/docs/DossierInscription.pdf', '/assets', '/assets/kevin.webp']) assert(!spa.test(chemin))
   for (const chemin of ['/', '/AccueilDeLoisirs', '/route-inconnue']) assert(spa.test(chemin))
   assert.equal(functions['api/*.js'].maxDuration, 60)

@@ -28,7 +28,9 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "feature/qualification-distante-20261222": false
+      "feature/qualification-distante-20261222": false,
+      "feature/qualification-blob-secours-isoles": false,
+      "feature/qualification-secours-isolee": false
     }
   }
 }
