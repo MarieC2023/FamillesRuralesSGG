@@ -6,11 +6,7 @@ import { preparerPortsPdfPreview } from '../server/vercel/pdf-preview.js'
 import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
 import { cibleApprouvee, cibleQualification, portsApprouves } from '../server/vercel/cible-approuvee.js'
 
-import { join } from 'node:path'
-import { qualifierCodecsPreview } from '../server/vercel/codecs-qualification.js'
 import { cheminSondeHttp, creerQualificationPreview } from '../server/vercel/preview-qualification.js'
-import { racinePaquetPdfPreview, verifierPaquetPdfPreview } from '../server/vercel/paquet-qualification-pdf.js'
-import { creerRouteMesurePdfPreview } from '../scripts/documents/route-mesure-pdf-preview.mjs'
 import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
 
 const env = process.env
@@ -19,17 +15,8 @@ const signalerRefus = env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF 
 const qualification = env.FR_PREVIEW_MODE === 'qualification'
 const origine = originePreview(env, qualification ? cibleQualification : cibleApprouvee)
 const traiterQualification = qualification && creerQualificationPreview({
-  env, cible: cibleQualification, signalerRefus,
+  env, cible: cibleQualification, portee: 'hors-pdf', signalerRefus,
   signalerCorps: signalerRefus && (etat => console.warn('PERI_PREVIEW_CORPS', JSON.stringify(etat))),
-  async mesurer(request, { maintenant, expiration }) {
-    if (new URL(request.url).pathname.endsWith('/court')) {
-      await qualifierCodecsPreview(join(racinePaquetPdfPreview, '..', 'codec', 'node_modules'))
-    }
-    return creerRouteMesurePdfPreview({
-      origine, sha: env.FR_PREVIEW_SHA, ouverture: maintenant, fermeture: expiration,
-      dossier: join(racinePaquetPdfPreview, 'paquet'), verifierArtefact: () => verifierPaquetPdfPreview(), environnement: env
-    })(request)
-  },
   async lireBlob() {
     if (env.VERCEL_BLOB_RETRIES !== '0') throw new Error('POLITIQUE_REJEU_BLOB_INVALIDE')
     const port = ouvrirStockageBlob({

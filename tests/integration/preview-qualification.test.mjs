@@ -286,3 +286,44 @@ test('la fin de lecture ne dépend pas de la fermeture du côté inscriptible du
     } finally { req.destroy() }
   }
 })
+
+test('les tickets PDF ne permettent d’atteindre ni le port principal ni Blob sur le port dédié', async () => {
+  let mesures = 0
+  let lectures = 0
+  const ports = { env, cible: cibleQualification, horloge: () => maintenant,
+    async mesurer() { mesures++; return new Response(null, { status: 204 }) },
+    async lireBlob() { lectures++ } }
+  const pdf = creerQualificationPreview({ ...ports, portee: 'pdf' })
+  const principal = creerQualificationPreview({ ...ports, portee: 'hors-pdf' })
+  assert.equal((await principal(requete('court', signer('court')))).status, 404)
+  assert.equal((await pdf(requete('blob', signer('blob')))).status, 404)
+  assert.equal((await pdf(requete('court', signer('blob')))).status, 404)
+  assert.equal((await pdf(requete('court', signer('court')))).status, 204)
+  assert.equal((await principal(requete('blob', signer('blob')))).status, 200)
+  assert.deepEqual([mesures, lectures], [1, 1])
+})
+
+test('le port PDF réserve un seul traitement par instance avant effet natif', async () => {
+  let liberer
+  let entrer
+  let appels = 0
+  const entree = new Promise(ok => { entrer = ok })
+  const attente = new Promise(ok => { liberer = ok })
+  const pdf = creerQualificationPreview({ env, cible: cibleQualification, portee: 'pdf', horloge: () => maintenant,
+    async mesurer() {
+      appels++
+      entrer()
+      await attente
+      return new Response(null, { status: 204 })
+    }
+  })
+  const premier = pdf(requete('court', signer('court')))
+  await entree
+  try {
+    assert.equal((await pdf(requete('distinct', signer('distinct')))).status, 409)
+    assert.equal(appels, 1)
+  } finally { liberer() }
+  assert.equal((await premier).status, 204)
+  assert.equal((await pdf(requete('distinct', signer('distinct')))).status, 204)
+  assert.equal(appels, 2)
+})

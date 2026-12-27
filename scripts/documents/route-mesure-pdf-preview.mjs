@@ -1,5 +1,8 @@
+import process from 'node:process'
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const fixtures = Object.freeze({
@@ -10,20 +13,46 @@ const fixtures = Object.freeze({
 })
 const script = fileURLToPath(new URL('./qualifier-pdf-linux.mjs', import.meta.url))
 
-async function lancerMesure({ dossier, fichier, essai }) {
+const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
+
+export async function lancerMesure({ dossier, fichier, essai, bornerProcessus = false, verifierCodecs = false }) {
   const args = [script, resolve(dossier, 'fixtures', fichier)]
   if (essai) args.push(essai)
   args.push('--fixture-preview')
+  if (verifierCodecs) args.push('--codecs-preview')
+  if (bornerProcessus) args.push('--processus-bornes')
+  const espace = bornerProcessus ? await mkdtemp(join(tmpdir(), 'fr-mesure-pdf-job-')) : undefined
+  try {
+    return await executerMesure(dossier, args, essai, bornerProcessus, espace)
+  } finally {
+    if (espace) await rm(espace, { recursive: true, force: true })
+  }
+}
+
+function executerMesure(dossier, args, essai, bornerProcessus, espace) {
   return new Promise((ok, non) => {
-    const enfant = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'],
+    const [executable, parametres] = bornerProcessus
+      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, 'node', process.execPath, '--jitless', '--max-old-space-size=96', '--max-semi-space-size=4', '--v8-pool-size=1', ...args]]
+      : [process.execPath, args]
+    const enfant = spawn(executable, parametres, { detached: bornerProcessus, stdio: ['ignore', 'pipe', 'pipe'],
       env: { PATH: resolve(dossier, 'bin'), LD_LIBRARY_PATH: resolve(dossier, 'lib'),
-        FONTCONFIG_PATH: resolve(dossier, 'etc', 'fonts'), LC_ALL: 'C' } })
+        FONTCONFIG_PATH: resolve(dossier, 'etc', 'fonts'), LC_ALL: 'C',
+        UV_THREADPOOL_SIZE: '1', MALLOC_ARENA_MAX: '2', ...(espace ? { TMPDIR: espace } : {}) } })
     let sortie = ''
     let diagnostic = ''
     let interrompu = false
+    const arreter = () => {
+      if (!bornerProcessus || !enfant.pid) {
+        enfant.kill('SIGKILL')
+        return
+      }
+      try { process.kill(-enfant.pid, 'SIGKILL') } catch (erreur) {
+        if (erreur.code !== 'ESRCH') enfant.kill('SIGKILL')
+      }
+    }
     const delai = setTimeout(() => {
       interrompu = true
-      enfant.kill('SIGKILL')
+      arreter()
     }, 54_000)
     enfant.stdout.setEncoding('utf8')
     enfant.stdout.on('data', bloc => {
@@ -31,18 +60,30 @@ async function lancerMesure({ dossier, fichier, essai }) {
       sortie += bloc
       if (sortie.length > 8192) {
         interrompu = true
-        enfant.kill('SIGKILL')
+        arreter()
       }
     })
     enfant.stderr.setEncoding('utf8')
-    enfant.stderr.on('data', bloc => { diagnostic = (diagnostic + bloc).slice(0, 64) })
+    enfant.stderr.on('data', bloc => { diagnostic = (diagnostic + bloc).slice(-256) })
     enfant.once('error', () => { clearTimeout(delai); non(new Error('MESURE_INDISPONIBLE')) })
     enfant.once('close', code => {
       clearTimeout(delai)
-      if (!interrompu && code === 1 && essai === 'temps' && diagnostic.trim() === 'BUDGET_DUREE') {
+      if (bornerProcessus && enfant.pid) {
+        try {
+          process.kill(-enfant.pid, 'SIGKILL')
+          interrompu = true
+        } catch (erreur) {
+          if (erreur.code !== 'ESRCH') interrompu = true
+        }
+      }
+      const motif = diagnostic.trim().split(/\r?\n/).at(-1)
+      if (!interrompu && code === 1 && essai === 'temps' && motif === 'BUDGET_DUREE') {
         return ok({ arret: 'BUDGET_DUREE' })
       }
-      if (interrompu || code !== 0) return non(new Error('MESURE_INCOMPLETE'))
+      if (interrompu || code !== 0) {
+        const cause = !interrompu && /^[A-Z_]{1,63}$/.test(motif) ? motif : 'MESURE_INCOMPLETE'
+        return non(new Error(cause))
+      }
       try { ok(JSON.parse(sortie)) } catch { non(new Error('MESURE_INCOMPLETE')) }
     })
   })
@@ -79,7 +120,10 @@ export function creerRouteMesurePdfPreview({ origine, sha, ouverture, fermeture,
       if (!Number.isSafeInteger(mesures?.picCgroupOctets) || mesures.picCgroupOctets <= 0 ||
           mesures.picCgroupOctets > 512 * 1024 * 1024) return repondre(503, 'PIC_AGREGE_NON_ATTESTE')
       return repondre(200, 'MESURE_OK', mesures)
-    } catch { return repondre(503, 'MESURE_ECHOUEE') }
+    } catch (erreur) {
+      return repondre(503, erreur?.message === 'ISOLATION_MEMOIRE_REQUISE'
+        ? 'ISOLATION_MEMOIRE_REQUISE' : 'MESURE_ECHOUEE')
+    }
     finally { occupee = false }
   }
 }

@@ -3,7 +3,7 @@ import process from 'node:process'
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { creerPortsValidationLocale } from '../../scripts/documents/ports-validation-locale.mjs'
 
 const empreinteCodec = '9f96e1cde9629b46c9aebebbbafa5aa73fa6cad2250f227458c82492e6eaeb68'
@@ -32,7 +32,7 @@ export async function verifierCodecPreview(racine) {
   return octets
 }
 
-export async function qualifierCodecsPreview(racine) {
+export async function qualifierCodecsPreview(racine, { reduireConcurrence = false } = {}) {
   if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('ABI_CODEC_PREVIEW_REFUSE')
   const plafond = await readFile('/sys/fs/cgroup/memory.max', 'utf8')
     .catch(() => readFile('/sys/fs/cgroup/memory/memory.limit_in_bytes', 'utf8'))
@@ -40,7 +40,15 @@ export async function qualifierCodecsPreview(racine) {
   await verifierCodecPreview(racine)
   const { default: sharp } = await import(pathToFileURL(join(racine, 'sharp/dist/index.cjs')).href)
   if (sharp.versions.sharp !== '0.35.6' || sharp.versions.vips !== '8.18.8') throw new Error('ABI_CODEC_PREVIEW_REFUSE')
-  const ports = creerPortsValidationLocale({ sharp, python: '/usr/bin/python3', relevés: {} })
+  if (reduireConcurrence) {
+    sharp.concurrency(1)
+    sharp.cache(false)
+  }
+  const python = '/usr/bin/python3'
+  const prefixePython = reduireConcurrence ? ['-I', '-B', fileURLToPath(new URL(
+    '../../scripts/documents/borner-processus-pdf.py', import.meta.url
+  )), 'docx', python] : []
+  const ports = creerPortsValidationLocale({ sharp, python, prefixePython, relevés: {} })
   const image = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#446688' } }).png().toBuffer()
   if (!(await ports.decoderImage(image, { pixels: 16, dimension: 4 })) ||
       !(await ports.inspecterDocx(docx)) || await ports.inspecterDocx(docx.subarray(0, 100))) {

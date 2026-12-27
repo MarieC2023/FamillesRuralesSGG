@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { readdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { verifierCodecPreview } from '../../server/vercel/codecs-qualification.js'
+import { verifierPaquetPdfPreview } from '../../server/vercel/paquet-qualification-pdf.js'
+import { tmpdir } from 'node:os'
+import { lancerMesure } from '../../scripts/documents/route-mesure-pdf-preview.mjs'
+
+const dossier = process.argv[2]
+assert(dossier)
+const paquet = await verifierPaquetPdfPreview(dirname(dossier))
+const codec = await verifierCodecPreview(join(dirname(dirname(dossier)), 'codec/node_modules'))
+console.log(JSON.stringify({ paquet, codec, totalNatif: paquet.octets + codec }))
+if (process.argv[3] === '--refus-cgroup') {
+  await assert.rejects(lancerMesure({ dossier, fichier: 'annexe-synthetique.pdf',
+    bornerProcessus: true, verifierCodecs: true }), /ISOLATION_MEMOIRE_REQUISE/)
+  console.log('REFUS_CGROUP_OK')
+  process.exit(0)
+}
+const fichiers = () => readdir(tmpdir()).then(noms => noms.filter(nom => nom.startsWith('fr-mesure-pdf-')).sort())
+const avant = await fichiers()
+try {
+  const mesure = await lancerMesure({ dossier, fichier: 'annexe-synthetique.pdf',
+    bornerProcessus: true, verifierCodecs: true })
+  assert.equal(mesure.sorties.length, 1)
+  assert(mesure.picCgroupOctets > 0 && mesure.picCgroupOctets <= 512 * 1024 * 1024)
+  console.log(JSON.stringify({ cas: 'court', page: mesure.sorties[0], pic: mesure.picCgroupOctets }))
+  for (const [fichier, pages] of [['pages-distinctes.pdf', 4], ['programme-synthetique-152.pdf', 4]]) {
+    const resultat = await lancerMesure({ dossier, fichier, bornerProcessus: true })
+    assert.equal(resultat.sorties.length, pages)
+    assert(resultat.picCgroupOctets > 0 && resultat.picCgroupOctets <= 512 * 1024 * 1024)
+    console.log(JSON.stringify({ cas: fichier, pages, pic: resultat.picCgroupOctets }))
+  }
+  const duree = await lancerMesure({ dossier, fichier: 'pages-distinctes.pdf', essai: 'temps', bornerProcessus: true })
+  assert.deepEqual(duree, { arret: 'BUDGET_DUREE' })
+} finally {
+  assert.deepEqual(await fichiers(), avant)
+}

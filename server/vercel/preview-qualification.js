@@ -14,7 +14,7 @@ export function messageQualificationPreview({ deploiement, origine, sha, action,
   return JSON.stringify(['peri-preview-qualification-v1', deploiement, origine, sha, action, expiration])
 }
 
-export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
+export function creerQualificationPreview({ env, cible, mesurer, lireBlob, portee = 'toutes', horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
   const refuser = code => {
     signalerRefus(code)
     return repondre(404, 'INTROUVABLE')
@@ -45,9 +45,12 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
       ? (url.pathname === cheminSondeHttp ? actionSondeHttp : null)
       : /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
       (url.pathname === '/api/qualification/blob' ? 'blob' : null)
-    if (!action || url.origin !== origine || url.search || request.method !== 'POST' ||
+    const actionAutorisee = action && (portee === 'toutes' ||
+      (portee === 'pdf' && actionsPdf.has(action)) ||
+      (portee === 'hors-pdf' && !actionsPdf.has(action)))
+    if (!actionAutorisee || url.origin !== origine || url.search || request.method !== 'POST' ||
         request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') !== 'same-origin') {
-      const code = !action ? 'ACTION' : url.origin !== origine ? 'URL_ORIGINE'
+      const code = !actionAutorisee ? 'ACTION' : url.origin !== origine ? 'URL_ORIGINE'
         : url.search ? 'QUERY' : request.method !== 'POST' ? 'METHODE'
         : request.headers.get('origin') !== origine ? 'ENTETE_ORIGIN' : 'SITE_REQUETE'
       return refuser(code)

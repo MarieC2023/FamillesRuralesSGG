@@ -4,21 +4,25 @@ import { createReadStream } from 'node:fs'
 import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
 import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
 
+const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
 const bornesQpdf = ['--global', '--parser-max-nesting=64', '--parser-max-container-size=5000', '--max-stream-filters=8', '--']
 
 function exiger(condition, code) {
   if (!condition) throw Error(code)
 }
 
-function executer(echeance, env, programme, args, { maximum = 65_536, capturer = false, attendu = 0, budget = 'BUDGET_SORTIE' } = {}) {
+function executer(echeance, env, programme, args, { maximum = 65_536, capturer = false, attendu = 0, budget = 'BUDGET_SORTIE', bornerProcessus = false } = {}) {
   const restant = Math.min(echeance - performance.now(), 25_000)
   exiger(restant > 0, 'BUDGET_DUREE')
   return new Promise((ok, non) => {
-    const enfant = spawn(programme,args,{ env, stdio:['ignore','pipe','ignore'] })
+    const [executable, parametres] = bornerProcessus
+      ? ['/usr/bin/python3', ['-I', '-B', lanceurBorne, 'outil', programme, ...args]]
+      : [programme, args]
+    const enfant = spawn(executable, parametres, { env, stdio: ['ignore', 'pipe', 'ignore'] })
     const blocs = []
     let octets = 0
     let arret
@@ -54,7 +58,7 @@ async function lireCompteurCgroup(chemins) {
 }
 
 export async function analyserPdfLinux(entree, { essai, fixturePreview = false, validerSeulement = false,
-  retournerDerives = false, profilComposition = false, environnement = process.env } = {}) {
+  retournerDerives = false, profilComposition = false, bornerProcessus = false, environnement = process.env } = {}) {
   exiger(process.platform === 'linux' && typeof entree === 'string' && entree.length > 0 &&
     [undefined, 'flux', 'volume', 'temps'].includes(essai), 'QUALIFICATION_LINUX_ARGUMENTS')
   const fichier = resolve(entree)
@@ -64,7 +68,7 @@ export async function analyserPdfLinux(entree, { essai, fixturePreview = false, 
     pixels:24_000_000, dimension:6000 }
   const debut = performance.now()
   const echeance = debut + (essai === 'temps' ? 1 : 50_000)
-  const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, options)
+  const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, { ...options, bornerProcessus })
   const plafondMemoire = await lireCompteurCgroup(['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'])
   exiger(plafondMemoire > 0 && plafondMemoire <= 512 * 1024 * 1024, 'ISOLATION_MEMOIRE_REQUISE')
   const source = await stat(fichier)
@@ -152,12 +156,21 @@ export async function analyserPdfLinux(entree, { essai, fixturePreview = false, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2)
+  const bornerProcessus = args.at(-1) === '--processus-bornes'
+  if (bornerProcessus) args.pop()
+  const verifierCodecs = args.at(-1) === '--codecs-preview'
+  if (verifierCodecs) args.pop()
   const fixturePreview = args.at(-1) === '--fixture-preview'
   if (fixturePreview) args.pop()
   const [entree, essai] = args
   try {
     exiger(args.length <= 2, 'QUALIFICATION_LINUX_ARGUMENTS')
-    const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview })
+    if (verifierCodecs) {
+      exiger(fixturePreview && bornerProcessus, 'QUALIFICATION_LINUX_ARGUMENTS')
+      const { qualifierCodecsPreview } = await import('../../server/vercel/codecs-qualification.js')
+      await qualifierCodecsPreview(resolve(dirname(entree), '../../../codec/node_modules'), { reduireConcurrence: true })
+    }
+    const { mesures } = await analyserPdfLinux(entree, { essai, fixturePreview, bornerProcessus })
     console.log(JSON.stringify(mesures))
   } catch (erreur) {
     const code = /^[A-Z_]+$/.test(erreur.message) ? erreur.message : 'QUALIFICATION_ECHOUEE'
