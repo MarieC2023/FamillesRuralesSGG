@@ -206,6 +206,23 @@ test('Équipe, maintenance et secours connecté sur le même état PostgreSQL je
   assert(historiqueInitial.every(({ prenom, fonction, citation, visible }, rang) =>
     prenom === sources[rang].prenom && fonction === sources[rang].fonction &&
     (citation ?? '') === sources[rang].presentation && visible), 'Reprise fidèle et ordonnée des fiches')
+  await t.test('les huit fiches initialisées et leurs portraits sont diffusés dans le même ordre', async () => {
+    assert.equal(sources.length, 8)
+    const { membres } = await lire(publicEquipe)
+    assert.deepEqual(membres.map(({ prenom, fonction, citation }) => [prenom, fonction, citation ?? '']),
+      sources.map(({ prenom, fonction, presentation }) => [prenom, fonction, presentation]))
+    assert.equal(new Set(membres.map(membre => membre.photo)).size, sources.length)
+    for (const membre of membres) {
+      assert.deepEqual(Object.keys(membre).sort(), ['citation', 'fonction', 'id', 'photo', 'prenom'])
+      assert.match(membre.photo, /^\/api\/documents\/equipe\/[^/]+\/photo\/[^/]+$/)
+      const reponse = await requete(membre.photo)
+      assert.equal(reponse.status, 200)
+      assert.equal(reponse.headers.get('content-type'), 'image/webp')
+      const octets = Buffer.from(await reponse.arrayBuffer())
+      assert.equal(octets.subarray(0, 4).toString('ascii'), 'RIFF')
+      assert.equal(octets.subarray(8, 12).toString('ascii'), 'WEBP')
+    }
+  })
   for (const { id, version, prenom, fonction, citation } of historiqueInitial) {
     await ecrire({ action: 'modifier', id, version, prenom, fonction, citation, visible: false }, direction)
   }
