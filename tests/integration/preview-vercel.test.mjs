@@ -125,11 +125,7 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   if (base.routes) {
     const { git, ...configEffective } = base
     assert.deepEqual(configEffective, overlay)
-    assert.deepEqual(git, { deploymentEnabled: {
-      'feature/qualification-distante-20261222': false,
-      'feature/qualification-blob-secours-isoles': false,
-      'feature/qualification-secours-isolee': false
-    } })
+    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false, 'feature/qualification-blob-secours-isoles': false, 'feature/qualification-secours-isolee': false, 'feature/livraison-consolidee-20261228': false } })
   } else {
     assert.equal(base.functions, undefined)
   }
@@ -137,11 +133,50 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   assert.equal(crons, undefined)
   assert.equal(routes[0].dest, '/api/index?__peri_path=/api/__document-historique/$1')
   assert(new RegExp('^' + routes[0].src + '$').test('/docs/DossierInscription.pdf'))
-  assert.equal(routes[1].status, 404)
-  assert.equal(routes[2].dest, '/api/index?__peri_path=$1')
-  assert.equal(routes[3].handle, 'filesystem')
-  const spa = new RegExp('^' + routes[4].src + '$')
+  assert.equal(routes[2].dest, '/api/pdf-runtime?__peri_path=$1')
+  assert.equal(routes[4].handle, 'filesystem')
+  const spa = new RegExp('^' + routes[5].src + '$')
   for (const chemin of ['/api', '/api/inconnue', '/docs', '/docs/DossierInscription.pdf', '/assets', '/assets/kevin.webp']) assert(!spa.test(chemin))
   for (const chemin of ['/', '/AccueilDeLoisirs', '/route-inconnue']) assert(spa.test(chemin))
-  assert.equal(functions['api/*.js'].maxDuration, 60)
+  assert.equal(functions['api/index.js'].includeFiles, undefined)
+  assert.equal(functions['api/pdf-runtime.js'].maxDuration, 60)
+})
+
+test('les modes de qualification restent fermés sur la livraison, develop et la production', async () => {
+  const { diagnostiquerPreparationPreview } = await import('../../scripts/recette/marquer-preview.mjs')
+  const { choisirCiblePreview, cibleCapacitePdf, cibleQualification } = await import('../../server/vercel/cible-approuvee.js')
+  const modes = [
+    { FR_PREVIEW_MODE: 'qualification' },
+    { FR_PREVIEW_MODE: 'qualification', FR_PREVIEW_HTTP_ONLY: '1' },
+    { FR_PREVIEW_MODE: 'qualification', FR_PREVIEW_PDF_PROFILE: 'processus-v1' },
+    { FR_PREVIEW_MODE: 'qualification', FR_PREVIEW_PDF_PROFILE: 'processus-v1', FR_PREVIEW_PDF_CAPACITY_ONLY: '1' },
+    { FR_PREVIEW_MODE: 'qualification-blob-secours' },
+  ]
+  const base = {
+    ...env, VERCEL_TARGET_ENV: 'preview', VERCEL_PROJECT_ID: cibleQualification.identiteVercel.projet,
+    VERCEL_GIT_PROVIDER: 'github', VERCEL_GIT_REPO_OWNER: 'mariec2023', VERCEL_GIT_REPO_SLUG: 'famillesruralessgg',
+    VERCEL_PROJECT_PRODUCTION_URL: cibleQualification.identiteVercel.production,
+    VERCEL_BRANCH_URL: 'peri-git-qualification.vercel.app',
+  }
+  const refusPort = () => assert.fail('Port ouvert pour une cible non autorisée')
+  for (const mode of modes) {
+    for (const branche of ['feature/livraison-consolidee-20261228', 'develop', 'main']) {
+      const configuration = { ...base, ...mode, VERCEL_GIT_COMMIT_REF: branche }
+      assert.equal(diagnostiquerPreparationPreview(configuration, { regions: ['fra1'] }).origine, null)
+      const cibleMode = choisirCiblePreview(configuration)
+      assert.equal(cibleMode, null)
+      const traiter = assemblerPreview({ env: configuration, cible: cibleMode,
+        preparerAuth: refusPort, ouvrirPoolGel: refusPort, ouvrirBlob: refusPort })
+      assert.equal((await traiter(new Request('https://' + base.VERCEL_BRANCH_URL + '/api/documents'))).status, 404)
+    }
+    for (const branche of [cibleQualification.branche, cibleCapacitePdf.branche,
+      'feature/qualification-blob-secours-isoles', 'feature/qualification-secours-isolee']) {
+      const production = { ...base, ...mode, VERCEL_GIT_COMMIT_REF: branche,
+        VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'production' }
+      assert.equal(diagnostiquerPreparationPreview(production, { regions: ['fra1'] }).origine, null)
+      for (const cibleTechnique of [cibleQualification, cibleCapacitePdf, choisirCiblePreview(production)]) {
+        assert.equal(originePreview(production, cibleTechnique), null)
+      }
+    }
+  }
 })

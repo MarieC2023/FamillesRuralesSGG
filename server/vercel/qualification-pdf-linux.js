@@ -13,7 +13,7 @@ const PDF = 'application/pdf'
 const empreinte = octets => createHash('sha256').update(octets).digest('hex')
 
 // Port du banc local. Le registre de déploiement ne charge pas ce module.
-export async function ouvrirQualificationPdfLinuxPourFixtures({ dossier, cheminManifeste, sha256Manifeste }) {
+export async function ouvrirQualificationPdfLinuxPourFixtures({ dossier, cheminManifeste, sha256Manifeste, bornerProcessus = false }) {
   if (process.platform !== 'linux' || !/^[a-f0-9]{64}$/.test(sha256Manifeste ?? '')) {
     throw Error('PAQUET_PDF_INDISPONIBLE')
   }
@@ -44,7 +44,7 @@ export async function ouvrirQualificationPdfLinuxPourFixtures({ dossier, cheminM
       const fichier = join(temporaire, 'entree.pdf')
       await writeFile(fichier, octets, { flag:'wx', mode:0o600 })
       const resultat = await analyserPdfLinux(fichier, { fixturePreview:true, environnement,
-        profilComposition:true, validerSeulement:!rendre, retournerDerives:rendre })
+        profilComposition:true, bornerProcessus, validerSeulement:!rendre, retournerDerives:rendre })
       const derives = resultat.derives ?? []
       if (derives.some(({ octets: image }) => identifierTypeFichier(image) !== 'image/webp')) {
         throw new ErreurDocumentaire('APERCU_NON_VERIFIE')

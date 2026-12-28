@@ -7,12 +7,16 @@ import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
 
 const lire = nom => JSON.parse(readFileSync(new URL('../../' + nom, import.meta.url), 'utf8'))
 const { git, ...deploiement } = lire('vercel.json')
-const [docs, interne, api, fichiers, spa] = deploiement.routes
+const [docs, interne, pdf, api, fichiers, spa] = deploiement.routes
 const matcher = regle => new RegExp('^' + regle.src + '$', 'i')
 
 test('une Function à chemin fixe reçoit les API par réécriture, avant le repli SPA', () => {
   assert.deepEqual(deploiement, lire('config/vercel.preview.json'))
   assert.equal(git.deploymentEnabled['feature/qualification-distante-20261222'], false)
+  assert.equal(pdf.dest, '/api/pdf-runtime?__peri_path=$1')
+  assert(matcher(pdf).test('/api/mesurer-pdf/court'))
+  assert(!matcher(pdf).test('/api/admin/documents'))
+  assert(matcher(interne).test('/api/pdf-runtime.js'))
   assert.equal(api.dest, '/api/index?__peri_path=$1')
   assert.equal(interne.status, 404)
   assert(matcher(interne).test('/api/index.js'))

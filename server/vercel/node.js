@@ -65,7 +65,7 @@ function adapterLectureQualification(req) {
   }, { highWaterMark: 0 })
 }
 
-export function creerEntreeNode({ origine, traiter, observerCorps = false, signalerRefus = () => {} }) {
+export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index', observerCorps = false, signalerRefus = () => {} }) {
   return async (req, res) => {
     try {
       const chemin = req.url
@@ -77,12 +77,12 @@ export function creerEntreeNode({ origine, traiter, observerCorps = false, signa
       }
       const url = new URL(chemin, origine)
       const chemins = url.searchParams.getAll('__peri_path')
-      if (chemins.length || url.pathname === '/api/index') {
+      if (chemins.length || url.pathname === cheminInterne) {
         const [publicPath] = chemins
         if (chemins.length !== 1 || !/^\/api(?:\/[A-Za-z0-9._~-]+)*\/?$/.test(publicPath) ||
             publicPath.split('/').some(segment => segment === '.' || segment === '..') ||
-            (url.pathname !== '/api/index' && url.pathname !== publicPath) ||
-            /^\/api\/index(?:\.js)?\/?$/i.test(publicPath)) {
+            (url.pathname !== cheminInterne && url.pathname !== publicPath) ||
+            /^\/api\/(?:index|pdf-runtime)(?:\.js)?\/?$/i.test(publicPath)) {
           signalerRefus('REECRITURE')
           res.writeHead(404, { 'cache-control': 'no-store' }).end()
           return

@@ -4,6 +4,8 @@ import { originePreview } from './preview.js'
 
 export const cheminSondeHttp = '/api/qualification/sonde-http'
 const actionSondeHttp = 'sonde-http'
+export const cheminCapacitePdf = '/api/qualification/capacite-pdf'
+const actionCapacitePdf = 'capacite-pdf'
 const actionsPdf = new Set(['court', 'distinct', 'volume', 'duree'])
 const dureeMax = 120_000
 const repondre = (status, statut) => Response.json({ statut }, {
@@ -14,7 +16,7 @@ export function messageQualificationPreview({ deploiement, origine, sha, action,
   return JSON.stringify(['peri-preview-qualification-v1', deploiement, origine, sha, action, expiration])
 }
 
-export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
+export function creerQualificationPreview({ env, cible, mesurer, lireBlob, lireCapacite, portee = 'toutes', horloge = Date.now, signalerRefus = () => {}, signalerCorps = () => {} }) {
   const refuser = code => {
     signalerRefus(code)
     return repondre(404, 'INTROUVABLE')
@@ -36,18 +38,29 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
     return () => refuser(!origine ? 'ORIGINE_RUNTIME' : !cle ? 'CLE_PUBLIQUE' : 'ID_DEPLOIEMENT')
   }
   const sondeSeule = env.FR_PREVIEW_HTTP_ONLY === '1'
+  const modeCapacite = env.FR_PREVIEW_PDF_CAPACITY_ONLY
   if (env.FR_PREVIEW_HTTP_ONLY !== undefined && !sondeSeule) return () => refuser('MODE_SONDE')
+  if (modeCapacite !== undefined && (modeCapacite !== '1' || sondeSeule || env.FR_PREVIEW_PDF_PROFILE !== 'processus-v1')) {
+    return () => refuser('MODE_CAPACITE_PDF')
+  }
   const realisees = new Set()
   let occupee = false
   return async (request, etatTransport) => {
     const url = new URL(request.url)
-    const action = sondeSeule
+    const actionStandard = sondeSeule
       ? (url.pathname === cheminSondeHttp ? actionSondeHttp : null)
       : /^\/api\/mesurer-pdf\/(court|distinct|volume|duree)$/.exec(url.pathname)?.[1] ??
       (url.pathname === '/api/qualification/blob' ? 'blob' : null)
-    if (!action || url.origin !== origine || url.search || request.method !== 'POST' ||
+    const action = modeCapacite
+      ? (url.pathname === cheminCapacitePdf ? actionCapacitePdf : null)
+      : actionStandard
+    const actionAutorisee = action && (modeCapacite
+      ? portee === 'capacite-pdf' && typeof lireCapacite === 'function'
+      : portee === 'toutes' || (portee === 'pdf' && actionsPdf.has(action)) ||
+        (portee === 'hors-pdf' && !actionsPdf.has(action)))
+    if (!actionAutorisee || url.origin !== origine || url.search || request.method !== 'POST' ||
         request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') !== 'same-origin') {
-      const code = !action ? 'ACTION' : url.origin !== origine ? 'URL_ORIGINE'
+      const code = !actionAutorisee ? 'ACTION' : url.origin !== origine ? 'URL_ORIGINE'
         : url.search ? 'QUERY' : request.method !== 'POST' ? 'METHODE'
         : request.headers.get('origin') !== origine ? 'ENTETE_ORIGIN' : 'SITE_REQUETE'
       return refuser(code)
@@ -111,6 +124,11 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, horlo
       if (action === actionSondeHttp) {
         signalerLecture('CORPS_VIDE', 'FIN')
         return repondre(200, 'SONDE_HTTP_OK')
+      }
+      if (action === actionCapacitePdf) {
+        signalerLecture('CORPS_VIDE', 'FIN')
+        await lireCapacite()
+        return repondre(200, 'CAPACITE_PDF_OK')
       }
       if (actionsPdf.has(action)) return await mesurer(new Request(request.url, { method: 'POST', headers: request.headers }), { maintenant, expiration })
       await lireBlob()

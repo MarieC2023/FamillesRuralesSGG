@@ -21,7 +21,7 @@ function secret(valeur) {
 }
 
 export function lireOptionsPostgresPreview(cible, transport, saisie, role = 'fr_recette_service') {
-  if (role !== 'fr_recette_service' && (role !== 'fr_recette_preparation' || transport !== 'pooler')) throw refuse()
+  if (role !== 'fr_recette_service' && (!['fr_recette_preparation', 'fr_recette_pdf'].includes(role) || transport !== 'pooler')) throw refuse()
   const { direct, pooler } = cible?.neon ?? {}
   if (!motifDirect.test(direct) || direct.includes('-pooler.') || pooler !== direct.replace('.', '-pooler.') ||
       !['direct', 'pooler'].includes(transport)) throw refuse()

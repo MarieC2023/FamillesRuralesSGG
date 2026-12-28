@@ -28,7 +28,7 @@ function commande(programme, args, options = {}) {
 }
 
 // Ports de qualification Windows. Les budgets de sortie et de temps ne plafonnent pas la mémoire interne des moteurs.
-export function creerPortsValidationLocale({ sharp, qpdf, python, relevés }) {
+export function creerPortsValidationLocale({ sharp, qpdf, python, prefixePython = [], relevés }) {
   return {
     async inspecterPdf(octets, { pagesPdf, octetsPdfDecompresses }) {
       const rep = mkdtempSync(join(tmpdir(), 'peri-validation-pdf-'))
@@ -89,7 +89,7 @@ export function creerPortsValidationLocale({ sharp, qpdf, python, relevés }) {
     },
     async inspecterDocx(octets) {
       try {
-        const reponse = commande(python, ['-I', inspecteurDocx], { input: octets, maxBuffer: 1024 })
+        const reponse = commande(python, [...prefixePython, '-I', inspecteurDocx], { input: octets, maxBuffer: 1024 })
         relevés.docx = reponse.stdout.toString('utf8').trim()
         return reponse.status === 0 && relevés.docx === 'OK'
       } catch {

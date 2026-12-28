@@ -45,15 +45,12 @@ if (configuration.routes) {
   const { git, ...overlay } = configuration
   const attendu = JSON.parse(readFileSync(new URL('../../config/vercel.preview.json', import.meta.url), 'utf8'))
   assert.deepEqual(overlay, attendu)
-  assert.deepEqual(git, { deploymentEnabled: {
-    'feature/qualification-distante-20261222': false,
-    'feature/qualification-blob-secours-isoles': false,
-    'feature/qualification-secours-isolee': false
-  } })
-  const [documents, entreeInterne, api, , fallback] = configuration.routes
+  assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false, 'feature/qualification-blob-secours-isoles': false, 'feature/qualification-secours-isolee': false, 'feature/livraison-consolidee-20261228': false } })
+  const [documents, entreeInterne, pdf, api, , fallback] = configuration.routes
   const repli = new RegExp('^' + fallback.src + '$')
   assert(new RegExp('^' + documents.src + '$').test('/docs/DossierInscription.pdf'))
   assert.equal(documents.dest, '/api/index?__peri_path=/api/__document-historique/$1')
+  assert.equal(pdf.dest, '/api/pdf-runtime?__peri_path=$1')
   assert.equal(entreeInterne.status, 404)
   assert.equal(api.dest, '/api/index?__peri_path=$1')
   for (const p of ['/', '/contact', '/restaurant-scolaire', '/route-inconnue']) assert(repli.test(p), p)
