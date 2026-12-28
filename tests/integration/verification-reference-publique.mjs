@@ -124,7 +124,7 @@ test('les pages publiques conservent leurs contenus, interactions et télécharg
           telechargements++
         }
       }
-      if (mode === 'candidat' && moteur === 'firefox') {
+      if (moteur === 'firefox' && (mode === 'candidat' || origines.length === 1)) {
         const liens = JSON.parse(await evaluer(`JSON.stringify([...document.querySelectorAll('main a[download]')]
           .map(lien => lien.getAttribute('href')).filter(href => href.startsWith('/docs/')))`))
         for (const href of liens) {
