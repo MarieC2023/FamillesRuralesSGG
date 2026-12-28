@@ -32,3 +32,5 @@ vite.config.js text eol=lf
 /server/documents/alertes-techniques.js text eol=lf
 /server/documents/preparations-postgres.js text eol=lf
 /shared/espaces-administrables.js text eol=lf
+db/propositions/admin-plus-amorcage-post-009.sql text eol=lf
+db/propositions/admin-plus-confidentialite-neon.sql text eol=lf

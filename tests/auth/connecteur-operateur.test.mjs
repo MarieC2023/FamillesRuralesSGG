@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { test } from 'node:test'
-import { genererCodeSecoursAdminPlus, preparerConnecteurOperateur, reconcilierOperationAdminPlus }
+import { confidentialiteAmorcageNeon, genererCodeSecoursAdminPlus, preparerAmorcageNeonOperateur,
+  preparerConnecteurOperateur, reconcilierOperationAdminPlus }
   from '../../scripts/auth/connecteur-operateur.js'
 
 const cible = { environnement: 'recette', idCible: 'branche-synthetique', base: 'neondb',
@@ -79,4 +81,56 @@ test('la réconciliation d’un COMMIT perdu consulte la référence en lecture 
   assert(appels.every(sql => !/INSERT|DELETE|UPDATE/.test(sql)))
   const code = genererCodeSecoursAdminPlus()
   assert.match(code, /^[A-Za-z0-9_-]{43}$/)
+})
+
+test('le profil Neon ne transmet que l’amorçage paramétré après deux contrôles positifs', async () => {
+  const operationId = '00000000-0000-4000-8000-000000000033'
+  const id = '00000000-0000-4000-8000-000000000034'
+  const hachage = 'a'.repeat(32) + ':' + 'b'.repeat(128)
+  const entree = { operationId, nom: 'Fixture', identifiant: 'fixture.adminplus', hachage, empreinte: Buffer.alloc(32) }
+  for (const [protections, erreur, ecritures] of [
+    [[false], 'CANAL_ADMIN_PLUS_REFUSE', 0],
+    [[true, false], 'CANAL_ADMIN_PLUS_REFUSE', 0],
+    [[true, true], null, 1],
+    [[true, true], 'AMORCAGE_OPERATEUR_A_RECONCILIER', 1]
+  ]) {
+    const appels = []
+    let ferme = false
+    const amorcer = preparerAmorcageNeonOperateur({
+      cibleApprouvee: { ...cible, roleOperateur: 'fr_recette_operateur' },
+      verifierIdentite: async () => true,
+      lireIdentifiants: async () => ({ password: 'synthetique' }),
+      postgres(opts) {
+        assert.equal(opts.ssl.rejectUnauthorized, true)
+        assert.equal(opts.channel_binding, 'require')
+        assert.equal(opts.debug, false)
+        return {
+          reserve: async () => ({
+            unsafe(texte, valeurs) {
+              if (texte === confidentialiteAmorcageNeon) {
+                appels.push('prevol')
+                return { simple: async () => [{ protege: protections.shift() }] }
+              }
+              appels.push('ecriture')
+              assert.match(texte, /app_operateur\.amorcer\(\$1::uuid, \$2::text, \$3::text, \$4::text, \$5::bytea\)/)
+              assert(!texte.includes(hachage))
+              assert.deepEqual(valeurs, [operationId, entree.nom, entree.identifiant, hachage, entree.empreinte])
+              if (erreur) throw new Error(hachage)
+              return Promise.resolve([{ id }])
+            },
+            release() {}
+          }),
+          end: async () => { ferme = true }
+        }
+      }
+    })
+    if (erreur) {
+      await assert.rejects(amorcer(entree), e => e.message === erreur &&
+        (ecritures ? e.operationId === operationId : e.operationId === undefined))
+    } else {
+      assert.equal(await amorcer(entree), id)
+    }
+    assert.equal(appels.filter(sql => sql === 'ecriture').length, ecritures)
+    assert(ferme)
+  }
 })
