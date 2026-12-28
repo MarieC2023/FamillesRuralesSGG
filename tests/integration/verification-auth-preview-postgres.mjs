@@ -80,8 +80,18 @@ test('le pilote strict ouvre PostgreSQL TLS jetable et le routeur Preview conser
     return rep.headers.getSetCookie().map(entete => entete.split(';', 1)[0]).join('; ')
   }
   const direction = await session('fixture_direction')
+  const preuveDirection = await appel('/api/auth/get-session', { cookie: direction })
+  assert.equal(preuveDirection.status, 200)
+  const { session: accesDirection } = await preuveDirection.json()
+  assert.equal(accesDirection.role, 'ADMIN')
+  const invitation = { identifiant: 'fixture_auth_preview_tls', nom: 'Compte synthétique', role: 'MANAGER' }
+  const permissionsPersonnalisees = Array.isArray(accesDirection.espaces)
+  if (permissionsPersonnalisees) {
+    const sansEspace = await appel('/api/admin/comptes', { cookie: direction, corps: invitation })
+    assert.equal(sansEspace.status, 403)
+  }
   const cree = await appel('/api/admin/comptes', { cookie: direction, corps: {
-    identifiant: 'fixture_auth_preview_tls', nom: 'Compte synthétique', role: 'MANAGER',
+    ...invitation, ...(permissionsPersonnalisees && { espaces: ['restauration'] }),
   } })
   assert.equal(cree.status, 201)
   const compte = await cree.json()
