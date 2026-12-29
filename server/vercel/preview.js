@@ -5,6 +5,7 @@ import { lireJournalComptes } from '../auth/journal.js'
 import { creerGelPostgres } from './gel.js'
 import { creerTransportTestMaintenance } from '../documents/transport-test-maintenance.js'
 import { creerAutorisationCron } from '../documents/cron.js'
+import { choisirCibleLivraison } from './cible-livraison.js'
 
 const repondre = statut => new Response(null, { status: statut, headers: { 'cache-control': 'no-store' } })
 const routeAuth = /^\/api\/(?:auth|admin\/comptes)(?:\/|$)/
@@ -18,6 +19,11 @@ const lecture = methode => methode === 'GET' || methode === 'HEAD'
 
 function evaluerOrigineCiblePreview(env, cible) {
   if (!cible) return { origine: null, refus: ['CIBLE_PREVIEW_ABSENTE'] }
+  if (cible.livraison === true) {
+    const courante = choisirCibleLivraison(env)
+    return courante?.origine === cible.origine && courante.environnement === cible.environnement
+      ? { origine: courante.origine, refus: [] } : { origine: null, refus: ['CIBLE_LIVRAISON_REFUSEE'] }
+  }
   const refus = []
   const verifier = (nom, valide) => {
     if (!valide) refus.push(nom + (env[nom] === undefined || env[nom] === '' ? '_ABSENT' : '_REFUSE'))
@@ -77,6 +83,8 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
   depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
+  const environnement = cible.environnement ?? 'recette'
+  const revision = cible.sha ?? env.FR_PREVIEW_SHA
   const fixture = cible.fixtureBlob
   if (fixture !== undefined && fixture !== 'connectee' && fixture !== 'secours') return () => repondre(404)
   const blocageSecours = fixture === 'secours'
@@ -92,7 +100,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
   }
   const admettre = (travail, secours) => {
     try {
-      gel ??= creerGelPostgres({ pool: ouvrirPoolGel(), revision: env.FR_PREVIEW_SHA, deploiement: env.VERCEL_DEPLOYMENT_ID })
+      gel ??= creerGelPostgres({ pool: ouvrirPoolGel(), revision, deploiement: env.VERCEL_DEPLOYMENT_ID })
       return gel(travail, secours)
     } catch {
       return secours ? secours() : repondre(503)
@@ -100,7 +108,8 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
   }
   const ouvrirStockage = async () => {
     const port = await ouvrirPortBlob({
-      environnement: 'recette', storeId: env.FR_BLOB_STORE_ID, token: env.BLOB_RECETTE_READ_WRITE_TOKEN
+      environnement, storeId: env.FR_BLOB_STORE_ID,
+      token: env[cible.variableJeton ?? 'BLOB_RECETTE_READ_WRITE_TOKEN']
     })
     if (fixture && port?.espaceBlobFixture !== true) throw new Error('CIBLE_BLOB_FIXTURE_REFUSEE')
     if (blocageSecours) {
@@ -115,10 +124,10 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     return { ...port, modeCatalogue: 'v3' }
   }
   const options = {
-    origine, ouvrirStockage, horloge, revisionDeployee: env.FR_PREVIEW_SHA,
-    identiteMaintenance: { environnement: 'recette', deploiementId: env.VERCEL_DEPLOYMENT_ID },
+    origine, ouvrirStockage, horloge, revisionDeployee: revision,
+    identiteMaintenance: { environnement, deploiementId: env.VERCEL_DEPLOYMENT_ID },
     ouvrirPoolMaintenance: () => options.chargerAuth().pool,
-    portsMaintenance: { ...portsMaintenance, ...(!fixture && creerTransportTestMaintenance(env)) },
+    portsMaintenance: { ...portsMaintenance, ...(!cible.livraison && !fixture && environnement === 'recette' && creerTransportTestMaintenance(env)) },
     // Ce secret distinct sert à l’autorisation des opérations documentaires.
     cleSession: /^[a-f0-9]{64}$/.test(env.FR_DOCUMENT_SESSION_KEY) ? Buffer.from(env.FR_DOCUMENT_SESSION_KEY, 'hex') : undefined,
     chargerAuth: () => {

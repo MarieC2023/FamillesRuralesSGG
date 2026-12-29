@@ -24,7 +24,7 @@ import { lireRubriques, modifierRubriques } from './rubriques.js'
 import { executerIntention, lireFluxPrevisualisation, listerVersionsDocument, previsualiserDocument, reordonnerCategorie, versionPrecedenteRecuperable } from './operations.js'
 import { anniversaireParis, instantValide } from './dates.js'
 import { deposerDocumentValide } from './depot.js'
-import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
+import { finaliserDossierDirect, lireOriginalCompositionDirect, releverRetourDepotDirect, reserverDepotDirect } from './depot-direct.js'
 import { CATEGORIES, DUREE_DEPOT_DIRECT_MS, EMPLACEMENTS, JOUR_MS, OCTETS_MAX, TYPE_DOCX, nomFichierValide, uuidValide } from './referentiel.js'
 
 const api = '/api/admin/documents'
@@ -428,7 +428,13 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
         const id = request.headers.get('x-document-file-id')
         if (usage !== null) {
           if (!['visuel','annexe'].includes(usage) || !uuidValide(id)) return erreur(400,'INTENTION_INVALIDE')
-          const octets = await lireOctets(request,OCTETS_MAX)
+          const direct = request.headers.get('x-document-depot-direct')
+          if (direct !== null && (depotsDirects?.composition !== true || direct !== '1')) return erreur(404, 'INTROUVABLE')
+          const pieceDirecte = direct && await lireObjet(request, ['fileId'], 1024)
+          if (direct && !uuidValide(pieceDirecte?.fileId)) return erreur(400, 'INTENTION_INVALIDE')
+          const octets = direct
+            ? await lireOriginalCompositionDirect(stockage, { ...options, fichierId: pieceDirecte.fileId, maintenant: horloge() })
+            : await lireOctets(request,OCTETS_MAX)
           if (!octets) return erreur(400,'TAILLE_FICHIER_INVALIDE')
           const nomEncode = request.headers.get('x-nom-fichier') ?? ''
           const remplacer = request.headers.get('x-remplacer-fichier')

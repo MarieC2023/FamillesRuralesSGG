@@ -7,7 +7,7 @@ import { EMPLACEMENTS } from '../../server/documents/referentiel.js'
 
 const lire = nom => JSON.parse(readFileSync(new URL('../../' + nom, import.meta.url), 'utf8'))
 const { git, ...deploiement } = lire('vercel.json')
-const [docs, interne, pdf, api, fichiers, spa] = deploiement.routes
+const [docs, interne, pdf, traitement, api, fichiers, spa] = deploiement.routes
 const matcher = regle => new RegExp('^' + regle.src + '$', 'i')
 
 test('une Function à chemin fixe reçoit les API par réécriture, avant le repli SPA', () => {
@@ -16,6 +16,11 @@ test('une Function à chemin fixe reçoit les API par réécriture, avant le rep
   assert.equal(pdf.dest, '/api/pdf-runtime?__peri_path=$1')
   assert(matcher(pdf).test('/api/mesurer-pdf/court'))
   assert(!matcher(pdf).test('/api/admin/documents'))
+  assert.equal(traitement.dest, pdf.dest)
+  assert(matcher(traitement).test('/api/admin/documents/0000/finaliser-depot-direct'))
+  assert(matcher(traitement).test('/api/admin/equipe'))
+  assert(!matcher(traitement).test('/api/documents/equipe'))
+  assert(!matcher(traitement).test('/api/auth/get-session'))
   assert(matcher(interne).test('/api/pdf-runtime.js'))
   assert.equal(api.dest, '/api/index?__peri_path=$1')
   assert.equal(interne.status, 404)

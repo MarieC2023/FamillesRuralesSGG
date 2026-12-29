@@ -10,7 +10,7 @@ import { verifierEnveloppePdf } from './enveloppe-pdf.js'
 
 const empreinteCodec = '9f96e1cde9629b46c9aebebbbafa5aa73fa6cad2250f227458c82492e6eaeb68'
 // OOXML synthétique : trois parties, un paragraphe « Fixture Peri », aucune relation externe.
-const docx = Buffer.from('UEsDBBQAAAAIAAAAIQCsbhJangAAANwAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbF2PsQ7CMBBDf6XKitqrGBhQ24UdGPiBU3JtI5pLlBwF/p4EpA6Mlu1nubu9A6Xq5RZOvZpFwhEg6ZkcpsYH4uyMPjqULOMEAfUdJ4J92x5AexZiqaUw1NBdVorRGqquGOWMjnoFTx8NGK8fLiebTFPV6Vcry73CEBarUaxnWNn8bdZ+HK2mrV9oIXpNKVme3NJsjkPLu4KHoYPvqeEDUEsDBBQAAAAIAAAAIQBhey9DiQAAAPIAAAALAAAAX3JlbHMvLnJlbHONzzsOAiEQBuCrEA6ws1pYGKCy2dZ4AQLDIy6PDBj19lJYrMbCcuaffH9GnHHVPZbcQqyNPdKam+Sh93oEaCZg0m0qFfNIXKGk+xjJQ9Xmqj3Cfp4PQFuDK7E12WIlp8XuOLs8K/5jF+eiwVMxt4S5/6j4uhiyJo9d8nshC/a9ngbLQQn4eFG9AFBLAwQUAAAACAAAACEATIK8gnkAAACeAAAAEQAAAHdvcmQvZG9jdW1lbnQueG1sRc4xDsIwDAXQq1Q9AK4YGKKQkZkrhMS0keo4clyl3J6mDCzvy7a+ZNtM5LARZh12WnM17T4uqsUA1LAg+Xrhgvm4vVnI6zHKDI0lFuGAtaY80wrXaboB+ZRHZ5t5cfz0LB3pqHukXTfB4YmSLPRNV07L6a8F/4/cF1BLAQIUABQAAAAIAAAAIQCsbhJangAAANwAAAATAAAAAAAAAAAAAACAAQAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhAGF7L0OJAAAA8gAAAAsAAAAAAAAAAAAAAIABzwAAAF9yZWxzLy5yZWxzUEsBAhQAFAAAAAgAAAAhAEyCvIJ5AAAAngAAABEAAAAAAAAAAAAAAIABgQEAAHdvcmQvZG9jdW1lbnQueG1sUEsFBgAAAAADAAMAuQAAACkCAAAAAA==', 'base64')
+export const docxSynthetique = Buffer.from('UEsDBBQAAAAIAAAAIQCsbhJangAAANwAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbF2PsQ7CMBBDf6XKitqrGBhQ24UdGPiBU3JtI5pLlBwF/p4EpA6Mlu1nubu9A6Xq5RZOvZpFwhEg6ZkcpsYH4uyMPjqULOMEAfUdJ4J92x5AexZiqaUw1NBdVorRGqquGOWMjnoFTx8NGK8fLiebTFPV6Vcry73CEBarUaxnWNn8bdZ+HK2mrV9oIXpNKVme3NJsjkPLu4KHoYPvqeEDUEsDBBQAAAAIAAAAIQBhey9DiQAAAPIAAAALAAAAX3JlbHMvLnJlbHONzzsOAiEQBuCrEA6ws1pYGKCy2dZ4AQLDIy6PDBj19lJYrMbCcuaffH9GnHHVPZbcQqyNPdKam+Sh93oEaCZg0m0qFfNIXKGk+xjJQ9Xmqj3Cfp4PQFuDK7E12WIlp8XuOLs8K/5jF+eiwVMxt4S5/6j4uhiyJo9d8nshC/a9ngbLQQn4eFG9AFBLAwQUAAAACAAAACEATIK8gnkAAACeAAAAEQAAAHdvcmQvZG9jdW1lbnQueG1sRc4xDsIwDAXQq1Q9AK4YGKKQkZkrhMS0keo4clyl3J6mDCzvy7a+ZNtM5LARZh12WnM17T4uqsUA1LAg+Xrhgvm4vVnI6zHKDI0lFuGAtaY80wrXaboB+ZRHZ5t5cfz0LB3pqHukXTfB4YmSLPRNV07L6a8F/4/cF1BLAQIUABQAAAAIAAAAIQCsbhJangAAANwAAAATAAAAAAAAAAAAAACAAQAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhAGF7L0OJAAAA8gAAAAsAAAAAAAAAAAAAAIABzwAAAF9yZWxzLy5yZWxzUEsBAhQAFAAAAAgAAAAhAEyCvIJ5AAAAngAAABEAAAAAAAAAAAAAAIABgQEAAHdvcmQvZG9jdW1lbnQueG1sUEsFBgAAAAADAAMAuQAAACkCAAAAAA==', 'base64')
 const sha256 = valeur => createHash('sha256').update(valeur).digest('hex')
 
 export async function verifierCodecPreview(racine) {
@@ -57,7 +57,7 @@ export async function qualifierCodecsPreview(racine, { reduireConcurrence = fals
   const ports = creerPortsValidationLocale({ sharp, python, prefixePython, relevés: {} })
   const image = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#446688' } }).png().toBuffer()
   if (!(await ports.decoderImage(image, { pixels: 16, dimension: 4 })) ||
-      !(await ports.inspecterDocx(docx)) || await ports.inspecterDocx(docx.subarray(0, 100))) {
+      !(await ports.inspecterDocx(docxSynthetique)) || await ports.inspecterDocx(docxSynthetique.subarray(0, 100))) {
     throw new Error('CODEC_PREVIEW_INDISPONIBLE')
   }
 }

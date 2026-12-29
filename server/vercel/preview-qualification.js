@@ -23,7 +23,7 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, lireC
   }
   const origine = originePreview(env, cible)
   const deploiement = env.VERCEL_DEPLOYMENT_ID
-  const sha = env.FR_PREVIEW_SHA
+  const sha = cible?.sha ?? env.FR_PREVIEW_SHA
   let cle
   try {
     if (/^[A-Za-z0-9_-]{59}$/.test(env.FR_PREVIEW_QUALIFICATION_PUBLIC_KEY ?? '')) {
@@ -36,6 +36,9 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, lireC
   }
   if (!origine || !cle || !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deploiement ?? '')) {
     return () => refuser(!origine ? 'ORIGINE_RUNTIME' : !cle ? 'CLE_PUBLIQUE' : 'ID_DEPLOIEMENT')
+  }
+  if (portee === 'livraison-pdf' && !(cible?.livraison && cible.environnement === 'recette' && env.VERCEL_ENV === 'preview')) {
+    return () => refuser('CONTEXTE_LIVRAISON')
   }
   const sondeSeule = env.FR_PREVIEW_HTTP_ONLY === '1'
   const modeCapacite = env.FR_PREVIEW_PDF_CAPACITY_ONLY
@@ -57,6 +60,7 @@ export function creerQualificationPreview({ env, cible, mesurer, lireBlob, lireC
     const actionAutorisee = action && (modeCapacite
       ? portee === 'capacite-pdf' && typeof lireCapacite === 'function'
       : portee === 'toutes' || (portee === 'pdf' && actionsPdf.has(action)) ||
+        (portee === 'livraison-pdf' && action === 'court') ||
         (portee === 'hors-pdf' && !actionsPdf.has(action)))
     if (!actionAutorisee || url.origin !== origine || url.search || request.method !== 'POST' ||
         request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') !== 'same-origin') {

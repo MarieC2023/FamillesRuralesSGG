@@ -8,8 +8,12 @@ import equipeHistorique from '../../src/data/team.json' with { type: 'json' }
 import { diagnostiquerBuildPreview } from '../../server/vercel/preview.js'
 
 import { monterPaquetPreviewBlob } from './monter-paquet-preview-local.mjs'
+import { choisirCibleLivraison } from '../../server/vercel/cible-livraison.js'
 
 export function diagnostiquerPreparationPreview(env, configuration) {
+  if (env.FR_LIVRAISON_MODE !== undefined) {
+    return diagnostiquerBuildPreview(env, choisirCibleLivraison(env), configuration)
+  }
   const modeCapacite = env.FR_PREVIEW_PDF_CAPACITY_ONLY
   if (modeCapacite !== undefined && (
     modeCapacite !== '1' || env.FR_PREVIEW_MODE !== 'qualification' ||
@@ -60,8 +64,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error('ASSEMBLAGE_PREVIEW_NON_ATTESTE : ' + refus.join(', '))
   }
   await verifierPackagePreview()
-  if (process.env.FR_PREVIEW_MODE === 'qualification') {
-    await monterPaquetPreviewBlob(process.env)
+  const cible = choisirCibleLivraison(process.env)
+  if (cible || process.env.FR_PREVIEW_MODE === 'qualification') {
+    await monterPaquetPreviewBlob(process.env, cible ?? undefined)
   }
   await compilerStatiquePreview()
 }

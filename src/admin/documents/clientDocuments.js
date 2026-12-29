@@ -1,3 +1,5 @@
+import { OCTETS_MAX, OCTETS_MAX_PDF_COMPOSITION } from '../../../server/documents/referentiel.js'
+
 const racine = '/api/admin/documents'
 
 async function appeler(chemin = '', { method = 'GET', objet, corps, operation, headers = {}, base = racine, signal } = {}) {
@@ -14,6 +16,21 @@ async function appeler(chemin = '', { method = 'GET', objet, corps, operation, h
     })
   }
   return resultat
+}
+
+async function deposerOriginalVolumineux(document, fichier) {
+  const operation = creerOperation(document)
+  const somme = await crypto.subtle.digest('SHA-256', await fichier.arrayBuffer())
+  const sha256 = Array.from(new Uint8Array(somme), valeur => valeur.toString(16).padStart(2, '0')).join('')
+  const direct = { mediaType: 'application/pdf', sizeBytes: fichier.size, sha256 }
+  const { autorisation, pathname } = await appeler('/' + document.id + '/depot-direct', {
+    method: 'POST', operation, objet: { fileId: operation.fileId, version: document.version, direct }
+  })
+  const { put } = await import('@vercel/blob/client')
+  // Si la réponse est perdue, la lecture contrôlée du serveur tranche, sans renvoyer le fichier.
+  await put(pathname, fichier, { access: 'private', contentType: direct.mediaType, token: autorisation,
+    allowOverwrite: false, addRandomSuffix: false }).catch(() => undefined)
+  return operation.fileId
 }
 
 const creerOperation = document => ({
@@ -97,10 +114,16 @@ export const sourceDocuments = {
     return appeler('/' + document.id + '/composer-local', { method:'DELETE',
       headers:{ 'x-document-version':document.version } })
   },
-  preparerPiece(document, { id, fichier, usage, remplacer }) {
-    return appeler('/'+document.id+'/composer-local',{ method:'POST', corps:fichier,
-      headers:{ 'x-document-version':document.version,'x-document-file-id':id,'x-usage-fichier':usage,
-        'x-nom-fichier':encodeURIComponent(fichier.name), ...(remplacer ? { 'x-remplacer-fichier':remplacer } : {}) } })
+  async preparerPiece(document, { id, fichier, usage, remplacer }) {
+    const headers = { 'x-document-version':document.version,'x-document-file-id':id,'x-usage-fichier':usage,
+      'x-nom-fichier':encodeURIComponent(fichier.name), ...(remplacer ? { 'x-remplacer-fichier':remplacer } : {}) }
+    if (import.meta.env.VITE_FR_CATALOGUE_CONNECTE === true && fichier.type === 'application/pdf' && fichier.size > OCTETS_MAX) {
+      if (fichier.size > OCTETS_MAX_PDF_COMPOSITION) throw Object.assign(new Error('Fichier trop volumineux'), { code: 'TAILLE_FICHIER_INVALIDE' })
+      const fileId = await deposerOriginalVolumineux(document, fichier)
+      return appeler('/'+document.id+'/composer-local', { method:'POST', objet:{ fileId },
+        headers:{ ...headers, 'x-document-depot-direct':'1' } })
+    }
+    return appeler('/'+document.id+'/composer-local', { method:'POST', corps:fichier, headers })
   },
   enregistrerComposition(document, commande, operation) {
     return appeler('/'+document.id+'/composer-local',{ method:'POST', objet:commande, operation,

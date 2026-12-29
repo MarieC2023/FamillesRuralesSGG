@@ -24,6 +24,12 @@ La protection Preview et ses règles OIDC ont été relevées, ainsi que l’exc
 
 Les identités API de la Preview historique et de Production sont confirmées par la CLI et intégrées aux attestations privées. Le projet Vercel n’a aucun Deploy Hook. Le correctif du prévol est commité par `d731709`. La préparation historique vérifie automatiquement le verrou et les trois modules avant de compléter le cache local. Le prévol de la cible connectée reste fermé. La publication du seul amorçage et l’assemblage exact sont les prochaines opérations, selon le [rapport CLI et préparation](RAPPORT-VERCEL-CLI-ET-PREPARATION.md).
 
+## Point actif — finalisation intégrée du 29 décembre
+
+La stratégie simplifiée est approuvée. Le candidat se prépare sur feature/finalisation-integree-20261229 à partir de 3ef13e6. Le profil de production est explicite et distinct de la Preview. Garder la conversion automatique, les permissions, les dossiers documentaires, les profils et le contenu public validés. Qualifier le PDF directement sur une seule Preview après accord, en préservant le crédit court. Tester l’amorçage synthétique hors canal opérateur spécialisé. Garder les contrôles d’intégrité, de gel, de maintenance et de restauration.
+
+Les anciennes fenêtres A, B et Resend, le seuil cgroup de 512 Mio et les deux générations de secours ne conditionnent plus la mise en production. La preuve des sourcemaps publiques et l’absence de secrets restent exigées. L’arbitrage exhaustif des variantes est arrêté. Les archives restent conservées. Les mesures de continuité sont proportionnées aux changements réels et aucun délai contractuel de reprise n’est retenu. [Procédure et critères actuels](LIVRAISON-INTEGREE.md).
+
 # 1. Présentation du projet
 
 ## Contexte

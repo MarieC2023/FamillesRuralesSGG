@@ -1,16 +1,23 @@
-﻿param([switch]$AuthStricte, [switch]$IntegrationEquipe, [switch]$BancIsole, [switch]$Permissions, [switch]$ConserverConteneur, [string]$RevisionQualification)
+param([switch]$AuthStricte, [switch]$IntegrationEquipe, [switch]$BancIsole, [switch]$Permissions, [switch]$ConserverConteneur, [string]$RevisionQualification, [switch]$LivraisonIntegree)
 
 $ErrorActionPreference = 'Stop'
 if ($Permissions -and (-not $BancIsole -or -not $IntegrationEquipe)) { throw 'Les permissions exigent le banc isole equipe' }
 $env:GIT_NO_LAZY_FETCH = '1'
 $frQualificationDistante = $false
 $frLivraisonConsolidee = $false
+if ($LivraisonIntegree -and (-not $BancIsole -or -not $ConserverConteneur -or -not $RevisionQualification)) { throw 'Banc isole, revision et conservation requis' }
 if ($RevisionQualification -and -not $BancIsole) { throw 'La revision de qualification exige le banc isole' }
 if ($BancIsole) {
   $frRacineGit = (git rev-parse --show-toplevel).Replace('\','/')
   $frQualificationDistante = $frRacineGit -ceq 'D:/Marie/FamillesRurales-qualification-distante-20261222'
   $frLivraisonConsolidee = $frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-consolidee-20261228'
-  if ($RevisionQualification -and -not ($frQualificationDistante -or $frLivraisonConsolidee)) { throw 'Revision reservee aux worktrees de qualification' }
+  if ($LivraisonIntegree -and ($frRacineGit -cne 'D:/Marie/FamillesRurales-finalisation-integree-20261229' -or
+      (git branch --show-current) -cne 'feature/finalisation-integree-20261229' -or
+      $RevisionQualification -cnotmatch '^[a-f0-9]{40}$' -or
+      (git rev-parse HEAD) -cne $RevisionQualification -or (git status --porcelain))) {
+    throw 'Etat exact du candidat integre requis'
+  }
+  if ($RevisionQualification -and -not ($frQualificationDistante -or $frLivraisonConsolidee -or $LivraisonIntegree)) { throw 'Revision reservee aux worktrees de qualification' }
   if ($frLivraisonConsolidee) {
     if ((git branch --show-current) -cne 'feature/livraison-consolidee-20261228' -or
         $RevisionQualification -cnotmatch '^[a-f0-9]{40}$' -or
@@ -29,8 +36,8 @@ if ($BancIsole) {
     git merge-base --is-ancestor 73ca226b693a9749aa1f8de50fd0e8b144f0c699 HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Amorcage de qualification introuvable' }
   }
-  if ($frQualificationDistante -or $frLivraisonConsolidee -or $frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-locale') {
-    if (-not ($frQualificationDistante -or $frLivraisonConsolidee) -and (git branch --show-current) -cne 'feature/livraison-locale') { throw 'Branche de livraison inattendue' }
+  if ($frQualificationDistante -or $frLivraisonConsolidee -or $LivraisonIntegree -or $frRacineGit -ceq 'D:/Marie/FamillesRurales-livraison-locale') {
+    if (-not ($frQualificationDistante -or $frLivraisonConsolidee -or $LivraisonIntegree) -and (git branch --show-current) -cne 'feature/livraison-locale') { throw 'Branche de livraison inattendue' }
     git merge-base --is-ancestor 30a9b7af194e0836000c8264c31cf1fce6f0e444 HEAD
     if ($LASTEXITCODE -ne 0) { throw 'La livraison doit conserver le socle qualifie' }
     if (-not $ConserverConteneur) { throw 'Le banc de livraison exige la conservation du conteneur' }
@@ -121,6 +128,15 @@ SqlCloture postgres "ALTER ROLE fr_recette_service PASSWORD '$frService'; ALTER 
 $env:FR_FIXTURE_RETOUR_BACKEND = 'postgres-jetable-verifie'
 Write-Output "Conteneur jetable $frNom $frId, liaison $frLien"
 SqlCloture postgres (Get-Content -Raw -LiteralPath 'db/propositions/gel-preview.sql')
+if ($LivraisonIntegree) {
+  foreach ($frMigration in (Get-ChildItem -LiteralPath 'db/migrations' -Filter '0*.sql' | Where-Object Name -Match '^(008|009|010|011)_' | Sort-Object Name)) {
+    SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath $frMigration.FullName)
+  }
+  SqlCloture postgres "ALTER DATABASE neondb SET peri.fixture_livraison='jetable-20261229';"
+  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/propositions/admission-pdf-livraison.sql')
+  node --test --test-concurrency=1 tests/integration/verification-livraison-postgres.mjs
+  exit $LASTEXITCODE
+}
 if ($IntegrationEquipe) {
   SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/008_parametres_maintenance.sql')
   node --test --test-concurrency=1 tests/integration/verification-equipe-maintenance-postgres.mjs tests/integration/verification-gel-preview-postgres.mjs

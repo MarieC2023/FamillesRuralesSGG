@@ -7,7 +7,7 @@ import { preparerDepotDossier } from '../../src/admin/documents/depot-dossier.js
 import { projeterVisuel } from '../../server/documents/regles.js'
 import { COOKIE_SESSION } from '../../server/auth/cookies.js'
 import { monterDocuments } from '../../server/documents/montage.js'
-import { finaliserDossierDirect, releverRetourDepotDirect, reserverDepotDirect } from '../../server/documents/depot-direct.js'
+import { finaliserDossierDirect, lireOriginalCompositionDirect, releverRetourDepotDirect, reserverDepotDirect } from '../../server/documents/depot-direct.js'
 import { preparerDiffusionPublique } from '../../server/documents/diffusion.js'
 import { marquerObjetInutilise, supprimerObjetMarque } from '../../server/documents/nettoyage.js'
 import { executerIntention } from '../../server/documents/operations.js'
@@ -111,6 +111,22 @@ function environnement() {
   return { stockage, traces, fichiers, objets, reserver, deposer, finaliser, notifier, diffuser, agir, chemin,
     revoquer: () => { actif = false }, avancer: instant => { heure = instant }, validerContenu, contexte, options, televerser, verifierCorrespondance }
 }
+
+test('la composition serveur relit uniquement le PDF volumineux réservé par le même acteur et la même session', async () => {
+  const e = environnement()
+  await e.deposer(original)
+  const options = { ...e.contexte, documentId, fichierId: original, version: 1, maintenant }
+  const relu = await lireOriginalCompositionDirect(e.stockage, options)
+  assert.equal(relu.length, 5_000_000)
+  const lectures = e.traces.length
+  await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, { ...options, scopeKey: 'b'.repeat(64) }), /RESERVATION_INVALIDE/)
+  await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, { ...options, version: 2 }), /RESERVATION_INVALIDE/)
+  assert.equal(e.traces.length, lectures)
+  e.objets.get(e.chemin(original)).octets[100] = 9
+  await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, options), /DEPOT_INCOMPLET/)
+  e.revoquer()
+  await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, options), /RESERVATION_INVALIDE/)
+})
 
 test('la composition client traverse le protocole de dépôt et n’alimente le carrousel qu’après publication', async () => {
   const e = environnement()

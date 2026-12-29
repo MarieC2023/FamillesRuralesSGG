@@ -137,6 +137,12 @@ Ne jamais modifier les paramètres Vercel ou déclencher un déploiement sans au
 
 La responsable technique a écarté le MCP Vercel pour ce projet. L'écran de consentement présentait 30 permissions de lecture et d'écriture et 5 de lecture seule, sans choix individuel malgré la demande du scope `openid` et la possibilité de limiter l'accès au projet. La responsable a refusé le consentement et révoqué l'accès. La déclaration locale a été retirée. L'inventaire Vercel du lot 03 se fait manuellement, en lecture seule dans le tableau de bord, à partir de captures sans valeurs sensibles. Ne pas substituer de connecteur, de jeton d'accès ou de CLI Vercel à cette procédure.
 
+### Livraison intégrée validée le 29 décembre 2026
+
+Appliquer [la procédure de livraison intégrée](LIVRAISON-INTEGREE.md). Une seule Preview Git protégée est requise. La conversion PDF reste dans la livraison avec des plafonds vérifiés par processus, un temps borné, un créneau global et le contrôle de fin avant libération. Le cgroup de 512 Mio et la sonde de capacité séparée appartiennent aux campagnes historiques. Le canal opérateur spécialisé reste fermé. Qualifier les premiers comptes à partir d’une fixture isolée et des invitations existantes. Traiter le premier Admin+ réel dans une fenêtre indépendante.
+
+Conserver le contrôle des sourcemaps publiques, des secrets, des permissions, de la séparation des cibles et de la capacité de restauration. Le mode maintenance et le redéploiement compatible remplacent l’exercice de secours distant à deux Preview. Resend et alertes automatiques sont différés. Les formulaires publics restent vierges. La fréquence des sauvegardes suit les changements et les risques. Les opérations distantes et la production restent soumises à une autorisation explicite. L’inventaire Vercel reste manuel.
+
 ## 7. Méthode de collaboration
 
 La responsable technique possède des compétences en développement web et en assurance qualité logicielle.

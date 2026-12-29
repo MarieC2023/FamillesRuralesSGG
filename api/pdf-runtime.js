@@ -13,6 +13,10 @@ import { creerPortSqlPostgresJs } from '../scripts/auth/runtime-postgres-js.js'
 import { chargerPilotePreview } from '../server/vercel/pilote-preview.js'
 import { verifierEnveloppePdf } from '../server/vercel/enveloppe-pdf.js'
 import { sonderCapacitePdf } from '../server/vercel/sonde-capacite-pdf.js'
+import { choisirCibleLivraison } from '../server/vercel/cible-livraison.js'
+import { preparerLivraison } from '../server/vercel/livraison.js'
+import { preparerPortsDocumentsLivraison } from '../server/vercel/ports-documents-livraison.js'
+import { cheminMesureLivraison, estRouteTraitementLivraison } from '../server/vercel/routes-traitement-livraison.js'
 
 const env = process.env
 const sondeCapacite = env.FR_PREVIEW_PDF_CAPACITY_ONLY === '1'
@@ -64,6 +68,48 @@ const traiter = creerQualificationPreview({
   },
 })
 
-export default creerEntreeNode({
+const cibleLivraison = choisirCibleLivraison(env)
+const origineLivraison = originePreview(env, cibleLivraison)
+const fermer = () => Response.json({ statut: 'INTROUVABLE' }, {
+  status: 404, headers: { 'cache-control': 'no-store' }
+})
+let assemblage
+let mesurerCourt
+function ouvrirLivraison() {
+  assemblage ??= preparerLivraison({
+    env, cible: cibleLivraison,
+    preparerDocuments(options) {
+      const ports = preparerPortsDocumentsLivraison(options)
+      mesurerCourt = ports.mesurerCourt
+      return ports.documents
+    }
+  })
+  return assemblage
+}
+const traiterCourt = creerQualificationPreview({
+  env, cible: cibleLivraison, portee: 'livraison-pdf',
+  signalerRefus: code => console.warn('PERI_PDF_COURT_REFUS', code),
+  async mesurer() {
+    await ouvrirLivraison()
+    const { nombrePages, derives, mesures } = await mesurerCourt()
+    return Response.json({ statut: 'MESURE_OK', nombrePages, pages: derives.length,
+      dureeMs: mesures.totalMs, picCgroupOctets: mesures.picCgroupOctets },
+    { headers: { 'cache-control': 'no-store' } })
+  }
+})
+const portLivraison = creerEntreeNode({
+  origine: origineLivraison, cheminInterne: '/api/pdf-runtime',
+  observerCorps: url => url.pathname === cheminMesureLivraison && cibleLivraison?.environnement === 'recette',
+  async traiter(request, etatTransport) {
+    const { pathname } = new URL(request.url)
+    if (pathname === cheminMesureLivraison && cibleLivraison?.environnement === 'recette') {
+      return traiterCourt(request, etatTransport)
+    }
+    if (!estRouteTraitementLivraison(pathname)) return fermer()
+    return (await ouvrirLivraison())(request)
+  }
+})
+const portHistorique = creerEntreeNode({
   origine, cheminInterne: '/api/pdf-runtime', observerCorps: Boolean(origine), signalerRefus, traiter
 })
+export default env.FR_LIVRAISON_MODE === undefined ? portHistorique : portLivraison

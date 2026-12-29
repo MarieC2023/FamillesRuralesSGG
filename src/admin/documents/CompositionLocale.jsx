@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { titreComposition } from '../../../shared/titre-import.js'
-import { OCTETS_MAX } from '../../../server/documents/referentiel.js'
+import { OCTETS_MAX, OCTETS_MAX_PDF_COMPOSITION } from '../../../server/documents/referentiel.js'
 
 const webp = '.pdf,.jpg,.jpeg,.png,.webp'
 const base = '/api/admin/documents/'
@@ -119,8 +119,11 @@ export default function CompositionLocale({ document, source, confirmer, fermer,
   function ajouterFichiers(fichiersChoisis, usage, remplacer) {
     const elements = fichiersChoisis.map(fichier => ({ id: crypto.randomUUID(), fichier, usage, pret: false, remplacer }))
     if (!elements.length) return
-    if (elements.some(({ fichier }) => fichier.size < 1 || fichier.size > OCTETS_MAX)) {
-      setMessage('Choisissez des fichiers non vides de 4 Mo maximum chacun pour la composition locale.')
+    const depotDirect = import.meta.env.VITE_FR_CATALOGUE_CONNECTE === true
+    if (elements.some(({ fichier }) => fichier.size < 1 ||
+      fichier.size > (depotDirect && fichier.type === 'application/pdf' ? OCTETS_MAX_PDF_COMPOSITION : OCTETS_MAX))) {
+      setMessage(depotDirect ? 'Choisissez des fichiers non vides. Les PDF sont limités à 16 Mo et les autres fichiers à 4 Mo.'
+        : 'Choisissez des fichiers non vides de 4 Mo maximum chacun.')
       return
     }
     setFichiers(anciens=>[...anciens,...elements])

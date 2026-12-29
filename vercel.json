@@ -7,8 +7,8 @@
       "maxDuration": 60
     },
     "api/pdf-runtime.js": {
-      "maxDuration": 60,
-      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/borner-processus-pdf.py,scripts/documents/sonde-capacite-pdf.py,scripts/documents/sonde-capacite-worker.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs}"
+      "maxDuration": 75,
+      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/borner-processus-pdf.py,scripts/documents/sonde-capacite-pdf.py,scripts/documents/sonde-capacite-worker.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs,scripts/documents/worker-documents-livraison.mjs}"
     }
   },
   "regions": [
@@ -25,6 +25,10 @@
     },
     {
       "src": "(/api/(?:mesurer-pdf/(?:court|distinct|volume|duree)|qualification/capacite-pdf))",
+      "dest": "/api/pdf-runtime?__peri_path=$1"
+    },
+    {
+      "src": "(/api/admin/(?:documents/[a-f0-9-]+/(?:fichier|depot-direct|finaliser-depot-direct|composer-local(?:/[a-f0-9-]+/[0-9]+)?)|apercu-visuel|apercu-alias|equipe|benevoles/image))",
       "dest": "/api/pdf-runtime?__peri_path=$1"
     },
     {
@@ -45,7 +49,8 @@
       "feature/sonde-capacite-pdf-locale": false,
       "feature/qualification-blob-secours-isoles": false,
       "feature/qualification-secours-isolee": false,
-      "feature/livraison-consolidee-20261228": false
+      "feature/livraison-consolidee-20261228": false,
+      "feature/finalisation-integree-20261229": false
     }
   }
 }

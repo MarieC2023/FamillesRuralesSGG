@@ -125,7 +125,7 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   if (base.routes) {
     const { git, ...configEffective } = base
     assert.deepEqual(configEffective, overlay)
-    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false, 'feature/qualification-blob-secours-isoles': false, 'feature/qualification-secours-isolee': false, 'feature/livraison-consolidee-20261228': false } })
+    assert.deepEqual(git, { deploymentEnabled: { 'feature/qualification-distante-20261222': false, 'feature/sonde-capacite-pdf-locale': false, 'feature/qualification-blob-secours-isoles': false, 'feature/qualification-secours-isolee': false, 'feature/livraison-consolidee-20261228': false, 'feature/finalisation-integree-20261229': false } })
   } else {
     assert.equal(base.functions, undefined)
   }
@@ -134,12 +134,12 @@ test('la configuration Preview donne priorité aux alias contrôlés et garde AP
   assert.equal(routes[0].dest, '/api/index?__peri_path=/api/__document-historique/$1')
   assert(new RegExp('^' + routes[0].src + '$').test('/docs/DossierInscription.pdf'))
   assert.equal(routes[2].dest, '/api/pdf-runtime?__peri_path=$1')
-  assert.equal(routes[4].handle, 'filesystem')
-  const spa = new RegExp('^' + routes[5].src + '$')
+  assert.equal(routes[5].handle, 'filesystem')
+  const spa = new RegExp('^' + routes[6].src + '$')
   for (const chemin of ['/api', '/api/inconnue', '/docs', '/docs/DossierInscription.pdf', '/assets', '/assets/kevin.webp']) assert(!spa.test(chemin))
   for (const chemin of ['/', '/AccueilDeLoisirs', '/route-inconnue']) assert(spa.test(chemin))
   assert.equal(functions['api/index.js'].includeFiles, undefined)
-  assert.equal(functions['api/pdf-runtime.js'].maxDuration, 60)
+  assert.equal(functions['api/pdf-runtime.js'].maxDuration, 75)
 })
 
 test('les modes de qualification restent fermés sur la livraison, develop et la production', async () => {

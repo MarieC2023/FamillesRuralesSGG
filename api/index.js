@@ -9,12 +9,16 @@ import { choisirCiblePreview, cibleQualification, portsApprouves } from '../serv
 import { cheminSondeHttp, creerQualificationPreview } from '../server/vercel/preview-qualification.js'
 import { ouvrirStockageBlob } from '../server/documents/adaptateur-blob.js'
 import { portsBlobQualification } from '../server/vercel/fixtures-blob-preview.js'
+import { choisirCibleLivraison } from '../server/vercel/cible-livraison.js'
+import { preparerLivraison } from '../server/vercel/livraison.js'
+import { estRouteTraitementLivraison } from '../server/vercel/routes-traitement-livraison.js'
 
 const env = process.env
 const signalerRefus = env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === cibleQualification.branche
   ? code => console.warn('PERI_PREVIEW_REFUS', code) : undefined
-const qualification = env.FR_PREVIEW_MODE === 'qualification'
-const cible = qualification ? cibleQualification : choisirCiblePreview(env)
+const livraison = env.FR_LIVRAISON_MODE !== undefined
+const qualification = !livraison && env.FR_PREVIEW_MODE === 'qualification'
+const cible = livraison ? choisirCibleLivraison(env) : qualification ? cibleQualification : choisirCiblePreview(env)
 const origine = originePreview(env, cible)
 const traiterQualification = qualification && creerQualificationPreview({
   env, cible: cibleQualification, portee: 'hors-pdf', signalerRefus,
@@ -53,7 +57,10 @@ export default creerEntreeNode({
     if (env.FR_PREVIEW_HTTP_ONLY !== undefined || new URL(request.url).pathname === cheminSondeHttp) {
       return Response.json({ statut: 'INTROUVABLE' }, { status: 404, headers: { 'cache-control': 'no-store' } })
     }
-    assemblage ??= preparer()
+    if (livraison && estRouteTraitementLivraison(new URL(request.url).pathname)) {
+      return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
+    }
+    assemblage ??= livraison ? preparerLivraison({ env, cible }) : preparer()
     const traiter = await assemblage
     return traiter(request)
   },

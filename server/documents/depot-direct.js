@@ -3,7 +3,7 @@ import { ErreurDocumentaire } from './catalogue.js'
 import { composerDossierValide } from './composer-dossier.js'
 import { exigerInstant } from './dates.js'
 import { reserverDepot } from './operations.js'
-import { cheminFichier, DUREE_DEPOT_DIRECT_MS, identifiantsChemin, uuidValide } from './referentiel.js'
+import { cheminFichier, DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX_PDF_COMPOSITION, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine } from './stockage.js'
 
 function exiger(condition, code) {
@@ -37,6 +37,23 @@ export async function reserverDepotDirect(stockage, { horloge, plafonds, ...dema
   })
   exigerEcritureCatalogue(stockage, catalogue.schemaVersion)
   return { pathname: stockage.cheminTeleversement?.(pathname) ?? pathname, expiresAt, autorisation }
+}
+
+export async function lireOriginalCompositionDirect(stockage, { documentId, fichierId, version, acteur, scopeKey, autoriser, maintenant }) {
+  const { catalogue } = await lireCatalogueOrigine(stockage)
+  const depot = catalogue.pendingUploads[fichierId]
+  const document = catalogue.documents[documentId]
+  exiger(uuidValide(fichierId) && depot?.direct?.mediaType === 'application/pdf' &&
+    depot.direct.sizeBytes <= OCTETS_MAX_PDF_COMPOSITION && document?.draft && !document.trash &&
+    document.version === version && depot.documentId === documentId && depot.expectedVersion === version &&
+    depot.pathname === cheminFichier(documentId, fichierId) && depot.actor === acteur && depot.scopeKey === scopeKey &&
+    exigerInstant(maintenant) < exigerInstant(depot.expiresAt) &&
+    await autoriser({ action: 'rattacher', acteur, documentId, categorie: document.category }) === true,
+  'RESERVATION_INVALIDE')
+  const objet = await stockage.lireDepotDirect(depot.pathname, { limite: depot.direct.sizeBytes })
+  exiger(objet?.octets instanceof Uint8Array && objet.octets.length === depot.direct.sizeBytes &&
+    createHash('sha256').update(objet.octets).digest('hex') === depot.direct.sha256, 'DEPOT_INCOMPLET')
+  return objet.octets
 }
 
 // Une notification authentifiée peut annoncer un objet. Seule la relecture à l’origine fait foi.

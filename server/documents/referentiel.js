@@ -28,6 +28,7 @@ export function nomFichierValide(nom) {
 }
 
 export const OCTETS_MAX = 4_000_000
+export const OCTETS_MAX_PDF_COMPOSITION = 16_000_000
 export const OCTETS_MAX_DIRECT = 60_000_000
 export const DUREE_DEPOT_DIRECT_MS = 10 * 60_000
 export const PIXELS_MAX = 24_000_000

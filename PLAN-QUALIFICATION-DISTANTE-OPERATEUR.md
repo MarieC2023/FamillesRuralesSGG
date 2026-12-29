@@ -1,5 +1,7 @@
 # Plan opérateur de qualification distante
 
+> Les fenêtres historiques ci-dessous restent consultables comme preuves. Depuis le 29 décembre, la référence est [la Preview intégrée](LIVRAISON-INTEGREE.md), sans sonde PDF séparée, sans guichet opérateur historique et sans envoi Resend. Aucune ancienne autorisation ne déclenche la nouvelle fenêtre.
+
 Ce plan est préparé hors réseau. Chaque fenêtre utilise une cible de recette attestée et des données synthétiques. Faire valider séparément les lectures distantes, les changements de configuration, les éventuels déploiements Preview, les écritures et les nettoyages strictement bornés. Conserver l’identité de chaque cible, les résultats horodatés et les empreintes des fichiers. Les quotas, disponibilités de fonctions sur l’offre et coûts sont à vérifier dans les tableaux de bord avant chaque autorisation. Suspendre toute opération susceptible de déclencher une facturation tant qu’un accord distinct manque.
 
 | Ordre | Prérequis et dépendances | Autorisations et coût à vérifier | Critère de validation |

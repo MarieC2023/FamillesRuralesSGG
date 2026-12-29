@@ -1,5 +1,7 @@
 # Production, retour arrière et sauvegardes
 
+> Mise à jour du 29 décembre. Appliquer [la procédure de livraison intégrée](LIVRAISON-INTEGREE.md). Les exigences ci-dessous de deux Preview spécialisées et d’une restauration répétée sur second poste sont historiques. Le GO reste explicite après Preview intégrée, copie externe, coffre, preuve de reprise et contrôle des cibles.
+
 ## Installation et exploitation sans Codex
 
 Le frontend React/Vite, les Functions, Better Auth et PostgreSQL, le catalogue JSON et les objets privés sont versionnés ou sauvegardés séparément. Neon porte l’authentification et ses protections. Le lecteur public dépend du catalogue et du stockage uniquement. Le poste qualifié utilise Node 22.23.5 et npm 11.1.0, Docker Desktop Linux, QPDF 12.4.3 et Sharp 0.35.6. Réinstaller depuis le verrou dans une copie propre. En environnement hors réseau, utiliser uniquement un cache local complet et vérifié. Le paquet PDF Windows sert au développement. Le binaire PDF et ses dépendances Linux exigent des contrôles séparés sur l’artefact destiné à Vercel.

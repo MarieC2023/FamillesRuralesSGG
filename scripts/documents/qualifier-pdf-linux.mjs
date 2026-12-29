@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { contenuPdfInterdit } from './ports-validation-locale.mjs'
-import { mesurerMemoirePdf, verifierEnveloppePdf } from '../../server/vercel/enveloppe-pdf.js'
+import { mesurerMemoirePdf, verifierEnveloppePdf, verifierLimitesProcessusPdf } from '../../server/vercel/enveloppe-pdf.js'
 import { verifierFixturePdfPreview } from './verifier-fixture-pdf-preview.mjs'
+import { OCTETS_MAX_PDF_COMPOSITION } from '../../server/documents/referentiel.js'
 
 const lanceurBorne = fileURLToPath(new URL('./borner-processus-pdf.py', import.meta.url))
 const bornesQpdf = ['--global', '--parser-max-nesting=64', '--parser-max-container-size=5000', '--max-stream-filters=8', '--']
@@ -59,18 +60,22 @@ async function lireCompteurCgroup(chemins) {
 }
 
 export async function analyserPdfLinux(entree, { essai, fixturePreview = false, validerSeulement = false,
-  retournerDerives = false, profilComposition = false, bornerProcessus = false, enveloppeVercel = false, environnement = process.env } = {}) {
+  retournerDerives = false, profilComposition = false, bornerProcessus = false, enveloppeVercel = false, profilLivraison = false, environnement = process.env } = {}) {
   exiger(process.platform === 'linux' && typeof entree === 'string' && entree.length > 0 &&
     [undefined, 'flux', 'volume', 'temps'].includes(essai), 'QUALIFICATION_LINUX_ARGUMENTS')
   const fichier = resolve(entree)
-  const limites = { source:16_000_000, pages:4, objets:profilComposition ? 32 : 256,
-    flux:profilComposition || essai === 'flux' ? 22_000_000 : 32_000_000,
-    volume:profilComposition || essai === 'volume' ? 22_000_000 : 128_000_000,
+  const profilBancComposition = profilComposition && !profilLivraison
+  const limites = { source:OCTETS_MAX_PDF_COMPOSITION, pages:4, objets:profilBancComposition ? 32 : 256,
+    flux:profilBancComposition || essai === 'flux' ? 22_000_000 : 32_000_000,
+    volume:profilBancComposition || essai === 'volume' ? 22_000_000 : 128_000_000,
     pixels:24_000_000, dimension:6000 }
   const debut = performance.now()
   const echeance = debut + (essai === 'temps' ? 1 : 50_000)
   const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, { ...options, bornerProcessus })
-  if (enveloppeVercel) {
+  if (profilLivraison) {
+    exiger(bornerProcessus && !enveloppeVercel && !essai, 'LIMITES_PROCESSUS_PDF_INDISPONIBLES')
+    await verifierLimitesProcessusPdf()
+  } else if (enveloppeVercel) {
     exiger(fixturePreview && bornerProcessus, 'ISOLATION_MEMOIRE_REQUISE')
     await verifierEnveloppePdf({ worker: true })
   } else {

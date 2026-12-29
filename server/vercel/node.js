@@ -101,14 +101,15 @@ export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index'
       }
       const methode = req.method
       const entetes = new Headers(req.headers)
-      const avant = observerCorps ? etatFlux(req) : null
-      const cadre = observerCorps ? cadrage(req.headers) : null
+      const observer = typeof observerCorps === 'function' ? observerCorps(url) : observerCorps
+      const avant = observer ? etatFlux(req) : null
+      const cadre = observer ? cadrage(req.headers) : null
       // Un flux déjà lu ne peut pas être remis à Request. Le garde refuse cet état après le ticket.
       const corps = ['GET', 'HEAD'].includes(methode) || avant?.disturbed
-        ? {} : { body: (observerCorps ? adapterLectureQualification(req) : Readable.toWeb(req)), duplex: 'half' }
+        ? {} : { body: (observer ? adapterLectureQualification(req) : Readable.toWeb(req)), duplex: 'half' }
       const demande = new Request(url, { method: methode, headers: entetes, ...corps })
-      const apres = observerCorps ? etatFlux(req) : null
-      const reponse = await traiter(demande, observerCorps ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)
+      const apres = observer ? etatFlux(req) : null
+      const reponse = await traiter(demande, observer ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)
       for (const [cle, valeur] of reponse.headers) if (cle !== 'set-cookie') res.setHeader(cle, valeur)
       const cookies = reponse.headers.getSetCookie()
       if (cookies.length) res.setHeader('set-cookie', cookies)

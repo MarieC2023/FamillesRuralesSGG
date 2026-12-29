@@ -1,5 +1,7 @@
 # Sauvegarde portable et reprise sans le poste d’origine
 
+> Le 29 décembre, Marie a retenu une restauration représentative dans un environnement indépendant. Un second ordinateur sert d’option de preuve lorsque le banc jetable suffit déjà. La copie externe actualisée, le coffre et des points de sauvegarde cohérents avant intervention restent requis. Voir [la procédure de livraison](LIVRAISON-INTEGREE.md#sauvegarde-utile-et-indépendante).
+
 ## Choix et résultat
 
 Le format OpenPGP de GnuPG est portable et utilisable sans abonnement ni Codex. L’essai utilise le chiffrement symétrique AES-256 de GnuPG 2.4.9, déchiffré avec un second répertoire GnuPG vierge sur le même Windows. La phrase de test est générée en mémoire et transmise seulement sur stdin au processus de test. L’essai rejette une phrase incorrecte et une archive altérée, compare l’empreinte de l’archive et des composants, puis restaure avec `pg_restore` un export réel de données synthétiques. La table, sa vue et le document associé sont contrôlés après restauration. Les fichiers d’essai, tous synthétiques, et les conteneurs arrêtés sont conservés. Une autre machine et un autre titulaire n’ont pas participé à l’exercice. La [documentation GnuPG](https://www.gnupg.org/documentation/manuals/gnupg/) est donnée pour préparer cet exercice ultérieur. Aucun chargement de page ni téléchargement n’a été réalisé pendant la campagne.

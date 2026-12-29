@@ -5,11 +5,14 @@ import { STORES_BLOB_APPROUVES } from '../../server/documents/stores-blob-approu
 
 export const prefixeArchivesPreview = 'technique/preview-archives/v1/'
 
-export function ouvrirLectureArchivesPreview(env, requete = fetch) {
+export function ouvrirLectureArchivesPreview(env, requete = fetch, cibleLivraison) {
   if (env.VERCEL_BLOB_RETRIES !== '0') throw new Error('REJEU_ARCHIVE_PREVIEW_REFUSE')
-  const ouvrir = protegerOuvertureBlob(STORES_BLOB_APPROUVES, cible => cible, env)
+  const environnement = cibleLivraison?.environnement ?? 'recette'
+  const stores = cibleLivraison ? { [environnement]: cibleLivraison.storeId } : STORES_BLOB_APPROUVES
+  const ouvrir = protegerOuvertureBlob(stores, cible => cible, env)
   const { storeId, token } = ouvrir({
-    environnement: 'recette', storeId: env.FR_BLOB_STORE_ID, token: env.BLOB_RECETTE_READ_WRITE_TOKEN
+    environnement, storeId: env.FR_BLOB_STORE_ID,
+    token: env[cibleLivraison?.variableJeton ?? 'BLOB_RECETTE_READ_WRITE_TOKEN']
   })
 
   return async ([, nom, octets, empreinte], fichier) => {

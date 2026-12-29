@@ -75,8 +75,8 @@ export function monterPaquetPreviewLocal(dossier = fileURLToPath(new URL('../../
   })
 }
 
-export function monterPaquetPreviewBlob(env) {
-  return monterPaquetPreview(ouvrirLectureArchivesPreview(env))
+export function monterPaquetPreviewBlob(env, cibleLivraison) {
+  return monterPaquetPreview(ouvrirLectureArchivesPreview(env, fetch, cibleLivraison))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

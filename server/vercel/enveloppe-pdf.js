@@ -21,6 +21,15 @@ async function lireEntier(lire, chemin) {
   return valeur
 }
 
+export async function verifierLimitesProcessusPdf(lire = readFile) {
+  const limites = (await lire('/proc/self/limits', 'utf8')).split('\n')
+  for (const [nom, max] of bornes) {
+    const valeurs = limites.find(ligne => ligne.startsWith(nom + ' '))?.slice(nom.length).trim().split(/\s+/)
+    if (!valeurs || valeurs.length < 2 || valeurs.slice(0, 2).some(valeur => !/^\d+$/.test(valeur) || Number(valeur) > max) ||
+        valeurs[0] !== valeurs[1]) throw refuser()
+  }
+}
+
 export async function verifierEnveloppePdf({ worker = false, lire = readFile } = {}) {
   try {
     const lignes = (await lire('/proc/self/cgroup', 'utf8')).trim().split('\n')
@@ -48,12 +57,7 @@ export async function verifierEnveloppePdf({ worker = false, lire = readFile } =
       if (usage > socleMax) throw refuser()
       return plafond
     }
-    const limites = (await lire('/proc/self/limits', 'utf8')).split('\n')
-    for (const [nom, max] of bornes) {
-      const valeurs = limites.find(ligne => ligne.startsWith(nom + ' '))?.slice(nom.length).trim().split(/\s+/)
-      if (!valeurs || valeurs.slice(0, 2).some(valeur => !/^\d+$/.test(valeur) || Number(valeur) > max) ||
-          valeurs.length < 2 || valeurs[0] !== valeurs[1]) throw refuser()
-    }
+    await verifierLimitesProcessusPdf(lire)
     return plafond
   } catch {
     throw refuser()

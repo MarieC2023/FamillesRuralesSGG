@@ -51,7 +51,7 @@ async function lireOctets(stream, limite) {
   }
 }
 
-function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkBlob, environnementSdk = env) {
+function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkBlob, environnementSdk = env, livraison = false) {
   const physique = pathname => prefixe + pathname
   const fichierLogique = pathname => {
     exiger(typeof pathname === 'string' && pathname.startsWith(prefixe), 'CHEMIN_FICHIER_INVALIDE')
@@ -119,6 +119,12 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
   }
 
   return {
+    ...(livraison && {
+      initialiserCatalogueLivre(catalogue) {
+        exiger(catalogue.schemaVersion === 3, 'VERSION_CATALOGUE_REFUSEE')
+        return ecrire(CATALOGUE, serialiserCatalogue(catalogue), 'application/json', { allowOverwrite: false })
+      }
+    }),
     ...(prefixe && {
       espaceBlobFixture: true,
       cheminTeleversement(pathname) {
@@ -292,6 +298,17 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
 }
 
 export const ouvrirStockageBlob = protegerOuvertureBlob(STORES_BLOB_APPROUVES, construireStockage)
+
+export function creerOuvertureBlobLivraison(cible, sdk = sdkBlob, environnementSdk = env) {
+  const { environnement, storeId, prefixe } = cible
+  const attendu = environnement === 'recette' ? 'qualification/livraison-20261229/' : ''
+  exiger(cible.livraison === true && ['recette', 'production'].includes(environnement) &&
+    /^store_[A-Za-z0-9]+$/.test(storeId ?? '') && prefixe === attendu, 'CIBLE_BLOB_REFUSEE')
+  return protegerOuvertureBlob({ [environnement]: storeId }, options => {
+    verifierMutationSansRejeu(environnementSdk)
+    return construireStockage(options, prefixe, sdk, environnementSdk, true)
+  }, environnementSdk)
+}
 
 export function creerOuvertureBlobFixture(sdk = sdkBlob, environnementSdk = env) {
   return protegerOuvertureBlob(STORES_BLOB_APPROUVES, options => {
