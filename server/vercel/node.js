@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises'
 import { EMPLACEMENTS } from '../documents/referentiel.js'
 
 const alias = new Set(Object.values(EMPLACEMENTS))
+const prefixeHistorique = '/api/__document-historique/'
 
 function cadrage(headers) {
   const longueur = headers['content-length']
@@ -79,9 +80,12 @@ export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index'
       const chemins = url.searchParams.getAll('__peri_path')
       if (chemins.length || url.pathname === cheminInterne) {
         const [publicPath] = chemins
+        const nomHistorique = url.pathname.startsWith('/docs/') ? url.pathname.slice('/docs/'.length) : null
+        const aliasExact = nomHistorique !== null && alias.has(nomHistorique) &&
+          publicPath === prefixeHistorique + nomHistorique
         if (chemins.length !== 1 || !/^\/api(?:\/[A-Za-z0-9._~-]+)*\/?$/.test(publicPath) ||
             publicPath.split('/').some(segment => segment === '.' || segment === '..') ||
-            (url.pathname !== cheminInterne && url.pathname !== publicPath) ||
+            (url.pathname !== cheminInterne && url.pathname !== publicPath && !aliasExact) ||
             /^\/api\/(?:index|pdf-runtime)(?:\.js)?\/?$/i.test(publicPath)) {
           signalerRefus('REECRITURE')
           res.writeHead(404, { 'cache-control': 'no-store' }).end()
@@ -90,10 +94,10 @@ export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index'
         url.pathname = publicPath
         url.searchParams.delete('__peri_path')
       }
-      const reecrit = url.pathname.startsWith('/api/__document-historique/')
+      const reecrit = url.pathname.startsWith(prefixeHistorique)
       if (reecrit) {
         const nom = url.pathname.split('/').at(-1)
-        if (!alias.has(nom) || url.pathname !== '/api/__document-historique/' + nom) {
+        if (!alias.has(nom) || url.pathname !== prefixeHistorique + nom) {
           res.writeHead(404, { 'cache-control': 'no-store' }).end()
           return
         }

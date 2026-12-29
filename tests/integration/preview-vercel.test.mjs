@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import { test } from 'node:test'
 import { assemblerPreview, originePreview } from '../../server/vercel/preview.js'
+import { creerPointEntreeAuth } from '../../server/auth/http.js'
 import { creerEntreeNode } from '../../server/vercel/node.js'
 import { preparerMigrationSynthetique } from '../documents/fixtures-migration.mjs'
 import { maintenant } from '../documents/fixtures.mjs'
@@ -62,6 +63,13 @@ test('la Function relaie les documents publics sans Neon et ne sert aucun repli 
   assert.equal(reponse.status, 200)
   assert.equal(reponse.headers.get('cache-control'), 'no-store')
   assert.match(await reponse.text(), /^%PDF-/)
+  const alias = '/docs/DossierInscription.pdf?__peri_path=' + url
+  assert.equal((await appel('/api/index?__peri_path=' + url)).status, 200)
+  assert.equal((await appel(alias)).status, 200)
+  assert.equal((await appel(alias, { method: 'HEAD' })).status, 200)
+  assert.equal((await appel('/docs/FicheSanitaire.pdf?__peri_path=' + url)).status, 404)
+  assert.equal((await appel('/docs/DossierInscription.pdf?__peri_path=/api/auth/get-session')).status, 404)
+  assert.equal((await appel(alias + '&__peri_path=' + url)).status, 404)
   assert.equal((await appel(url, { method: 'HEAD' })).status, 200)
   assert.equal((await appel(url, { headers: { host: 'autre.vercel.app' } })).status, 404)
   assert.equal((await appel('/api/__document-historique/autre/DossierInscription.pdf')).status, 404)
@@ -72,6 +80,7 @@ test('la Function relaie les documents publics sans Neon et ne sert aucun repli 
   const retrait = await appel(url, { headers: { 'if-none-match': '"fixture"' } })
   assert.equal(retrait.status, 404)
   assert.equal(await retrait.text(), '')
+  assert.equal((await appel(alias)).status, 404)
 })
 
 test('la Function relaie le corps et tous les cookies, refuse les mutations sans admission', async t => {
@@ -116,6 +125,56 @@ test('la Function relaie le corps et tous les cookies, refuse les mutations sans
   assert.deepEqual(await reponse.json(), { fixture: true })
   assert.equal(reponse.headers.getSetCookie().length, 2)
   assert.equal(appels, 1)
+})
+
+test('la trace de connexion sépare le gel et le corps sans journaliser le contenu', async () => {
+  const traces = []
+  const signalerConnexion = etape => traces.push(etape)
+  const lireRuntime = () => ({ get pool() { assert.fail('Le corps invalide ne doit pas atteindre SQL') } })
+  let ouvert = false
+  const traiter = assemblerPreview({
+    env, cible, signalerConnexion,
+    preparerAuth: () => ({
+      chargerRuntime: lireRuntime,
+      traiter: creerPointEntreeAuth(env, lireRuntime, {
+        origine: cible.origine, environnementAutorise: () => true, signalerConnexion,
+      }),
+    }),
+    ouvrirPoolGel: () => ({
+      async connect() {
+        return {
+          async query(sql) {
+            if (sql.includes('pg_try_advisory')) return { rows: [{ acquis: true }] }
+            return { rows: ouvert ? [{ revision: cible.revision, deploiement: env.VERCEL_DEPLOYMENT_ID }] : [] }
+          },
+          release() {},
+        }
+      },
+    }),
+  })
+  const connexion = (body, origin = cible.origine) => new Request(cible.origine + '/api/auth/sign-in/username', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' }, body, duplex: 'half',
+  })
+  const invalide = JSON.stringify({ username: 'fixture', password: 'marqueur-confidentiel-synthetique', champInterdit: true })
+  assert.equal((await traiter(connexion(invalide, 'https://autre.vercel.app'))).status, 403)
+  assert.deepEqual(traces, [])
+  assert.equal((await traiter(connexion(invalide))).status, 503)
+  assert.deepEqual(traces.splice(0), ['AVANT_GEL'])
+
+  ouvert = true
+  let flux
+  let lecture
+  const debut = new Promise(resolve => { lecture = resolve })
+  const resultat = traiter(connexion(new ReadableStream({
+    start(controleur) { flux = controleur },
+    pull() { lecture() },
+  }, { highWaterMark: 0 })))
+  await debut
+  assert.deepEqual(traces, ['AVANT_GEL', 'GEL_ADMIS', 'LECTURE_CORPS'])
+  flux.enqueue(new TextEncoder().encode(invalide))
+  flux.close()
+  assert.equal((await resultat).status, 401)
+  assert.deepEqual(traces, ['AVANT_GEL', 'GEL_ADMIS', 'LECTURE_CORPS', 'CORPS_LU'])
 })
 
 test('la configuration Preview donne priorité aux alias contrôlés et garde API et documents hors SPA', async () => {

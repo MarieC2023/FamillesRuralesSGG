@@ -7,6 +7,8 @@ import { creerPortSqlPostgresJs } from '../../scripts/auth/runtime-postgres-js.j
 import { chargerPilotePreview } from './pilote-preview.js'
 
 export async function preparerLivraison({ env, cible, preparerDocuments = () => ({}) }) {
+  const signalerConnexion = env.VERCEL_ENV === 'preview' && cible?.livraison && cible.environnement === 'recette'
+    ? etape => console.warn('PERI_RECETTE_CONNEXION', etape) : undefined
   const pilote = await chargerPilotePreview()
   let auth
   let lecteur
@@ -24,7 +26,7 @@ export async function preparerLivraison({ env, cible, preparerDocuments = () => 
     return purge(...args)
   } : undefined
   const portsAuth = () => {
-    auth ??= preparerPortsAuthPreview({ env, cible, ...pilote })
+    auth ??= preparerPortsAuthPreview({ env, cible, ...pilote, signalerConnexion })
     return auth
   }
   const ouvrirPoolGel = () => portsAuth().ouvrirPoolGel()
@@ -32,6 +34,6 @@ export async function preparerLivraison({ env, cible, preparerDocuments = () => 
     ...preparerDocuments({ env, cible, ...pilote, ouvrirPoolGel }),
     env, cible, ouvrirBlob: creerOuvertureBlobLivraison(cible), lireEvenementsComptes: lireComptes,
     portsMaintenance: { nettoyageManuel: nettoyer, journalNettoyage, apercuNettoyage: true },
-    preparerAuth: () => portsAuth().preparerAuth(), ouvrirPoolGel
+    preparerAuth: () => portsAuth().preparerAuth(), ouvrirPoolGel, signalerConnexion
   })
 }

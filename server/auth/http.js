@@ -85,8 +85,10 @@ function versBetterAuth(runtime, request, corps) {
   }))
 }
 
-async function connexion(runtime, request) {
+async function connexion(runtime, request, signalerConnexion) {
+  signalerConnexion?.('LECTURE_CORPS')
   const corps = await lireObjet(request, ['username', 'password'])
+  signalerConnexion?.('CORPS_LU')
   const identifiant = identifiantCanonique(corps?.username)
   if (!identifiant || !motDePasseValide(corps.password)) return identifiantsInvalides()
   const ip = lireIpVercel(request.headers)
@@ -96,6 +98,7 @@ async function connexion(runtime, request) {
     { dimension: 'connexion_ip', valeur: ip, ...POLITIQUE_CONNEXION.ip },
     { dimension: 'connexion_identifiant', valeur: identifiant, ...POLITIQUE_CONNEXION.identifiant }
   ], { tracer: true })
+  signalerConnexion?.('LIMITE_VERIFIEE')
   if (!admission.admis) return limite(admission.attente)
 
   // La révision est relevée avant la vérification du mot de passe.
@@ -103,6 +106,7 @@ async function connexion(runtime, request) {
   const reponse = await versBetterAuth(runtime, request, {
     username: identifiant, password: corps.password, rememberMe: false
   })
+  signalerConnexion?.('BETTER_AUTH_TERMINE')
   if (!reponse.ok) return reponse.status >= 500 ? indisponible() : identifiantsInvalides()
   const contenu = await reponse.json()
 
@@ -401,6 +405,7 @@ function parametresRouteConformes(url) {
 
 export function creerPointEntreeAuth(env, chargerRuntime, {
   origine: origineAttendue = ORIGINE_RECETTE, environnementAutorise = environnementRecette,
+  signalerConnexion,
 } = {}) {
   return async request => {
     const url = new URL(request.url)
@@ -415,7 +420,7 @@ export function creerPointEntreeAuth(env, chargerRuntime, {
     if (url.origin !== origineAttendue || (origine || methode !== 'GET') && origine !== origineAttendue ||
         request.headers.get('sec-fetch-site') === 'cross-site') return refus()
     try {
-      return await executer(chargerRuntime(), request)
+      return await executer(chargerRuntime(), request, executer === connexion ? signalerConnexion : undefined)
     } catch (erreur) {
       if (erreur instanceof CorpsRefuse) return json({ erreur: erreur.message }, erreur.statut)
       if (erreur instanceof ConflitCompte) return json({ erreur:'CONFLIT' }, 409)

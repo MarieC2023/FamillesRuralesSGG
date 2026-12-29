@@ -42,7 +42,7 @@ export function lireOptionsPostgresPreview(cible, transport, saisie, role = 'fr_
   }
 }
 
-export function preparerPortsAuthPreview({ env, cible, postgres, PostgresJSDialect }) {
+export function preparerPortsAuthPreview({ env, cible, postgres, PostgresJSDialect, signalerConnexion }) {
   const origine = originePreview(env, cible)
   if (!origine || (!cible.identiteVercel && env.BETTER_AUTH_URL !== origine) ||
       typeof postgres !== 'function' || typeof PostgresJSDialect !== 'function') throw refuse()
@@ -76,6 +76,7 @@ export function preparerPortsAuthPreview({ env, cible, postgres, PostgresJSDiale
   }
   const traiter = creerPointEntreeAuth(env, chargerRuntime, {
     origine, environnementAutorise: courant => originePreview(courant, cible) === origine,
+    signalerConnexion,
   })
   return {
     preparerAuth: () => ({ traiter, chargerRuntime }),

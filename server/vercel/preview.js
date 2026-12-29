@@ -80,7 +80,7 @@ export function origineBuildPreview(env, cible, configuration) {
 
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
-  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance, lireEvenementsComptes }) {
+  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance, lireEvenementsComptes, signalerConnexion }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
   const environnement = cible.environnement ?? 'recette'
@@ -173,6 +173,13 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     }
     if (lecture(request.method)) return estAuth ? authentifier() : secours(request)
     if (request.headers.get('origin') !== origine || request.headers.get('sec-fetch-site') === 'cross-site') return repondre(403)
+    if (signalerConnexion && chemin === '/api/auth/sign-in/username' && request.method === 'POST') {
+      signalerConnexion('AVANT_GEL')
+      return admettre(() => {
+        signalerConnexion('GEL_ADMIS')
+        return authentifier()
+      })
+    }
     return admettre(estAuth ? authentifier : () => documents(request))
   }
 }
