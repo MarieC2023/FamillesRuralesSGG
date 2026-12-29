@@ -14,6 +14,11 @@ const dimension = 6000
 const usages = new Set(['pdf', 'visuel', 'annexe', 'validation', 'portrait', 'court'])
 const images = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 const refuse = () => { throw new Error('STRUCTURE_FICHIER_INVALIDE') }
+const causesCourtes = new Set([
+  'ISOLATION_MEMOIRE_REQUISE', 'ENOENT', 'EACCES', 'OUTIL_INDISPONIBLE', 'MOTEUR_QPDF_NON_QUALIFIE',
+  'DOCUMENT_REFUSE', 'STRUCTURE_FICHIER_INVALIDE', 'BUDGET_DUREE',
+])
+let etape = 'LIMITES'
 
 async function chargerSharp(paquet) {
   const codec = resolve(paquet, '../../codec/node_modules/sharp/dist/index.cjs')
@@ -47,6 +52,7 @@ async function executer(paquet, usage) {
   if (process.platform !== 'linux' || process.arch !== 'x64' || !usages.has(usage)) refuse()
   await verifierLimitesProcessusPdf()
   const source = usage === 'court' ? join(paquet, 'fixtures', 'annexe-synthetique.pdf') : 'entree'
+  etape = 'FIXTURE'
   const octets = await readFile(source)
   const type = identifierTypeFichier(octets)
   const page = (numero, image) => writeFile('page-' + numero + '.webp', image, { flag: 'wx', mode: 0o600 })
@@ -54,10 +60,13 @@ async function executer(paquet, usage) {
 
   if (type === PDF) {
     if (!/%%EOF[\t\n\f\r ]*$/.test(octets.subarray(-1024).toString('latin1'))) refuse()
+    etape = 'MOTEUR'
     const { nombrePages, derives, mesures } = await analyserPdfLinux(source, {
       fixturePreview: usage === 'court', profilComposition: true, profilLivraison: true,
-      bornerProcessus: true, validerSeulement: usage === 'annexe', retournerDerives: usage !== 'annexe'
+      bornerProcessus: true, validerSeulement: usage === 'annexe', retournerDerives: usage !== 'annexe',
+      signalerOutil: usage === 'court' ? outil => { etape = outil.toUpperCase() } : undefined,
     })
+    etape = 'RESULTAT'
     for (const derive of derives ?? []) await page(derive.numero, derive.octets)
     return { type, nombrePages, pages: derives?.length ?? 0, ...(usage === 'court' && { mesures }) }
   }
@@ -77,9 +86,13 @@ async function executer(paquet, usage) {
   return { type, nombrePages: 1, pages: 1 }
 }
 
+const [paquet, usage] = process.argv.slice(2)
 try {
-  const [paquet, usage] = process.argv.slice(2)
   process.stdout.write(JSON.stringify(await executer(paquet, usage)))
-} catch {
+} catch (erreur) {
+  if (usage === 'court') {
+    const code = [erreur?.code, erreur?.message].find(cause => causesCourtes.has(cause)) ?? 'INDETERMINE'
+    process.stderr.write('PERI_PDF_WORKER ' + etape + ' ' + code + '\n')
+  }
   process.exitCode = 1
 }

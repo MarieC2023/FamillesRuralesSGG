@@ -60,7 +60,8 @@ async function lireCompteurCgroup(chemins) {
 }
 
 export async function analyserPdfLinux(entree, { essai, fixturePreview = false, validerSeulement = false,
-  retournerDerives = false, profilComposition = false, bornerProcessus = false, enveloppeVercel = false, profilLivraison = false, environnement = process.env } = {}) {
+  retournerDerives = false, profilComposition = false, bornerProcessus = false, enveloppeVercel = false,
+  profilLivraison = false, environnement = process.env, signalerOutil } = {}) {
   exiger(process.platform === 'linux' && typeof entree === 'string' && entree.length > 0 &&
     [undefined, 'flux', 'volume', 'temps'].includes(essai), 'QUALIFICATION_LINUX_ARGUMENTS')
   const fichier = resolve(entree)
@@ -71,7 +72,14 @@ export async function analyserPdfLinux(entree, { essai, fixturePreview = false, 
     pixels:24_000_000, dimension:6000 }
   const debut = performance.now()
   const echeance = debut + (essai === 'temps' ? 1 : 50_000)
-  const lancer = (programme, args, options) => executer(echeance, environnement, programme, args, { ...options, bornerProcessus })
+  const lancer = async (programme, args, options) => {
+    try {
+      return await executer(echeance, environnement, programme, args, { ...options, bornerProcessus })
+    } catch (erreur) {
+      signalerOutil?.(programme)
+      throw erreur
+    }
+  }
   if (profilLivraison) {
     exiger(bornerProcessus && !enveloppeVercel && !essai, 'LIMITES_PROCESSUS_PDF_INDISPONIBLES')
     await verifierLimitesProcessusPdf()
