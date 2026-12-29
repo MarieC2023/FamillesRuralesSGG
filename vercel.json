@@ -8,7 +8,7 @@
     },
     "api/pdf-runtime.js": {
       "maxDuration": 75,
-      "includeFiles": "{qualification-runtime/**,scripts/documents/qualifier-pdf-linux.mjs,scripts/documents/borner-processus-pdf.py,scripts/documents/sonde-capacite-pdf.py,scripts/documents/sonde-capacite-worker.mjs,scripts/documents/inspecter-docx-local.py,scripts/documents/verifier-fixture-pdf-preview.mjs,scripts/documents/ports-validation-locale.mjs,scripts/documents/worker-documents-livraison.mjs}"
+      "includeFiles": "{qualification-runtime/**,scripts/documents/{qualifier-pdf-linux.mjs,borner-processus-pdf.py,sonde-capacite-{pdf.py,worker.mjs},inspecter-docx-local.py,verifier-fixture-pdf-preview.mjs,ports-validation-locale.mjs,worker-documents-livraison.mjs}}"
     }
   },
   "regions": [
