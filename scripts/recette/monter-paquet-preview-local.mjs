@@ -10,8 +10,8 @@ import { verifierCodecPreview } from '../../server/vercel/codecs-qualification.j
 import { ouvrirLectureArchivesPreview } from './archives-preview-blob.mjs'
 
 const archives = [
-  ['pdf', 'paquet-webp160-qpdf-12.4.4-notices-local.tar.gz',
-    10_634_300, '9f1b54b4bd64e3bb3d3013ce8fb1d43a57352d0498ed6953a39de2101eeb2ae8'],
+  ['pdf', 'paquet-webp160-qpdf-12.4.4-al2023-elf.tar.gz',
+    25_361_002, 'a9766f137cfe443c475f6a865fafed15f8a115cc20d964e415f38470ae41affd'],
   ['codec/node_modules', 'codecs-linux-x64.tar.gz',
     8_559_926, 'c017efb552e1242e1524bfe6656203da1e64101fc8ea975e3e2050b51097c9e4']
 ]

@@ -10,7 +10,7 @@ import tarfile
 from pathlib import Path
 
 REQUIRED_BINARIES = ("bin/qpdf", "bin/pdfinfo", "bin/pdftocairo", "bin/cwebp")
-MAX_BYTES = 55_000_000
+MAX_BYTES = 86_000_000
 MAX_METADATA_BYTES = 1_000_000
 
 
@@ -20,7 +20,7 @@ def require(condition, code):
 
 
 def safe_path(name):
-    return re.fullmatch(r"[A-Za-z0-9._/-]+", name) and all(
+    return re.fullmatch(r"[A-Za-z0-9._+/-]+", name) and all(
         part not in ("", ".", "..") for part in name.split("/")
     )
 

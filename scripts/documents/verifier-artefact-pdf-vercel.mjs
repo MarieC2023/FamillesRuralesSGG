@@ -22,7 +22,7 @@ export async function verifierArtefactPdfVercel(dossier, manifeste, plafondOctet
   if (!Array.isArray(manifeste) || !Number.isSafeInteger(plafondOctets) || plafondOctets <= 0) throw new Error('MANIFESTE_REFUSE')
   const noms = new Map()
   for (const entree of manifeste) {
-    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(entree?.chemin) ||
+    if (!/^[\w.+-]+(?:\/[\w.+-]+)*$/.test(entree?.chemin) ||
         entree.chemin.split('/').some(partie => partie === '.' || partie === '..') || noms.has(entree.chemin)) {
       throw new Error('MANIFESTE_REFUSE')
     }

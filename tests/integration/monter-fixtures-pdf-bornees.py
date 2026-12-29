@@ -1,7 +1,7 @@
 import hashlib, os, pathlib, subprocess, sys, tarfile
 base=pathlib.Path('/tmp/runtime')
 for nom, destination, taille, sha in [
- ('paquet-webp160-qpdf-12.4.4-notices-local.tar.gz',base/'pdf',10634300,'9f1b54b4bd64e3bb3d3013ce8fb1d43a57352d0498ed6953a39de2101eeb2ae8'),
+ ('paquet-webp160-qpdf-12.4.4-al2023-elf.tar.gz',base/'pdf',25361002,'a9766f137cfe443c475f6a865fafed15f8a115cc20d964e415f38470ae41affd'),
  ('codecs-linux-x64.tar.gz',base/'codec'/'node_modules',8559926,'c017efb552e1242e1524bfe6656203da1e64101fc8ea975e3e2050b51097c9e4')]:
     source=pathlib.Path('/archives')/nom
     assert source.stat().st_size == taille and hashlib.sha256(source.read_bytes()).hexdigest() == sha
