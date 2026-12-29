@@ -61,7 +61,12 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
   }
   const verifierEcriture = () => verifierMutationSansRejeu(environnementSdk)
   const options = () => ({ token, abortSignal: AbortSignal.timeout(4000) })
-  const origine = 'https://' + storeId.toLowerCase() + '.private.blob.vercel-storage.com'
+  const hote = storeId.toLowerCase() + '.private.blob.vercel-storage.com'
+  const origine = 'https://' + hote
+  const urlExacte = (url, pathname) => {
+    const autorite = typeof url === 'string' && /^https:\/\/([A-Za-z0-9.-]+)\//.exec(url)
+    return Boolean(autorite && autorite[1].toLowerCase() === hote && url.slice(autorite[0].length) === pathname)
+  }
 
   async function lire(chemin, headers) {
     const pathname = physique(chemin)
@@ -73,7 +78,7 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
     }
     if (!reponse) return null
     if (reponse.statusCode !== 200 || reponse.blob.pathname !== pathname ||
-        reponse.blob.url !== origine + '/' + pathname) {
+        !urlExacte(reponse.blob.url, pathname)) {
       await reponse.stream?.cancel().catch(() => {})
       throw new ErreurDocumentaire('REPONSE_BLOB_INVALIDE')
     }
@@ -87,7 +92,7 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
       const resultat = await sdk.put(pathname, octets, {
         ...options(), access, contentType, addRandomSuffix: false, ...conditions
       })
-      exiger(resultat.pathname === pathname && resultat.url === origine + '/' + pathname, 'REPONSE_BLOB_INVALIDE')
+      exiger(resultat.pathname === pathname && urlExacte(resultat.url, pathname), 'REPONSE_BLOB_INVALIDE')
       verifierETag(resultat.etag)
       return resultat.etag
     } catch (erreur) {
@@ -107,7 +112,7 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
     } catch {
       throw new ErreurDocumentaire('BLOB_INDISPONIBLE')
     }
-    exiger(meta.etag === blob.etag && meta.pathname === pathname && meta.url === origine + '/' + pathname &&
+    exiger(meta.etag === blob.etag && meta.pathname === pathname && urlExacte(meta.url, pathname) &&
       Number.isFinite(meta.uploadedAt.getTime()), 'OBJET_MODIFIE')
     return meta.uploadedAt.toISOString()
   }
@@ -168,7 +173,7 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
           onBeforeGenerateToken: () => { throw new ErreurDocumentaire('RETOUR_DEPOT_REFUSE') },
           onUploadCompleted({ blob, tokenPayload }) {
             const pathname = fichierLogique(blob?.pathname)
-            exiger(blob.url === origine + '/' + physique(pathname) && uuidValide(tokenPayload), 'RETOUR_DEPOT_REFUSE')
+            exiger(urlExacte(blob.url, physique(pathname)) && uuidValide(tokenPayload), 'RETOUR_DEPOT_REFUSE')
             notification = { pathname, operationId: tokenPayload }
           }
         })

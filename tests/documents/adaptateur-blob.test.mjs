@@ -14,18 +14,19 @@ registerHooks({
       return { url: 'data:text/javascript,export const fetch = (...args) => globalThis.fetch(...args)', shortCircuit: true }
     }
     if (specifier === './stores-blob-approuves.js' && contexte.parentURL?.endsWith('?fixture')) {
-      return { url: 'data:text/javascript,export const STORES_BLOB_APPROUVES = Object.freeze({recette:"fixtures"})', shortCircuit: true }
+      return { url: 'data:text/javascript,export const STORES_BLOB_APPROUVES = Object.freeze({recette:"FixTures"})', shortCircuit: true }
     }
     return suivre(specifier, contexte)
   }
 })
 
 const { getPayloadFromClientToken } = await import('@vercel/blob/client')
-const { ouvrirStockageBlob: ouvrirReel } = await import('../../server/documents/adaptateur-blob.js')
+const { creerOuvertureBlobLivraison, ouvrirStockageBlob: ouvrirReel } = await import('../../server/documents/adaptateur-blob.js')
 const { ouvrirStockageBlob: ouvrir } = await import('../../server/documents/adaptateur-blob.js?fixture')
-const jeton = 'vercel_blob_rw_fixtures_exemple-synthetique'
-const config = { environnement: 'recette', storeId: 'store_fixtures', token: jeton }
+const jeton = 'vercel_blob_rw_FixTures_exemple-synthetique'
+const config = { environnement: 'recette', storeId: 'store_FixTures', token: jeton }
 const origine = 'https://fixtures.private.blob.vercel-storage.com'
+const origineSdk = 'https://FixTures.private.blob.vercel-storage.com'
 const chemin = cheminFichier(id(1), id(2))
 
 test('le registre livré ferme l’adaptateur et les variables cohérentes étrangères ne déclenchent aucun transport', () => {
@@ -54,7 +55,7 @@ test('le SDK 2.4.0 signe la réservation et authentifie seulement le retour du s
   const avecRetour = await port.emettreAutorisationDepotDirect({ ...attendues, operationId, access: 'private' }, callbackUrl)
   assert.deepEqual(getPayloadFromClientToken(avecRetour).onUploadCompleted, { callbackUrl, tokenPayload: operationId })
   const retour = { type: 'blob.upload-completed', payload: {
-    blob: { pathname: chemin, url: origine + '/' + chemin }, tokenPayload: operationId
+    blob: { pathname: chemin, url: origineSdk + '/' + chemin }, tokenPayload: operationId
   } }
   const signer = body => createHmac('sha256', jeton).update(JSON.stringify(body)).digest('hex')
   const requete = signature => new Request('https://recette.example.invalid/depot', {
@@ -133,11 +134,11 @@ test('le SDK lit à l’origine et envoie les ETag de mutation et de suppression
       const etag = '"nouveau"'
       objets.set(pathname, { corps: await requete.text(), etag, type: pathname === chemin ? 'application/pdf' : 'application/json' })
       if (perdreReponse) throw new Error('TRANSPORT_SYNTHETIQUE')
-      return Response.json({ pathname, etag, url: origine + '/' + pathname })
+      return Response.json({ pathname, etag, url: origineSdk + '/' + pathname })
     }
     if (requete.method === 'GET' && url.searchParams.has('url')) {
       assert.equal(url.searchParams.get('url'), chemin)
-      return Response.json({ pathname: chemin, url: origine + '/' + chemin, etag: '"nouveau"', uploadedAt: maintenant })
+      return Response.json({ pathname: chemin, url: origineSdk + '/' + chemin, etag: '"nouveau"', uploadedAt: maintenant })
     }
     if (requete.method === 'GET') {
       assert.equal(url.searchParams.get('prefix'), 'fichiers/')
@@ -210,4 +211,51 @@ test('le réglage 0 désactive retries de list et de mutation, get privé reste 
   essais = []
   await assert.rejects(get(chemin, { token: jeton, access: 'private', useCache: false }))
   assert.deepEqual(essais, [null])
+})
+
+
+test('la livraison accepte les variations de casse du seul nom d\u2019h\u00f4te dans une r\u00e9ponse SDK', async () => {
+  const cible = { livraison: true, environnement: 'recette', storeId: config.storeId, prefixe: 'qualification/livraison-20261229/' }
+  const pathname = cible.prefixe + 'catalogue/v1.json'
+  const url = origineSdk + '/' + pathname
+  let retour = url
+  let cheminRenvoye = pathname
+  const stockage = creerOuvertureBlobLivraison(cible, {
+    async get(cheminDemande) {
+      assert.equal(cheminDemande, pathname)
+      return {
+        statusCode: 200,
+        blob: { url: retour, pathname: cheminRenvoye, etag: '"catalogue"' },
+        stream: new Response(JSON.stringify(catalogueVide(maintenant))).body,
+      }
+    },
+  }, { VERCEL_BLOB_RETRIES: '0' })({ ...cible, token: jeton })
+
+  for (const hote of [origine, origineSdk, 'https://FIXTURES.PRIVATE.BLOB.VERCEL-STORAGE.COM']) {
+    retour = hote + '/' + pathname
+    assert.equal((await stockage.lireCatalogue()).etag, '"catalogue"')
+  }
+  for (const invalide of [
+    url.replace('https:', 'http:'),
+    url.replace('https:', 'HTTPS:'),
+    url.replace('FixTures', 'autre'),
+    url.replace('.private.', '.public.'),
+    url.replace('.com/', '.com.invalid/'),
+    url.replace('.com/', '.com./'),
+    url.replace('.com/', '.com:443/'),
+    url.replace('https://', 'https://utilisateur@'),
+    url.replace('/catalogue/', '/Catalogue/'),
+    url.replace('/catalogue/', '/%63atalogue/'),
+    url.replace('/catalogue/', '/ailleurs/../catalogue/'),
+    url + '?cache=0',
+    url + '#fragment',
+    url + '\n',
+    ' ' + url,
+  ]) {
+    retour = invalide
+    await assert.rejects(stockage.lireCatalogue(), { code: 'REPONSE_BLOB_INVALIDE' })
+  }
+  retour = url
+  cheminRenvoye = 'catalogue/v1.json'
+  await assert.rejects(stockage.lireCatalogue(), { code: 'REPONSE_BLOB_INVALIDE' })
 })
