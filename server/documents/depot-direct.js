@@ -5,6 +5,7 @@ import { exigerInstant } from './dates.js'
 import { reserverDepot } from './operations.js'
 import { cheminFichier, DUREE_DEPOT_DIRECT_MS, identifiantsChemin, OCTETS_MAX_PDF_COMPOSITION, uuidValide } from './referentiel.js'
 import { exigerEcritureCatalogue, lireCatalogueOrigine } from './stockage.js'
+import { identifierTypeFichier } from './validation-contenu.js'
 
 function exiger(condition, code) {
   if (!condition) throw new ErreurDocumentaire(code)
@@ -53,6 +54,7 @@ export async function lireOriginalCompositionDirect(stockage, { documentId, fich
   const objet = await stockage.lireDepotDirect(depot.pathname, { limite: depot.direct.sizeBytes })
   exiger(objet?.octets instanceof Uint8Array && objet.octets.length === depot.direct.sizeBytes &&
     createHash('sha256').update(objet.octets).digest('hex') === depot.direct.sha256, 'DEPOT_INCOMPLET')
+  exiger(identifierTypeFichier(objet.octets) === 'application/pdf', 'TYPE_FICHIER_INVALIDE')
   return objet.octets
 }
 

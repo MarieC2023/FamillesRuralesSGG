@@ -114,6 +114,7 @@ function environnement() {
 
 test('la composition serveur relit uniquement le PDF volumineux réservé par le même acteur et la même session', async () => {
   const e = environnement()
+  e.fichiers.get(original).octets.write('\n', 8)
   await e.deposer(original)
   const options = { ...e.contexte, documentId, fichierId: original, version: 1, maintenant }
   const relu = await lireOriginalCompositionDirect(e.stockage, options)
@@ -126,6 +127,14 @@ test('la composition serveur relit uniquement le PDF volumineux réservé par le
   await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, options), /DEPOT_INCOMPLET/)
   e.revoquer()
   await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, options), /RESERVATION_INVALIDE/)
+})
+
+test('un original volumineux déclaré PDF doit aussi avoir une signature PDF', async () => {
+  const e = environnement()
+  await e.deposer(original)
+  await assert.rejects(() => lireOriginalCompositionDirect(e.stockage, {
+    ...e.contexte, documentId, fichierId: original, version: 1, maintenant
+  }), /TYPE_FICHIER_INVALIDE/)
 })
 
 test('la composition client traverse le protocole de dépôt et n’alimente le carrousel qu’après publication', async () => {
