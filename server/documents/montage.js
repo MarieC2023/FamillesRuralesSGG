@@ -146,7 +146,7 @@ export function monterDocuments({ origine, chargerAuth, cleSession, ouvrirStocka
   const benevoles = creerRoutesBenevoles({ origine, lireContexte, ouvrirStockage, horloge, optimiserPortrait, lireObjet, json, erreur, prive })
   const equipe = creerRoutesEquipe({ origine, lireContexte, ouvrirStockage, horloge, optimiserPortrait, lireObjet, json, erreur, prive })
   const maintenance = creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, horloge, json, erreur, lireObjet,
-    ouvrirPool: ouvrirPoolMaintenance, revisionDeployee, identite: identiteMaintenance, ports: portsMaintenance })
+    ouvrirPool: ouvrirPoolMaintenance, revisionDeployee, identite: identiteMaintenance, ports: portsMaintenance, lectureSeule })
   const actions = creerPointEntreeActionsDocuments({ origine, lireContexte, ouvrirStockage, horloge, exigerVisuel })
   const fichiers = creerPointEntreeDocuments({ origine, ouvrirStockage, horloge })
   const cron = creerCronDocumentaire({

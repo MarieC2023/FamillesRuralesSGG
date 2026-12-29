@@ -4,6 +4,9 @@ import { sourceDocuments } from './documents/clientDocuments.js'
 import { ActionPrincipale } from '@/components/partials/Buttons'
 import ArchivesMaintenance from './ArchivesMaintenance.jsx'
 import ModaleGestion from './ModaleGestion.jsx'
+import ConfirmationGestion from './ConfirmationGestion.jsx'
+import ConfirmationIdentite from './ConfirmationIdentite.jsx'
+import { appelAuth, messageAuth } from './client.js'
 import ParametresMaintenance from './ParametresMaintenance.jsx'
 import { actionsMaintenance, etatsMaintenance, exporterMaintenanceMarkdown, libellesRepartition,
   diagnosticsMaintenance, libellesEtatsDocumentaires, nomServiceMaintenance, nomsSauvegardes, nomsServicesMaintenance, porteesMaintenance, promptMaintenance, volumeMaintenance } from './rapportMaintenance.js'
@@ -63,6 +66,7 @@ export default function MaintenanceAdmin() {
   const [verification, setVerification] = useState(false)
   const [inventaire, setInventaire] = useState(null)
   const [retourMail, setRetourMail] = useState('')
+  const [confirmationNettoyage, setConfirmationNettoyage] = useState(null)
 
   useEffect(() => {
     const controleur = new AbortController()
@@ -108,6 +112,49 @@ export default function MaintenanceAdmin() {
     finally { setVerification(false) }
   }
 
+  async function appliquerNettoyage(preuve) {
+    setVerification(true)
+    setMessage('')
+    try {
+      if (preuve) await appelAuth('/reauthentifier', { corps: preuve })
+      const reponse = await fetch('/api/admin/documents/maintenance/nettoyage', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmer: true, instant: inventaire.instant, revision: inventaire.revision })
+      })
+      const bilan = await reponse.json()
+      if (bilan.erreur === 'PREUVE_COMPTE_ANCIENNE' && !preuve) {
+        setConfirmationNettoyage('identite')
+        return
+      }
+      setConfirmationNettoyage(null)
+      setInventaire(null)
+      setVue(null)
+      if (!reponse.ok) {
+        setMessage(bilan.erreur === 'PLAN_NETTOYAGE_MODIFIE' ?
+          'L’inventaire a changé. Consultez un nouvel aperçu avant de confirmer.' :
+          'Le résultat du nettoyage doit être vérifié. Consultez un nouvel inventaire.')
+      } else {
+        const reste = bilan.suite || bilan.aReprendre || bilan.journalComptesAReprendre
+        setMessage(bilan.supprimes + ' fichiers supprimés, ' + bilan.dejaAbsents + ' déjà absents, ' +
+          bilan.misEnCorbeille + ' documents placés en corbeille. ' +
+          bilan.journalDocumentsSupprimes + ' événements documentaires et ' +
+          bilan.journalComptesSupprimes + ' événements des comptes retirés.' +
+          (reste ? ' Un autre aperçu permettra de vérifier les éléments restant à traiter.' : ''))
+      }
+      actualiser()
+    } catch (echec) {
+      if (preuve && confirmationNettoyage === 'identite' && echec.code) {
+        setMessage(messageAuth(echec))
+      } else {
+        setConfirmationNettoyage(null)
+        setInventaire(null)
+        setVue(null)
+        setMessage('Le résultat du nettoyage doit être vérifié. Consultez un nouvel inventaire.')
+        actualiser()
+      }
+    } finally { setVerification(false) }
+  }
+
   async function copier(action) {
     try {
       await navigator.clipboard.writeText(promptMaintenance(action))
@@ -121,12 +168,38 @@ export default function MaintenanceAdmin() {
   return <section aria-label="Maintenance Admin+" className="gestion-maintenance">
     {vue === 'archives' && <ArchivesMaintenance fermer={() => setVue(null)} />}
     {['stockage', 'alertes'].includes(vue) && <ParametresMaintenance section={vue} fermer={() => setVue(null)} actualiser={actualiser} />}
-    {vue === 'nettoyage' && <ModaleGestion titre="Inventaire de nettoyage" fermer={() => setVue(null)}>
-      {verification ? <p role="status">Calcul de l’inventaire.</p> : inventaire?.indisponible ?
+    {vue === 'nettoyage' && confirmationNettoyage === 'confirmer' && <ConfirmationGestion
+      titre="Confirmer le nettoyage" icone="corbeille" libelle="Exécuter le nettoyage"
+      annuler={() => setConfirmationNettoyage(null)} valider={() => appliquerNettoyage()} attente={verification}>
+      <p>Les fichiers et les événements éligibles de cet aperçu seront supprimés définitivement.</p>
+    </ConfirmationGestion>}
+    {vue === 'nettoyage' && confirmationNettoyage !== 'confirmer' && <ModaleGestion titre="Inventaire de nettoyage"
+      fermer={() => { setVue(null); setConfirmationNettoyage(null) }} attente={verification}>
+      {confirmationNettoyage === 'identite' ? <>
+        {message && <p role="alert">{message}</p>}
+        <ConfirmationIdentite role="SUPER_ADMIN" attente={verification} confirmer={appliquerNettoyage}
+          annuler={() => setConfirmationNettoyage(null)} />
+      </> : verification ? <p role="status">Calcul de l'inventaire.</p> : inventaire?.indisponible ?
         <p role="alert">Inventaire indisponible.</p> : inventaire && <>
-          <p>Objets potentiellement récupérables · {nombre(inventaire.nb)}</p>
-          <p>Volume estimé · {volume(inventaire.octets)}</p>
-          <p>Le nettoyage manuel reste désactivé.</p>
+          <p>Fichiers éligibles dans ce lot · {nombre(inventaire.nb)}</p>
+          <p>Volume récupérable estimé · {volume(inventaire.octets)}</p>
+          {!!inventaire.candidats?.length && <ul>
+            {inventaire.candidats.map(({ raison, objets }) => <li key={raison}>{objets} · {{
+              orphelin: 'fichiers orphelins', depot_abandonne: 'dépôts abandonnés', version_sans_reference: 'versions sans référence'
+            }[raison]}</li>)}
+          </ul>}
+          {!!inventaire.corbeille?.length && <>
+            <p>Documents expirés à placer en corbeille pour sept jours</p>
+            <ul>{inventaire.corbeille.map((titre, index) => <li key={index}>{titre}</li>)}</ul>
+          </>}
+          {!!inventaire.corbeillesEchues && <p>Corbeilles arrivées à échéance · {inventaire.corbeillesEchues}</p>}
+          {!!inventaire.archives && <p>Anciennes versions arrivées à échéance · {inventaire.archives}</p>}
+          {!!inventaire.operations && <p>Reçus d’opérations expirés · {inventaire.operations}</p>}
+          {inventaire.journalDocuments !== undefined && <p>Événements expirés · documents {inventaire.journalDocuments} · comptes {nombre(inventaire.journalComptes)}</p>}
+          {inventaire.suite && <p>D’autres éléments pourront apparaître dans un nouvel aperçu.</p>}
+          {inventaire.executable ? <ActionPrincipale disabled={!inventaire.travail}
+            onClick={() => setConfirmationNettoyage('confirmer')}>Nettoyer ce lot</ActionPrincipale> :
+            <p>Le nettoyage est en prévisualisation dans cet environnement.</p>}
         </>}
     </ModaleGestion>}
     {vue === 'misesAJour' && <ModaleGestion titre="Mises à jour et sécurité" large fermer={() => setVue(null)}>

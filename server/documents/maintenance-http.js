@@ -7,6 +7,8 @@ import { lireCatalogueOrigine } from './stockage.js'
 import { collecterServicesMaintenance, conserverInventaireMaintenance, enregistrerControlesMaintenance, lireControlesMaintenance, releverFournisseurMaintenance } from './controles-maintenance.js'
 import { lireParametresMaintenance, modifierParametresMaintenance, normaliserParametresMaintenance } from './parametres-maintenance.js'
 import { preparerNettoyageMaintenance } from './nettoyage-maintenance.js'
+import { apercuNettoyageManuel, nettoyerManuellement } from './nettoyage-manuel.js'
+import { instantValide } from './dates.js'
 import { lireCommandeAlertes, lirePolitiqueAlertes, modifierPolitiqueAlertes } from './politique-alertes.js'
 
 export const racineMaintenance = '/api/admin/documents/maintenance'
@@ -25,7 +27,7 @@ async function ouvrirInventaireVersions(instant, lireReleve) {
 }
 
 export function creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, horloge, json, erreur, lireObjet,
-  ouvrirPool = sansPort, revisionDeployee, identite, ports = {} }) {
+  ouvrirPool = sansPort, revisionDeployee, identite, ports = {}, lectureSeule }) {
   async function rapport(contexte, pool, instant, controles = {}) {
     const [lecture, parametres, mesuresServices, mesureStockage, etatAlertes, preuvesSauvegardes, postgresLocal] = await Promise.all([
       disponible(async () => lireIndicateursStockage(await ouvrirStockage(), { ...contexte, maintenant: instant, rapportMaintenance: true })),
@@ -47,7 +49,7 @@ export function creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, 
 
   return async (request, url) => {
     const action = url.pathname.slice(racineMaintenance.length)
-    const methodes = { '': ['GET'], '/archives': ['GET'], '/nettoyage': ['GET'], '/parametres': ['GET', 'PUT'],
+    const methodes = { '': ['GET'], '/archives': ['GET'], '/nettoyage': ['GET', 'POST'], '/parametres': ['GET', 'PUT'],
       '/verifier': ['POST'], '/email-test': ['POST'], '/politique-alertes': ['GET', 'PUT'] }
     if (url.search || !Object.hasOwn(methodes, action)) return erreur(404, 'INTROUVABLE')
     if (!methodes[action].includes(request.method)) return erreur(405, 'METHODE_REFUSEE')
@@ -57,6 +59,29 @@ export function creerRoutesMaintenance({ origine, lireContexte, ouvrirStockage, 
     if (!await contexte?.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
     const instant = horloge()
     const pool = await disponible(ouvrirPool)
+    if (action === '/nettoyage' && (ports.apercuNettoyage || ports.nettoyageManuel)) {
+      if (request.method === 'GET') {
+        const plan = await apercuNettoyageManuel(await ouvrirStockage(), ports.journalNettoyage, instant)
+        if (!await contexte.autoriserMaintenance()) return erreur(403, 'ACCES_REFUSE')
+        return json(200, { ...plan, executable: !lectureSeule && ports.nettoyageManuel === true })
+      }
+      if (lectureSeule || !ports.nettoyageManuel) return erreur(503, 'NETTOYAGE_NON_CONFIGURE')
+      if (!await contexte.autoriserMaintenance({ fraiche: true })) return erreur(403, 'PREUVE_COMPTE_ANCIENNE')
+      const entree = await lireObjet(request, ['instant', 'revision', 'confirmer'], 512)
+      if (entree?.confirmer !== true || !instantValide(entree.instant) || !/^[a-f0-9]{64}$/.test(entree.revision ?? '')) {
+        return erreur(400, 'INTENTION_INVALIDE')
+      }
+      try {
+        return json(200, await nettoyerManuellement(await ouvrirStockage(), ports.journalNettoyage, {
+          ...entree, maintenant: instant, autoriser: () => contexte.autoriserMaintenance({ fraiche: true })
+        }))
+      } catch (echec) {
+        if (['PLAN_NETTOYAGE_MODIFIE', 'ETAG_CONFLIT'].includes(echec?.code)) return erreur(409, 'PLAN_NETTOYAGE_MODIFIE')
+        if (echec?.code === 'NETTOYAGE_NON_AUTORISE') return erreur(403, 'ACCES_REFUSE')
+        return erreur(503, 'NETTOYAGE_A_VERIFIER')
+      }
+    }
+    if (action === '/nettoyage' && request.method !== 'GET') return erreur(503, 'NETTOYAGE_NON_CONFIGURE')
     if (action === '/archives' || action === '/nettoyage') {
       const stockage = await ouvrirStockage()
       const lecture = action === '/archives' ? simulerConservation((await lireCatalogueOrigine(stockage)).catalogue, instant) :

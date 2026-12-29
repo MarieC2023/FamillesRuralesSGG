@@ -80,7 +80,7 @@ export async function preparerVersionsExpirees(stockage, { maintenant, limite })
   })
 }
 
-export async function preparerCorbeillesExpirees(stockage, { maintenant, limite }) {
+export async function preparerCorbeillesExpirees(stockage, { maintenant, limite, respecterDelai = false }) {
   const borne = exigerInstant(maintenant)
   if (!Number.isSafeInteger(limite) || limite < 1 || limite > 10) throw new ErreurDocumentaire('LIMITE_PURGE_INVALIDE')
   return modifierCatalogue(stockage, {
@@ -95,7 +95,8 @@ export async function preparerCorbeillesExpirees(stockage, { maintenant, limite 
       const depots = new Set(Object.values(catalogue.pendingUploads).map(depot => depot.documentId))
       const marques = new Set(catalogue.garbage.map(marqueur => marqueur.pathname))
       const eligibles = Object.entries(catalogue.documents).filter(([id, document]) => {
-        if (!document.trash || (!document.trash.purgeAnticipee && exigerInstant(document.trash.trashedAt) + 7 * JOUR_MS > borne)) return false
+        if (!document.trash || ((respecterDelai || !document.trash.purgeAnticipee) &&
+          exigerInstant(document.trash.trashedAt) + 7 * JOUR_MS > borne)) return false
         const connus = fichiers.get(id) ?? []
         return document.current || document.draft || document.next ||
           (!connus.length && !depots.has(id)) || connus.some(fichier => !marques.has(fichier.pathname))

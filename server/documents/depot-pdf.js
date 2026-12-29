@@ -3,7 +3,7 @@ import { titreComposition } from '../../shared/titre-import.js'
 import { ErreurDocumentaire } from './catalogue.js'
 import { composerDossierValide } from './composer-dossier.js'
 import { reserverDepot } from './operations.js'
-import { cheminFichier, TYPE_DOCX } from './referentiel.js'
+import { cheminFichier, OCTETS_MAX, OCTETS_MAX_PDF_COMPOSITION, TYPE_DOCX } from './referentiel.js'
 import { lireCatalogueOrigine } from './stockage.js'
 import { identifierTypeFichier } from './validation-contenu.js'
 import { exigeVisuelDocumentaire } from '../../shared/visuels-documentaires.js'
@@ -11,7 +11,7 @@ import { exigeVisuelDocumentaire } from '../../shared/visuels-documentaires.js'
 const PDF = 'application/pdf'
 const WEBP = 'image/webp'
 const plafonds = { fichiers:6, fichiersDirects:20, pagesPdf:4, octetsDossier:24_000_000,
-  octetsParType:Object.fromEntries([PDF, WEBP, 'image/png','image/jpeg',TYPE_DOCX].map(type=>[type,4_000_000])) }
+  octetsParType:Object.fromEntries([PDF, WEBP, 'image/png','image/jpeg',TYPE_DOCX].map(type => [type, type === PDF ? OCTETS_MAX_PDF_COMPOSITION : OCTETS_MAX])) }
 export const empreinteRendu = octets => createHash('sha256').update(octets).digest('hex')
 
 function identifiantPage(operation, fichier, numero) {

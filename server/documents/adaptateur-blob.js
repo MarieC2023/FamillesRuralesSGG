@@ -265,7 +265,9 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
       try {
         const resultat = await sdk.list({ ...options(), prefix: physique(prefixe), limit: limite, cursor: curseur ?? undefined })
         return {
-          objets: resultat.blobs.map(({ pathname, etag, uploadedAt }) => ({ pathname: fichierLogique(pathname), etag, createdAt: uploadedAt.toISOString() })),
+          objets: resultat.blobs.map(({ pathname, etag, uploadedAt, size }) => ({
+            pathname: fichierLogique(pathname), etag, createdAt: uploadedAt.toISOString(), ...(Number.isSafeInteger(size) && { sizeBytes: size })
+          })),
           suivant: resultat.hasMore ? resultat.cursor : null
         }
       } catch {

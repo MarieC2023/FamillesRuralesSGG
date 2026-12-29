@@ -23,7 +23,7 @@ const consequences = {
   supprimer: 'La section reste récupérable pendant sept jours. La page publique reste identique jusqu’à la publication du brouillon.',
   recuperer: 'La page publique reste accessible. Cette version remplacera le brouillon enregistré.',
   restaurer: 'Cette section est ajoutée au brouillon et reste masquée jusqu’à sa réactivation et à la publication.',
-  purger: 'Cette entrée ne sera plus récupérable. Les images encore utilisées ailleurs seront conservées.',
+  purger: 'Cette entrée ne sera plus récupérable. Les images inutilisées pourront être traitées lors du nettoyage du stockage.',
   recharger: 'Les modifications non enregistrées de la page seront abandonnées.'
 }
 

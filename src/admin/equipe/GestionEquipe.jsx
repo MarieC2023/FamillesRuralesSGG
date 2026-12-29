@@ -285,7 +285,7 @@ export function EquipeCorbeille({ autorise, direction, actualiser }) {
     fermer()
     lecture.relire()
     actualiser?.()
-    setSucces(commande.action === 'restaurer' ? 'Fiche restaurée et masquée.' : 'Suppression définitive demandée.')
+    setSucces(commande.action === 'restaurer' ? 'Fiche restaurée et masquée.' : 'La fiche ne peut plus être restaurée. Les fichiers inutilisés restent en attente de nettoyage.')
   }
   return <section className="equipe-corbeille" aria-label="Fiches de l’équipe salariée">
     <h2>Fiches de l’équipe salariée</h2>

@@ -80,7 +80,7 @@ export function origineBuildPreview(env, cible, configuration) {
 
 
 export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, validerFichier, ouvrirPurge,
-  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance }) {
+  depotsDirects, optimiserPortrait, ouvrirComposition, deposerPdfLocal, ouvrirBlob, horloge, portsMaintenance, lireEvenementsComptes }) {
   const origine = originePreview(env, cible)
   if (!origine) return () => repondre(404)
   const environnement = cible.environnement ?? 'recette'
@@ -136,7 +136,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
       if (runtime?.config?.origine !== origine) throw new Error('ORIGINE_AUTH_REFUSEE')
       return runtime
     },
-    lireEvenementsComptes: async () => lireJournalComptes(options.chargerAuth().pool),
+    lireEvenementsComptes: lireEvenementsComptes ?? (async () => lireJournalComptes(options.chargerAuth().pool)),
     optimiserPortrait,
     validerFichier: validerFichier ?? (() => { throw new Error('VALIDATEUR_NON_QUALIFIE') }),
     exigerVisuel: true,

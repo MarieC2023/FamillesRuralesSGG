@@ -48,7 +48,7 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
         ...(definitive ? { action: 'supprimer_definitivement', confirmer: true } : { action: 'restaurer' }) }, demande.operation)
       setDemande(null)
       setErreur(false)
-      setMessage(definitive ? 'Le document a été supprimé de la corbeille. Il ne peut plus être restauré.' : 'Le document a été restauré.')
+      setMessage(definitive ? 'Le document ne peut plus être restauré. Ses fichiers seront traités lors du nettoyage du stockage.' : 'Le document a été restauré.')
       actualiser()
     } catch (echec) {
       setErreur(true)
@@ -74,7 +74,7 @@ export default function Corbeille({ documents, direction, role, actualiser }) {
       secondaire={!demande.definitive} afficherAnnuler={!erreur}
       libelle={erreur ? 'Vérifier la même demande' : demande.definitive ? 'Supprimer définitivement' : 'Restaurer le document'}>
       <p>{demande.document.title}</p>
-      <p>{demande.definitive ? 'Le document ne pourra plus être restauré.' : demande.document.publicationRetablie ?
+      <p>{demande.definitive ? 'Le document ne pourra plus être restauré. Le nettoyage physique des fichiers est une opération distincte.' : demande.document.publicationRetablie ?
         'La publication pourra redevenir visible immédiatement.' : 'La restauration ne remettra pas le document en ligne.'}</p>
       {!demande.definitive && demande.document.emplacements?.length === 0 &&
         <p>Pour republier le document, affectez-le d’abord à un espace depuis « Gérer les espaces ».</p>}
