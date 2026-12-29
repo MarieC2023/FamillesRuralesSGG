@@ -185,6 +185,23 @@ test('le SDK lit à l’origine et envoie les ETag de mutation et de suppression
   assert.equal(appels.length, avantRefus)
 })
 
+test('le SDK demande le catalogue sans compression et un ETag faible reste refusé', async () => {
+  const etag = '"catalogue-identite"'
+  const catalogue = catalogueVide(maintenant)
+  let forceFaible = true
+  globalThis.fetch = async (entree, options) => {
+    const requete = new Request(entree, options)
+    assert.equal(new URL(requete.url).pathname, '/catalogue/v1.json')
+    assert.equal(new URL(requete.url).searchParams.get('cache'), '0')
+    assert.equal(requete.headers.get('accept-encoding'), 'identity')
+    return Response.json(catalogue, { headers: { etag: forceFaible ? 'W/' + etag : etag } })
+  }
+  const stockage = ouvrir(config)
+  await assert.rejects(stockage.lireCatalogue(), { code: 'CATALOGUE_INVALIDE' })
+  forceFaible = false
+  assert.deepEqual(await stockage.lireCatalogue(), { etag, catalogue })
+})
+
 test('le réglage 0 désactive retries de list et de mutation, get privé reste direct', async t => {
   const { get, list } = await import('@vercel/blob')
   const ancienneValeur = process.env.VERCEL_BLOB_RETRIES

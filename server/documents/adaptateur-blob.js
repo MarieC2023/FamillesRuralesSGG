@@ -193,7 +193,8 @@ function construireStockage({ token, access, storeId }, prefixe = '', sdk = sdkB
       return { octets, etag: blob.etag, mediaType: blob.contentType, createdAt: await releverDate(pathname, blob) }
     },
     async lireCatalogue() {
-      const resultat = await lire(CATALOGUE)
+      // La représentation non compressée conserve l’ETag fort exigé par If-Match.
+      const resultat = await lire(CATALOGUE, { 'Accept-Encoding': 'identity' })
       if (!resultat) return null
       const { blob, stream } = resultat
       try {
