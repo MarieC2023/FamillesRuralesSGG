@@ -133,9 +133,25 @@ if ($LivraisonIntegree) {
     SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath $frMigration.FullName)
   }
   SqlCloture postgres "ALTER DATABASE neondb SET peri.fixture_livraison='jetable-20261229';"
-  SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/propositions/admission-pdf-livraison.sql')
+  # Le proprietaire cree le nouveau schema. Aucun CREATE DATABASE/SCHEMA au service.
+  SqlCloture neondb_owner (Get-Content -Raw -LiteralPath 'db/propositions/admission-pdf-livraison.sql')
   node --test --test-concurrency=1 tests/integration/verification-livraison-postgres.mjs
-  exit $LASTEXITCODE
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  docker exec $frId pg_dump -U postgres -d neondb -Fc --schema-only -n app_auth --file=/var/lib/postgresql/fixture-schema.dump
+  if ($LASTEXITCODE -ne 0) { throw 'Schema portable de fixture indisponible' }
+  docker exec $frId pg_dump -U postgres -d neondb -Fc --data-only -t app_auth.user -t app_auth.account -t app_auth.profil_securite --file=/var/lib/postgresql/fixture-comptes.dump
+  if ($LASTEXITCODE -ne 0) { throw 'Archive portable de fixture indisponible' }
+  docker exec $frId createdb -U postgres peri_fixture_copie
+  if ($LASTEXITCODE -ne 0) { throw 'Base vierge de restauration indisponible' }
+  foreach ($frDump in @('fixture-schema.dump','fixture-comptes.dump')) {
+    docker exec $frId pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U postgres -d peri_fixture_copie "/var/lib/postgresql/$frDump"
+    if ($LASTEXITCODE -ne 0) { throw 'Restauration de la fixture en echec' }
+  }
+  $frInvariant = 'SELECT (SELECT count(*) FROM app_auth."user") = 1 AND (SELECT count(*) FROM app_auth.account WHERE "providerId" = ''credential'') = 1 AND (SELECT count(*) FROM app_auth.profil_securite WHERE role_metier = ''SUPER_ADMIN'' AND enrollement_requis) = 1 AND NOT EXISTS (SELECT FROM app_auth.session);'
+  $frEtat = $frInvariant | docker exec -i $frId psql -X -v ON_ERROR_STOP=1 -At -U postgres -d peri_fixture_copie
+  if ($LASTEXITCODE -ne 0 -or $frEtat -cne 't') { throw 'Invariants de restauration non attestes' }
+  Write-Output 'Fixture portable restauree : un Admin+ en enrollement, aucun jeton de session'
+  exit 0
 }
 if ($IntegrationEquipe) {
   SqlCloture fr_recette_migration (Get-Content -Raw -LiteralPath 'db/migrations/008_parametres_maintenance.sql')

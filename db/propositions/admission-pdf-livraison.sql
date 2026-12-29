@@ -1,4 +1,4 @@
--- Sur une cible livrée attestée, sous le rôle de migration. Le rôle de service
+-- Sur une cible livrée attestée, sous le propriétaire de la base. Le rôle de service
 -- exécute deux routines bornées et ne détient aucun privilège sur les tables.
 BEGIN;
 CREATE SCHEMA app_pdf_livraison;
@@ -10,7 +10,7 @@ CREATE TABLE app_pdf_livraison.creneau (
   deploiement text,
   depuis timestamptz,
   CHECK ((reservation IS NULL AND deploiement IS NULL AND depuis IS NULL)
-      OR (reservation IS NOT NULL AND deploiement ~ '^dpl_[a-zA-Z0-9]{10,64}$' AND depuis IS NOT NULL))
+      OR (reservation IS NOT NULL AND deploiement IS NOT NULL AND deploiement ~ '^dpl_[a-zA-Z0-9]{10,64}$' AND depuis IS NOT NULL))
 );
 INSERT INTO app_pdf_livraison.creneau (singleton) VALUES (true);
 
