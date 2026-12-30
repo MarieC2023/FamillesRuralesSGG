@@ -301,6 +301,28 @@ test('la relecture Vercel transmet les octets bruts d’un dépôt sans utiliser
   assert.deepEqual(await reponse.json(), { octets: contenu.length })
 })
 
+test('une mutation documentaire reçoit le JSON Vercel déjà tamponné', async t => {
+  const contenu = { title: 'Brouillon de qualification' }
+  const node = creerEntreeNode({ origine: cible.origine, traiter: async req => {
+    assert.equal(new URL(req.url).pathname, '/api/admin/documents')
+    assert.deepEqual(await req.json(), contenu)
+    return Response.json({ ok: true }, { status: 201 })
+  } })
+  const serveur = createServer(async (req, res) => {
+    const blocs = []
+    for await (const bloc of req) blocs.push(bloc)
+    Object.defineProperty(req, 'body', { get: () => JSON.parse(Buffer.concat(blocs)) })
+    await node(req, res)
+  })
+  t.after(() => { serveur.closeAllConnections(); serveur.close() })
+  serveur.listen(0, '127.0.0.1')
+  await once(serveur, 'listening')
+  const body = JSON.stringify(contenu)
+  const reponse = await appeler(serveur, '/api/admin/documents', { method: 'POST', body,
+    headers: { origin: cible.origine, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } })
+  assert.equal(reponse.status, 201)
+})
+
 test('la configuration Preview donne priorité aux alias contrôlés et garde API et documents hors SPA', async () => {
   const lire = async fichier => JSON.parse(await readFile(new URL(fichier, import.meta.url), 'utf8'))
   const base = await lire('../../vercel.json')

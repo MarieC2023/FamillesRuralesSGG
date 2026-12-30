@@ -50,6 +50,9 @@ const erreursMetier = new Map([
 ])
 
 async function lireOctets(request, maximum) {
+  if (Number(request.headers.get('content-length')) > maximum) {
+    throw Object.assign(new Error('CORPS_TROP_VOLUMINEUX'), { code: 'CORPS_TROP_VOLUMINEUX' })
+  }
   const lecteur = request.body?.getReader()
   if (!lecteur) return null
   let taille = 0

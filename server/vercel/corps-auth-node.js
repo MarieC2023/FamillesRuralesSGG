@@ -1,13 +1,12 @@
 import { Buffer } from 'node:buffer'
 import { Readable } from 'node:stream'
-import { MAX_CORPS_OCTETS } from '../auth/limites.js'
 
 const invalide = { statut: 400, erreur: 'SAISIE_INVALIDE' }
 const incomplet = { statut: 400, erreur: 'CORPS_INCOMPLET' }
 const volumineux = { statut: 413, erreur: 'CORPS_TROP_VOLUMINEUX' }
 const delaiDepasse = { statut: 408, erreur: 'CORPS_INCOMPLET' }
 
-function lireFlux(req, longueur) {
+function lireFlux(req, longueur, maximum) {
   return new Promise(resolve => {
     const morceaux = []
     let octets = 0
@@ -22,7 +21,7 @@ function lireFlux(req, longueur) {
     function recevoir(bloc) {
       if (!Buffer.isBuffer(bloc)) return terminer(incomplet)
       octets += bloc.length
-      if (octets > MAX_CORPS_OCTETS) terminer(volumineux)
+      if (octets > maximum) terminer(volumineux)
       else morceaux.push(bloc)
     }
     const interrompu = () => terminer(incomplet)
@@ -36,12 +35,12 @@ function lireFlux(req, longueur) {
   })
 }
 
-function lireCorpsTamponne(req, longueur) {
+function lireCorpsTamponne(req, longueur, maximum) {
   const contenu = req.body
   if (contenu === undefined) return null
   if (Buffer.isBuffer(contenu) || typeof contenu === 'string') {
     const taille = Buffer.byteLength(contenu)
-    if (taille > MAX_CORPS_OCTETS) return volumineux
+    if (taille > maximum) return volumineux
     // Un scalaire JSON déjà analysé ne peut pas valoir le texte brut de même taille.
     if (longueur !== null && longueur !== taille) return invalide
     if (typeof contenu === 'string' && longueur === null) return null
@@ -52,23 +51,23 @@ function lireCorpsTamponne(req, longueur) {
   if (longueur === null) return null
   if (longueur === 0) return incomplet
   const body = Buffer.from(JSON.stringify(contenu))
-  return body.length > MAX_CORPS_OCTETS ? volumineux : { body }
+  return body.length > maximum ? volumineux : { body }
 }
 
-export async function lireCorpsAuthNode(req) {
+export async function lireCorpsJsonNode(req, maximum) {
   const valeur = req.headers['content-length']
   const transfert = req.headers['transfer-encoding']
   if (valeur !== undefined && (typeof valeur !== 'string' || !/^\d+$/.test(valeur) || transfert !== undefined) ||
       transfert !== undefined && (typeof transfert !== 'string' || !/^chunked$/i.test(transfert))) return invalide
   const longueur = valeur === undefined ? null : Number(valeur)
-  if (longueur > MAX_CORPS_OCTETS) return volumineux
+  if (longueur > maximum) return volumineux
   if (req.aborted || (req.destroyed && req.complete !== true)) return incomplet
 
   try {
     const fournisseur = Object.hasOwn(req, 'body')
-    const tamponne = fournisseur && req.complete === true ? lireCorpsTamponne(req, longueur) : null
+    const tamponne = fournisseur && req.complete === true ? lireCorpsTamponne(req, longueur, maximum) : null
     if (!tamponne && !fournisseur && (req.readableEnded || Readable.isDisturbed(req))) return incomplet
-    const resultat = tamponne ?? await lireFlux(req, longueur)
+    const resultat = tamponne ?? await lireFlux(req, longueur, maximum)
     if (!resultat.body) return resultat
     const objet = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(resultat.body))
     return objet && typeof objet === 'object' && !Array.isArray(objet) ? resultat : invalide
