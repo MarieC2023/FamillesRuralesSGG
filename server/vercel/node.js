@@ -1,5 +1,7 @@
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { ROUTE_AUTH } from '../auth/limites.js'
+import { lireCorpsAuthNode } from './corps-auth-node.js'
 import { EMPLACEMENTS } from '../documents/referentiel.js'
 
 const alias = new Set(Object.values(EMPLACEMENTS))
@@ -26,8 +28,9 @@ const etatFlux = req => ({
   disturbed: Readable.isDisturbed(req)
 })
 
-function adapterLectureQualification(req) {
+function adapterEvenementsNode(req) {
   let nettoyer
+  let sourceDonnees
   return new ReadableStream({
     start(controleur) {
       const echec = () => {
@@ -44,24 +47,26 @@ function adapterLectureQualification(req) {
       }
       const recevoir = bloc => {
         controleur.enqueue(bloc)
-        if (controleur.desiredSize <= 0) req.pause()
+        if (controleur.desiredSize <= 0) sourceDonnees.pause()
       }
       nettoyer = () => {
-        req.off('data', recevoir)
-        req.off('end', terminer)
-        req.off('error', echec)
-        req.off('close', echec)
+        sourceDonnees.off('data', recevoir)
+        sourceFin.off('end', terminer)
+        sourceDonnees.off('error', echec)
+        sourceDonnees.off('close', echec)
       }
+      // Vercel peut enregistrer data/end sur le flux de relecture plutôt que sur req.
       req.pause()
-      req.on('end', terminer)
-      req.on('error', echec)
-      req.on('close', echec)
-      req.on('data', recevoir)
+      const sourceFin = req.on('end', terminer)
+      sourceDonnees = req.on('data', recevoir)
+      sourceDonnees.pause()
+      sourceDonnees.on('error', echec)
+      sourceDonnees.on('close', echec)
     },
-    pull() { req.resume() },
+    pull() { sourceDonnees.resume() },
     cancel() {
       nettoyer()
-      req.destroy()
+      sourceDonnees.destroy()
     }
   }, { highWaterMark: 0 })
 }
@@ -108,9 +113,22 @@ export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index'
       const observer = typeof observerCorps === 'function' ? observerCorps(url) : observerCorps
       const avant = observer ? etatFlux(req) : null
       const cadre = observer ? cadrage(req.headers) : null
-      // Un flux déjà lu ne peut pas être remis à Request. Le garde refuse cet état après le ticket.
-      const corps = ['GET', 'HEAD'].includes(methode) || avant?.disturbed
-        ? {} : { body: (observer ? adapterLectureQualification(req) : Readable.toWeb(req)), duplex: 'half' }
+      const authJson = !observer && (methode === 'POST' || methode === 'PATCH') && ROUTE_AUTH.test(url.pathname) &&
+        entetes.get('origin') === origine && entetes.get('sec-fetch-site') !== 'cross-site' &&
+        /^application\/json(?:\s*;|$)/i.test(entetes.get('content-type') ?? '')
+      // Stabiliser le JSON avant de passer au routeur, qui acquiert le verrou métier.
+      const corpsAuth = authJson ? await lireCorpsAuthNode(req) : null
+      if (corpsAuth?.statut) {
+        if (req.complete !== true) res.shouldKeepAlive = false
+        res.writeHead(corpsAuth.statut, { 'cache-control': 'no-store', 'content-type': 'application/json' })
+          .end(JSON.stringify({ erreur: corpsAuth.erreur }))
+        return
+      }
+      const fluxRejoue = req.complete === true && !req.aborted && Readable.isDisturbed(req) &&
+        Object.hasOwn(req, 'body') && Object.hasOwn(req, 'on')
+      // Pour la qualification, le garde contrôle toujours l’état original du transport.
+      const corps = corpsAuth ?? (['GET', 'HEAD'].includes(methode) || avant?.disturbed
+        ? {} : { body: (observer || fluxRejoue ? adapterEvenementsNode(req) : Readable.toWeb(req)), duplex: 'half' })
       const demande = new Request(url, { method: methode, headers: entetes, ...corps })
       const apres = observer ? etatFlux(req) : null
       const reponse = await traiter(demande, observer ? () => ({ cadre, avant, apres, auRefus: etatFlux(req) }) : undefined)

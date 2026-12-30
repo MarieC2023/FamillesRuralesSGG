@@ -3,6 +3,9 @@ import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import { test } from 'node:test'
+import { PassThrough } from 'node:stream'
+import { ORIGINE_RECETTE } from '../../server/auth/configuration.js'
+import { histoire, password } from '../auth/fixture-integration.mjs'
 import { assemblerPreview, originePreview } from '../../server/vercel/preview.js'
 import { creerPointEntreeAuth } from '../../server/auth/http.js'
 import { creerEntreeNode } from '../../server/vercel/node.js'
@@ -175,6 +178,127 @@ test('la trace de connexion sépare le gel et le corps sans journaliser le conte
   flux.close()
   assert.equal((await resultat).status, 401)
   assert.deepEqual(traces, ['AVANT_GEL', 'GEL_ADMIS', 'LECTURE_CORPS', 'CORPS_LU'])
+})
+
+test('la connexion accepte le corps Node et le corps prélu par Vercel, avec Better Auth et gel', async t => {
+  const cibleAuth = { ...cible, origine: ORIGINE_RECETTE }
+  const fixture = await histoire('MANAGER')
+  let ouvert = true
+  let acquisitions = 0
+  let corpsLu
+  const traiter = assemblerPreview({
+    env, cible: cibleAuth,
+    preparerAuth: () => ({ traiter: fixture.handler, chargerRuntime: () => fixture.runtime }),
+    ouvrirPoolGel: () => ({
+      async connect() {
+        acquisitions++
+        assert.equal(corpsLu(), true)
+        return {
+          async query(sql) {
+            if (sql.includes('pg_try_advisory')) return { rows: [{ acquis: true }] }
+            return { rows: ouvert ? [{ revision: cible.revision, deploiement: env.VERCEL_DEPLOYMENT_ID }] : [] }
+          },
+          release() {},
+        }
+      },
+    }),
+  })
+  const node = creerEntreeNode({ origine: cibleAuth.origine, traiter })
+  let mode = 'flux'
+  const serveur = createServer(async (req, res) => {
+    let lectureFournisseur = false
+    corpsLu = () => req.readableEnded && (!['objet', 'invalide'].includes(mode) || lectureFournisseur)
+    if (mode !== 'flux') {
+      const morceaux = []
+      for await (const bloc of req) morceaux.push(bloc)
+      const brut = Buffer.concat(morceaux)
+      if (mode === 'relecture') {
+        const original = req.on.bind(req)
+        const copie = new PassThrough()
+        req.on = (evenement, listener) => ['data', 'end'].includes(evenement)
+          ? copie.on(evenement, listener) : original(evenement, listener)
+        copie.end(brut)
+      }
+      if (mode !== 'sans-copie') Object.defineProperty(req, 'body', { get() {
+        lectureFournisseur = true
+        if (mode === 'invalide') throw new SyntaxError('Corps de test non valide')
+        if (mode === 'buffer') return brut
+        if (mode === 'chaine') return brut.toString()
+        return JSON.parse(brut)
+      } })
+    }
+    await node(req, res)
+  })
+  t.after(() => { serveur.closeAllConnections(); serveur.close() })
+  serveur.listen(0, '127.0.0.1')
+  await once(serveur, 'listening')
+  const chemin = '/api/index?__peri_path=/api/auth/sign-in/username'
+  const body = JSON.stringify({ username: 'test_compte', password })
+  const headers = { host: new URL(cibleAuth.origine).host, origin: cibleAuth.origine,
+    'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'x-vercel-forwarded-for': '192.0.2.45' }
+  const joindre = (entetes = headers) => appeler(serveur, chemin, { method: 'POST', headers: entetes, body })
+
+  for (const transport of ['flux', 'objet', 'buffer', 'chaine', 'relecture']) {
+    mode = transport
+    const entetes = transport === 'relecture'
+      ? { ...headers, 'content-length': undefined, 'transfer-encoding': 'chunked' } : headers
+    if (transport === 'relecture') delete entetes['content-length']
+    const reponse = await joindre(entetes)
+    assert.equal(reponse.status, 200, transport)
+    assert.equal((await reponse.json()).etape, 'connecte', transport)
+  }
+  assert.equal(acquisitions, 5)
+  assert.equal(fixture.data.session.length, 5)
+
+  mode = 'objet'
+  ouvert = false
+  assert.equal((await joindre()).status, 503)
+  assert.equal(fixture.data.session.length, 5)
+  assert.equal(acquisitions, 6)
+
+  for (const transport of ['sans-copie', 'invalide']) {
+    mode = transport
+    const reponse = await joindre()
+    assert.equal(reponse.status, 400, transport)
+    assert.equal(acquisitions, 6)
+  }
+  mode = 'flux'
+  const incomplet = await joindre({ ...headers, 'content-length': Buffer.byteLength(body) + 1 })
+  assert.equal(incomplet.status, 408)
+  assert.equal(incomplet.headers.get('connection'), 'close')
+  assert.deepEqual(await incomplet.json(), { erreur: 'CORPS_INCOMPLET' })
+  assert.equal(acquisitions, 6)
+
+  const tropLong = await joindre({ ...headers, 'content-length': 4097 })
+  assert.equal(tropLong.status, 413)
+  assert.equal(acquisitions, 6)
+})
+
+test('la relecture Vercel transmet les octets bruts d’un dépôt sans utiliser le parseur JSON', async t => {
+  const contenu = Buffer.from([0x25, 0x50, 0x44, 0x46, 0xff, 0x00])
+  const node = creerEntreeNode({ origine: cible.origine, traiter: async req => {
+    assert.equal(new URL(req.url).pathname, '/api/admin/documents/fixture/fichier')
+    assert.deepEqual(Buffer.from(await req.arrayBuffer()), contenu)
+    return Response.json({ octets: contenu.length })
+  } })
+  const serveur = createServer(async (req, res) => {
+    const blocs = []
+    for await (const bloc of req) blocs.push(bloc)
+    const copie = new PassThrough()
+    const original = req.on.bind(req)
+    req.on = (evenement, listener) => ['data', 'end'].includes(evenement)
+      ? copie.on(evenement, listener) : original(evenement, listener)
+    Object.defineProperty(req, 'body', { get() { assert.fail('Le parseur ne sert pas au dépôt binaire') } })
+    copie.end(Buffer.concat(blocs))
+    await node(req, res)
+  })
+  t.after(() => { serveur.closeAllConnections(); serveur.close() })
+  serveur.listen(0, '127.0.0.1')
+  await once(serveur, 'listening')
+  const reponse = await appeler(serveur, '/api/admin/documents/fixture/fichier', { method: 'POST', body: contenu,
+    headers: { origin: cible.origine, 'content-type': 'application/pdf', 'content-length': contenu.length } })
+  assert.equal(reponse.status, 200)
+  assert.deepEqual(await reponse.json(), { octets: contenu.length })
 })
 
 test('la configuration Preview donne priorité aux alias contrôlés et garde API et documents hors SPA', async () => {

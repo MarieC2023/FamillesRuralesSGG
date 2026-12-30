@@ -2,13 +2,13 @@ import { Buffer } from 'node:buffer'
 import { creerOuvertureBlobFixture, ouvrirStockageBlob } from '../documents/adaptateur-blob.js'
 import { monterDocuments } from '../documents/montage.js'
 import { lireJournalComptes } from '../auth/journal.js'
+import { ROUTE_AUTH } from '../auth/limites.js'
 import { creerGelPostgres } from './gel.js'
 import { creerTransportTestMaintenance } from '../documents/transport-test-maintenance.js'
 import { creerAutorisationCron } from '../documents/cron.js'
 import { choisirCibleLivraison } from './cible-livraison.js'
 
 const repondre = statut => new Response(null, { status: statut, headers: { 'cache-control': 'no-store' } })
-const routeAuth = /^\/api\/(?:auth|admin\/comptes)(?:\/|$)/
 const routePublique = /^\/(?:api\/documents(?:\/|$)|docs\/)/
 const cron = '/api/maintenance/quotidienne'
 const retourDepot = '/api/documents/retour-depot-direct'
@@ -166,7 +166,7 @@ export function assemblerPreview({ env, cible, preparerAuth, ouvrirPoolGel, vali
     const authentifier = () => {
       try { return authentification().traiter(request) } catch { return repondre(503) }
     }
-    const estAuth = routeAuth.test(chemin)
+    const estAuth = ROUTE_AUTH.test(chemin)
     if (!estAuth && !chemin.startsWith('/api/admin/')) return repondre(404)
     if (request.method === 'GET' && (chemin === alertes || (ouvrirComposition && routeComposition.test(chemin)))) {
       return admettre(() => documents(request), () => secours(request))

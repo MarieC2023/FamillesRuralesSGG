@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 export const DUREE_SESSION_SECONDES = 8 * 60 * 60
 export const DUREE_DEFI_SECONDES = 10 * 60
 export const DUREE_RECUPERATION_SECONDES = 30 * 60
+export const ROUTE_AUTH = /^\/api\/(?:auth|admin\/comptes)(?:\/|$)/
 export const MAX_CORPS_OCTETS = 4096
 export const MAX_MOT_DE_PASSE_OCTETS = 128
 
