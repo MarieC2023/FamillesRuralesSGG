@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as attendre } from 'node:timers/promises'
+import { exigerInstant } from './dates.js'
 import { titreComposition } from '../../shared/titre-import.js'
 import { ErreurDocumentaire } from './catalogue.js'
 import { composerDossierValide } from './composer-dossier.js'
@@ -81,6 +83,12 @@ export async function rattacherRendusLocaux(stockage, { documentId, version, ope
     if (!meta) throw new ErreurDocumentaire('DEPOT_A_RECONCILIER')
     depotsVerifies.push({ id:objet.id, meta:{ ...meta, documentId, pathname:chemin } })
   }
+  // Les objets vérifiés sont horodatés par Blob, indépendamment de la Function.
+  // Attendre un faible décalage évite de relâcher les bornes du rattachement.
+  const instant = exigerInstant(horloge())
+  const dernierObjet = Math.max(instant, ...depotsVerifies.map(({ meta }) => exigerInstant(meta.createdAt)))
+  const attente = dernierObjet - instant
+  if (attente > 0 && attente <= 3000 && dernierObjet < exigerInstant(expire)) await attendre(attente)
   return composerDossierValide(stockage, {
     documentId, categorie, version, annexes:annexesUniques, originauxPublics:[], conserverNoms,
     ...(nommer && { title: titreComposition(sources, selection) || undefined }),
