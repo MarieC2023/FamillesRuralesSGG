@@ -120,7 +120,7 @@ export default function CadreAdministration({ entrees, vue, changerVue, role, no
         </nav>
         <div className="gestion-accès">
           <div className="gestion-stockage"><strong>Stockage</strong>{stockage}</div>
-          <Link to="/" state={{ depuisAdministration: true }}><Icone nom="accueil" /> Retour au site</Link>
+          <Link to="/"><Icone nom="accueil" /> Retour au site</Link>
           <button type="button" onClick={surDeconnexion}><Icone nom="sortie" /> Déconnexion</button>
         </div>
       </aside>

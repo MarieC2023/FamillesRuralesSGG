@@ -1,22 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import Connexion from '@/admin/Connexion';
-import { ActionPrincipale } from '@partials/Buttons';
-import { authentifierAdministration, messageAuth } from '@/admin/client';
-import Collapse from 'bootstrap/js/dist/collapse'; 
+import React, { useEffect } from 'react';
+import { NavLink } from 'react-router-dom';
+import Collapse from 'bootstrap/js/dist/collapse';
 import logo from '@/assets/logo.png';
 import './header.css';
 
 const Header = () => {
-  const [connexion, setConnexion] = useState(false);
-  const boutonConnexion = useRef(null);
-  const navigate = useNavigate();
-  const { state } = useLocation();
-
-  function fermerConnexion() {
-    setConnexion(false);
-    requestAnimationFrame(() => boutonConnexion.current?.focus());
-  }
   // Changement de couleur au scroll
   useEffect(() => {
     const header = document.querySelector(".navbarScroll");
@@ -31,7 +19,7 @@ const Header = () => {
 
   // Fermeture auto du menu burger
   useEffect(() => {
-    const navLinks = document.querySelectorAll(".nav-link[href]");
+    const navLinks = document.querySelectorAll(".nav-link");
     const menuToggle = document.getElementById("navbarSupportedContent");
 
     const handler = () => {
@@ -49,7 +37,7 @@ const Header = () => {
 
 
 
-  return (<>
+  return (
     <nav className="navbar navbar-expand-lg fixed-top navbar-dark navbarScroll">
       <div className="container navbar-container">
         <NavLink className="navbar-brand" to="/">
@@ -77,7 +65,7 @@ const Header = () => {
             <li className="nav-item">
               <NavLink className="nav-link" to="/AccueilDeLoisirs">Accueil de Loisirs</NavLink>
             </li>
-            
+
             <li className="nav-item">
               <NavLink className="nav-link" to="/Periscolaire">Périscolaire</NavLink>
             </li>
@@ -90,18 +78,11 @@ const Header = () => {
             <li className="nav-item">
               <NavLink className="nav-link" to="/Contact">Contact</NavLink>
             </li>
-            <li className="nav-item">
-              {state?.depuisAdministration ? <ActionPrincipale to="/administration">Administration</ActionPrincipale> :
-                <ActionPrincipale className="connexion-navigation" ref={boutonConnexion}
-                  onClick={() => setConnexion(true)}>Connexion</ActionPrincipale>}
-            </li>
           </ul>
         </div>
       </div>
     </nav>
-    {connexion && <Connexion authentifier={authentifierAdministration} messageErreur={messageAuth}
-      surFermeture={fermerConnexion} surConnexion={() => navigate('/administration')} />}
-  </>);
+  );
 };
 
 export default Header;

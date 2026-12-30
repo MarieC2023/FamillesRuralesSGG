@@ -7,7 +7,7 @@ const section = (id, blocs) => ({ id, visible: true, blocs, images: [], bouton: 
 
 export function pageBenevolesHistorique() {
   return {
-    titre: "Rejoignez l'équipe des bénévoles\u00a0!",
+    titre: "Rejoignez l’équipe des bénévoles\u00a0!",
     sections: [
       {
         id: 'presentation',
@@ -19,17 +19,17 @@ export function pageBenevolesHistorique() {
         bouton: null,
         blocs: [
           p("Vous souhaitez partager vos talents, donner un peu de votre temps et vous engager pour la vie locale\u00a0?\nDevenez bénévole au sein de Familles Rurales Saint-Georges-des-Gardes\u00a0!"),
-          p("Le bénévolat, c'est avant tout une aventure humaine riche de sens, où solidarité, échange et entraide prennent tout leur sens.")
+          p("Le bénévolat, c’est avant tout une aventure humaine riche de sens, où solidarité, échange et entraide prennent tout leur sens.")
         ]
       },
       section('pourquoi', [
           titre('Pourquoi devenir bénévole\u00a0?'),
           liste('Donner du sens à son quotidien', 'Créer des liens avec les habitants de votre territoire',
-            'Participer à des projets concrets et valorisants', "S'enrichir personnellement et collectivement")
+            'Participer à des projets concrets et valorisants', "S’enrichir personnellement et collectivement")
       ]),
       section('ou-agir', [
           titre('Où agir\u00a0?'),
-          liste('Restaurant scolaire', 'Périscolaire', 'Accueil de loisirs',            'Animations et évènements (spectacle de Noël, journée «\u00a0Gonflée\u00a0», etc.)')
+          liste('Restaurant scolaire', 'Périscolaire', 'Accueil de loisirs',            'Animations et événements (spectacle de Noël, journée «\u00a0Gonflée\u00a0», etc.)')
       ]),
       section('questions', [
           titre('Vos questions\u00a0?'),
@@ -38,8 +38,8 @@ export function pageBenevolesHistorique() {
             'Vous partagez des valeurs de solidarité et de participation\u00a0?')
       ]),
       section('echanger', [
-          titre("Envie d'échanger\u00a0?"),
-          p("N'hésitez pas à contacter notre équipe de bénévoles ou les salariés de Familles Rurales.\nEnsemble, faisons vivre notre territoire\u00a0!\nÀ bientôt parmi nous\u00a0!")
+          titre("Envie d’échanger\u00a0?"),
+          p("N’hésitez pas à contacter notre équipe de bénévoles ou les salariés de Familles Rurales.\nEnsemble, faisons vivre notre territoire\u00a0!\nÀ bientôt parmi nous\u00a0!")
       ]),
       { id: 'contact', visible: true, images: [], blocs: [], bouton: { libelle: 'Nous contacter', lien: '/Contact' } }
     ]

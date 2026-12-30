@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { appelAuth, authentifierAdministration, messageAuth } from './client.js'
 import { espacesAdministrables, peutVoirEspace } from '../../shared/espaces-administrables.js'
@@ -16,6 +16,7 @@ export default function Administration() {
   const [depart, setDepart] = useState(false)
   const [vue, setVue] = useState('Tableau de bord')
   const [connexion, setConnexion] = useState(false)
+  const boutonConnexion = useRef(null)
   const [lecture, relire] = useState(0)
 
   useEffect(() => {
@@ -67,12 +68,15 @@ export default function Administration() {
           'Ta session a pris fin. Reconnecte-toi pour reprendre.' :
           'Connecte-toi avec ton compte pour accéder aux outils de gestion de l’association.'}</p>
       <div className="gestion-entree-actions">
-        <ActionPrincipale disabled={acces.verification} onClick={() => setConnexion(true)}>Se connecter</ActionPrincipale>
+        <ActionPrincipale ref={boutonConnexion} disabled={acces.verification} onClick={() => setConnexion(true)}>Se connecter</ActionPrincipale>
         <Link to="/">Retour au site public</Link>
       </div>
     </section>
     {connexion && <Connexion authentifier={authentifierAdministration} messageErreur={messageAuth}
-      surFermeture={() => setConnexion(false)} surConnexion={() => { setConnexion(false); relire(n => n + 1) }} />}
+      surFermeture={() => {
+        setConnexion(false)
+        requestAnimationFrame(() => boutonConnexion.current?.focus())
+      }} surConnexion={() => { setConnexion(false); relire(n => n + 1) }} />}
   </main>
 
   const { role, utilisateur, nom, espaces } = acces.session

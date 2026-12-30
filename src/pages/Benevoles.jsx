@@ -27,7 +27,12 @@ export default function Benevoles() {
   const page = dynamique ? lecture?.page : pageBenevolesHistorique()
   return <div className="wrapper equipe-page">
     <title>Bénévoles - Familles Rurales Saint-Georges-des-Gardes</title>
-    <meta name="description" content="Les bénévoles sont au cour de Familles Rurales. Découvrez leur rôle, leur engagement et comment rejoindre l'association à Saint-Georges-des-Gardes." />
+    <meta
+      name="description"
+      content="Les bénévoles sont au cœur de Familles Rurales.&nbsp;
+      Découvrez leur rôle, leur engagement et comment rejoindre l’association&nbsp;
+      à Saint-Georges-des-Gardes."
+    />
     {page ? <ContenuBenevoles page={page} /> :
       <p role="status">{lecture?.erreur ? 'La page Bénévoles est temporairement indisponible.' : 'Chargement de la page Bénévoles.'}</p>}
   </div>

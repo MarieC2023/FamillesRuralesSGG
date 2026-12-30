@@ -4,7 +4,7 @@ import { histoire, password } from '../auth/fixture-integration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
 import { ouvrir, attendre } from './navigateur-local.mjs'
 
-const boutonConnexion = "document.querySelector('.connexion-navigation')"
+const boutonConnexion = "document.querySelector('.gestion-entree-actions button:not(:disabled)')"
 const modales = "document.querySelectorAll('dialog[open]')"
 
 for (const moteur of ['chrome', 'firefox']) {
@@ -23,7 +23,7 @@ for (const moteur of ['chrome', 'firefox']) {
     t.after(() => hote.close())
     const { naviguer, evaluer, clic, touche, taille } = await ouvrir(t, moteur)
     const page = (expression, message) => attendre(evaluer, expression, message)
-    await naviguer(origine)
+    await naviguer(origine + '/administration')
     await page('Boolean(' + boutonConnexion + ')', 'Bouton de connexion')
     await taille(1360, 900)
     await evaluer(boutonConnexion + '.focus();' + boutonConnexion + '.click()')
@@ -52,7 +52,7 @@ for (const moteur of ['chrome', 'firefox']) {
     })()`)
     await touche('Enter')
     await touche('Enter')
-    await page("location.pathname === '/administration'", 'Connexion terminée')
+    await page("Boolean(document.querySelector('.gestion-titre h1'))", 'Connexion terminée')
     assert.equal(demandes, 1)
 
   })
@@ -62,8 +62,8 @@ for (const moteur of ['chrome', 'firefox']) {
     t.after(() => hote.close())
     const { naviguer, evaluer, clic, touche } = await ouvrir(t, moteur)
     const page = (expression, message) => attendre(evaluer, expression, message)
-    await naviguer(origine)
-    await page('Boolean(' + boutonConnexion + ')', 'Page publique')
+    await naviguer(origine + '/administration')
+    await page('Boolean(' + boutonConnexion + ')', 'Entrée administration')
     const corps = JSON.stringify({ username: 'test_compte', password })
     assert.equal(await evaluer("fetch('/api/auth/sign-in/username',{method:'POST',headers:{'content-type':'application/json'},body:" + JSON.stringify(corps) + '}).then(r=>r.status)', true), 200)
     await naviguer(origine + '/administration')

@@ -25,39 +25,17 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await envoyer('Network.enable')
   const sources = ['/RestaurantScolaire', '/AccueilDeLoisirs']
 
-  async function ouvrir() {
-    await evaluer(`(() => {
-      const bouton = document.querySelector('.connexion-navigation');
-      if (!bouton.getClientRects().length) document.querySelector('.navbar-toggler').click();
-    })()`)
-    await attendre(() => evaluer("Boolean(document.querySelector('.connexion-navigation')?.getClientRects().length)"), 'Bouton de connexion visible')
-    await evaluer("document.querySelector('.connexion-navigation').focus(); document.querySelector('.connexion-navigation').click()")
-    await attendre(() => evaluer("document.querySelector('.gestion-connexion')?.open"), 'Ouverture de la modale')
-  }
-
   for (const chemin of sources) {
     await envoyer('Page.navigate', { url: origine + chemin })
-    await attendre(() => evaluer("Boolean(document.querySelector('main h1') && document.querySelector('.connexion-navigation'))"), 'Page publique chargée')
-    await evaluer('scrollTo(0, 100)')
-    const scroll = await evaluer('scrollY')
+    await attendre(() => evaluer("Boolean(document.querySelector('main h1') && !document.querySelector('.navbar .connexion-navigation'))"), 'Navigation publique chargée')
     const segmentPrive = fichiersReels ? '/api/auth' : '/api/'
     assert(await evaluer(`performance.getEntriesByType('resource').every(entree => !new URL(entree.name).pathname.startsWith(${JSON.stringify(segmentPrive)}))`))
-    await ouvrir()
-    assert.equal(await evaluer('location.pathname'), chemin)
-    assert.equal(await evaluer('document.querySelector("main h1").textContent.length > 0'), true)
-    assert.equal(await evaluer('document.documentElement.scrollWidth <= innerWidth'), true)
-    assert.equal(await evaluer(`(() => {
-      const {x,y,width,height} = document.querySelector('.gestion-connexion').getBoundingClientRect();
-      return Math.abs(x+width/2-innerWidth/2) < 10 && Math.abs(y+height/2-innerHeight/2) < 10;
-    })()`), true)
-    if (chemin === sources[0]) await capturer('connexion-site')
-    await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    await attendre(() => evaluer('!document.querySelector(".gestion-connexion") && document.activeElement.matches(".connexion-navigation")'), 'Restitution du focus')
-    assert.equal(await evaluer('scrollY'), scroll)
   }
 
-  await ouvrir()
+  await envoyer('Page.navigate', { url: origine + '/administration' })
+  await attendre(() => evaluer("Boolean(document.querySelector('.gestion-entree-actions button:not(:disabled)'))"), 'Entrée directe')
+  await evaluer("document.querySelector('.gestion-entree-actions button').click()")
+  await attendre(() => evaluer("document.querySelector('.gestion-connexion')?.open"), 'Ouverture de la modale')
   async function saisir(id, valeur) {
     await evaluer('document.getElementById(' + JSON.stringify(id) + ').focus()')
     await envoyer('Input.insertText', { text: valeur })
@@ -169,7 +147,7 @@ test('modale sur deux pages réelles et administration avec session serveur loca
   await evaluer('document.querySelector("#bouton-gestion-compte").click()')
   await attendre(() => evaluer('Boolean(document.querySelector(".gestion-panneau button"))'), 'Panneau Mon compte')
   await evaluer('document.querySelector(".gestion-panneau button").click()')
-  await attendre(() => evaluer('location.pathname === "/" && Boolean(document.querySelector(".connexion-navigation"))'), 'Retour au site après déconnexion')
+  await attendre(() => evaluer('location.pathname === "/" && Boolean(document.querySelector(".navbar"))'), 'Retour au site après déconnexion')
   if (fichiersReels) {
     await envoyer('Page.navigate', { url: origine + '/RestaurantScolaire' })
     await attendre(() => evaluer('document.querySelector(".planning-titre")?.textContent === "Menu de la semaine"'), 'Carrousel historique tant que le PDF n’a pas de pages WebP')

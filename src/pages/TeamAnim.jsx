@@ -57,7 +57,7 @@ const TeamAnim = () => {
           en périscolaire et lors des activités. Dynamisme et bienveillance au rendez-vous&nbsp;!"
         />
 
-      <h1>L'équipe salariée</h1>
+      <h1>L’équipe salariée</h1>
       <p className="intro">
         Voici les personnes qui accompagnent vos enfants au quotidien&nbsp;: à la
         cantine, en périscolaire et au centre de loisirs.
