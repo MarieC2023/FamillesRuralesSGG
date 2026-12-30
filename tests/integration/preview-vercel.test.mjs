@@ -301,6 +301,28 @@ test('la relecture Vercel transmet les octets bruts d’un dépôt sans utiliser
   assert.deepEqual(await reponse.json(), { octets: contenu.length })
 })
 
+test('un PDF tamponné par Vercel est transmis sans attendre une seconde fin de flux', async t => {
+  const contenu = Buffer.from([0x25, 0x50, 0x44, 0x46, 0xff, 0x00])
+  const node = creerEntreeNode({ origine: cible.origine, traiter: async req => {
+    assert.deepEqual(Buffer.from(await req.arrayBuffer()), contenu)
+    return Response.json({ octets: contenu.length })
+  } })
+  const serveur = createServer(async (req, res) => {
+    const blocs = []
+    for await (const bloc of req) blocs.push(bloc)
+    Object.defineProperty(req, 'body', { get: () => Buffer.concat(blocs) })
+    await node(req, res)
+  })
+  t.after(() => { serveur.closeAllConnections(); serveur.close() })
+  serveur.listen(0, '127.0.0.1')
+  await once(serveur, 'listening')
+  const reponse = await appeler(serveur, '/api/admin/documents/7398c3f0-f35c-4fe7-8172-cc6cac710ad5/fichier', {
+    method: 'POST', body: contenu,
+    headers: { origin: cible.origine, 'content-type': 'application/octet-stream', 'content-length': contenu.length } })
+  assert.equal(reponse.status, 200)
+  assert.deepEqual(await reponse.json(), { octets: contenu.length })
+})
+
 test('une mutation documentaire reçoit le JSON Vercel déjà tamponné', async t => {
   const contenu = { title: 'Brouillon de qualification' }
   const node = creerEntreeNode({ origine: cible.origine, traiter: async req => {

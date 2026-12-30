@@ -123,7 +123,8 @@ export const sourceDocuments = {
       return appeler('/'+document.id+'/composer-local', { method:'POST', objet:{ fileId },
         headers:{ ...headers, 'x-document-depot-direct':'1' } })
     }
-    return appeler('/'+document.id+'/composer-local', { method:'POST', corps:fichier, headers })
+    return appeler('/'+document.id+'/composer-local', { method:'POST', corps:fichier,
+      headers: { ...headers, 'content-type': 'application/octet-stream' } })
   },
   enregistrerComposition(document, commande, operation) {
     return appeler('/'+document.id+'/composer-local',{ method:'POST', objet:commande, operation,
@@ -132,7 +133,7 @@ export const sourceDocuments = {
   deposer(document, fichier, operation, reprendre) {
     return appeler('/' + document.id + '/fichier', {
       method: 'POST', corps: fichier, operation,
-      headers: { 'x-document-file-id': operation.fileId, 'x-document-version': document.version,
+      headers: { 'content-type': 'application/octet-stream', 'x-document-file-id': operation.fileId, 'x-document-version': document.version,
         'x-document-nom-original': encodeURIComponent(fichier.name),
         ...(reprendre ? { 'x-document-reprise': 'lecture' } : {}) }
     }).then(relire)

@@ -6,7 +6,7 @@ const incomplet = { statut: 400, erreur: 'CORPS_INCOMPLET' }
 const volumineux = { statut: 413, erreur: 'CORPS_TROP_VOLUMINEUX' }
 const delaiDepasse = { statut: 408, erreur: 'CORPS_INCOMPLET' }
 
-function lireFlux(req, longueur, maximum) {
+function lireFlux(req, longueur, maximum, delaiMs) {
   return new Promise(resolve => {
     const morceaux = []
     let octets = 0
@@ -27,7 +27,7 @@ function lireFlux(req, longueur, maximum) {
     const interrompu = () => terminer(incomplet)
     const fin = () => terminer(req.complete === true && !req.aborted && (longueur === null || longueur === octets)
       ? { body: Buffer.concat(morceaux, octets) } : incomplet)
-    const delai = setTimeout(() => terminer(delaiDepasse), 1000)
+    const delai = setTimeout(() => terminer(delaiDepasse), delaiMs)
     for (const [evenement, listener] of [
       ['aborted', interrompu], ['error', interrompu], ['close', interrompu], ['end', fin], ['data', recevoir],
     ]) sources.push([req.on(evenement, listener), evenement, listener])
@@ -35,9 +35,10 @@ function lireFlux(req, longueur, maximum) {
   })
 }
 
-function lireCorpsTamponne(req, longueur, maximum) {
+function lireCorpsTamponne(req, longueur, maximum, binaire) {
   const contenu = req.body
   if (contenu === undefined) return null
+  if (binaire && !Buffer.isBuffer(contenu)) return invalide
   if (Buffer.isBuffer(contenu) || typeof contenu === 'string') {
     const taille = Buffer.byteLength(contenu)
     if (taille > maximum) return volumineux
@@ -54,7 +55,7 @@ function lireCorpsTamponne(req, longueur, maximum) {
   return body.length > maximum ? volumineux : { body }
 }
 
-export async function lireCorpsJsonNode(req, maximum) {
+export async function lireCorpsNode(req, maximum, { binaire = false } = {}) {
   const valeur = req.headers['content-length']
   const transfert = req.headers['transfer-encoding']
   if (valeur !== undefined && (typeof valeur !== 'string' || !/^\d+$/.test(valeur) || transfert !== undefined) ||
@@ -65,10 +66,11 @@ export async function lireCorpsJsonNode(req, maximum) {
 
   try {
     const fournisseur = Object.hasOwn(req, 'body')
-    const tamponne = fournisseur && req.complete === true ? lireCorpsTamponne(req, longueur, maximum) : null
+    const tamponne = fournisseur && req.complete === true && (!binaire || /^application\/octet-stream(?:\s*;|$)/i.test(req.headers['content-type'] ?? ''))
+      ? lireCorpsTamponne(req, longueur, maximum, binaire) : null
     if (!tamponne && !fournisseur && (req.readableEnded || Readable.isDisturbed(req))) return incomplet
-    const resultat = tamponne ?? await lireFlux(req, longueur, maximum)
-    if (!resultat.body) return resultat
+    const resultat = tamponne ?? await lireFlux(req, longueur, maximum, binaire ? 5000 : 1000)
+    if (!resultat.body || binaire) return resultat
     const objet = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(resultat.body))
     return objet && typeof objet === 'object' && !Array.isArray(objet) ? resultat : invalide
   } catch {

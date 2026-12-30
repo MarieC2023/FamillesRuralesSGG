@@ -1,10 +1,11 @@
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { MAX_CORPS_OCTETS, ROUTE_AUTH } from '../auth/limites.js'
-import { lireCorpsJsonNode } from './corps-auth-node.js'
-import { EMPLACEMENTS } from '../documents/referentiel.js'
+import { lireCorpsNode } from './corps-auth-node.js'
+import { EMPLACEMENTS, OCTETS_MAX } from '../documents/referentiel.js'
 
 const alias = new Set(Object.values(EMPLACEMENTS))
+const depotBinaire = /^\/api\/admin\/documents\/[a-f0-9-]{36}\/(?:fichier|composer-local)$/
 const prefixeHistorique = '/api/__document-historique/'
 
 function cadrage(headers) {
@@ -115,21 +116,23 @@ export function creerEntreeNode({ origine, traiter, cheminInterne = '/api/index'
       const cadre = observer ? cadrage(req.headers) : null
       const auth = ROUTE_AUTH.test(url.pathname)
       const administration = url.pathname.startsWith('/api/admin/')
-      const json = !observer && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(methode) && (auth || administration) &&
-        entetes.get('origin') === origine && entetes.get('sec-fetch-site') !== 'cross-site' &&
+      const origineMutation = !observer && entetes.get('origin') === origine && entetes.get('sec-fetch-site') !== 'cross-site'
+      const json = origineMutation && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(methode) && (auth || administration) &&
         /^application\/json(?:\s*;|$)/i.test(entetes.get('content-type') ?? '')
       // Stabiliser le JSON avant de passer au routeur, qui acquiert le verrou métier.
-      const corpsJson = json ? await lireCorpsJsonNode(req, auth ? MAX_CORPS_OCTETS : 2_010_000) : null
-      if (corpsJson?.statut) {
+      const binaire = origineMutation && !json && methode === 'POST' && depotBinaire.test(url.pathname)
+      const corpsNormalise = json ? await lireCorpsNode(req, auth ? MAX_CORPS_OCTETS : 2_010_000)
+        : binaire ? await lireCorpsNode(req, OCTETS_MAX, { binaire: true }) : null
+      if (corpsNormalise?.statut) {
         if (req.complete !== true) res.shouldKeepAlive = false
-        res.writeHead(corpsJson.statut, { 'cache-control': 'no-store', 'content-type': 'application/json' })
-          .end(JSON.stringify({ erreur: corpsJson.erreur }))
+        res.writeHead(corpsNormalise.statut, { 'cache-control': 'no-store', 'content-type': 'application/json' })
+          .end(JSON.stringify({ erreur: corpsNormalise.erreur }))
         return
       }
       const fluxRejoue = req.complete === true && !req.aborted && Readable.isDisturbed(req) &&
         Object.hasOwn(req, 'body') && Object.hasOwn(req, 'on')
       // Pour la qualification, le garde contrôle toujours l’état original du transport.
-      const corps = corpsJson ?? (['GET', 'HEAD'].includes(methode) || avant?.disturbed
+      const corps = corpsNormalise ?? (['GET', 'HEAD'].includes(methode) || avant?.disturbed
         ? {} : { body: (observer || fluxRejoue ? adapterEvenementsNode(req) : Readable.toWeb(req)), duplex: 'half' })
       const demande = new Request(url, { method: methode, headers: entetes, ...corps })
       const apres = observer ? etatFlux(req) : null
