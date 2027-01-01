@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
+import { attendre, ouvrir } from './navigateur-local.mjs'
+import { histoire, password } from '../auth/fixture-integration.mjs'
+
+const bouton = libelle => `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(libelle)})`
+for (const moteur of ['chrome', 'firefox']) {
+  test(moteur + ' édite la page Bénévoles et vérifie son adaptation sans capture', { timeout: 95000 }, async t => {
+    const fixtureAuth = await histoire('ADMIN', { permissionsPersonnalisees: true })
+    const { hote, origine } = await lancerRecetteLocale({ modeCatalogue: 'v3', cataloguePublic: true, fixtureAuth })
+    t.after(() => hote.close())
+    const { naviguer, evaluer, taille, touche } = await ouvrir(t, moteur)
+    const page = (expr, message) => attendre(evaluer, expr, message)
+    const cliquer = async libelle => {
+      await page(`Boolean(${bouton(libelle)})`, libelle)
+      await evaluer(`${bouton(libelle)}.click()`)
+    }
+    await naviguer(origine + '/administration')
+    const authentification = await evaluer(`fetch('/api/auth/sign-in/username',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:${JSON.stringify(JSON.stringify({username:'test_compte',password}))}
+    }).then(r=>r.status)`,true)
+    assert.equal(authentification,200)
+    const initialisation = await evaluer(`fetch('/api/admin/benevoles',{
+      method:'POST',headers:{'content-type':'application/json','idempotency-key':crypto.randomUUID()},
+      body:JSON.stringify({action:'initialiser',version:0})
+    }).then(r=>r.status)`,true)
+    assert.equal(initialisation,200)
+    await naviguer(origine + '/administration')
+    await cliquer('Bénévoles')
+    await page('Boolean(document.querySelector(".editorial-page-en-place .editorial-section-en-place .editorial-crayon button"))', 'Page Bénévoles en place')
+    for (const largeur of [320,390,768,1024,1440]) {
+      await taille(largeur,900)
+      assert(await evaluer('document.documentElement.scrollWidth <= document.documentElement.clientWidth'))
+    }
+    await evaluer('document.querySelector(".editorial-page-en-place .texte-col .editorial-crayon button").click()')
+    const champ = 'document.querySelector(".editorial-saisie")'
+    assert(await evaluer(`(() => {
+      const images=document.querySelector('.editorial-page-en-place .image-col')
+      const textes=document.querySelector('.editorial-page-en-place .texte-col')
+      return images.firstElementChild.textContent.includes('Ajouter une image') && images.firstElementChild.textContent.includes('Ordre des images')
+        && textes.firstElementChild.textContent.includes('Ajouter une section') && textes.firstElementChild.textContent.includes('Ordre des textes')
+        && parseFloat(getComputedStyle(images).rowGap)<=16
+        && !document.querySelector('.editorial-page-en-place [aria-label="Modifier le bouton de contact"]')
+    })()`))
+    assert(!await evaluer('document.querySelector("main").textContent.includes("Identique à la version publiée")'))
+    await page(`Boolean(${champ})`, 'Zone visuelle')
+    await evaluer(`(() => {
+      const champ=${champ}; champ.focus()
+      const plage=document.createRange()
+      plage.selectNodeContents(champ.querySelector('p,h2,h3'))
+      const s=document.getSelection(); s.removeAllRanges(); s.addRange(plage)
+      document.dispatchEvent(new Event('selectionchange'))
+    })()`)
+    await evaluer('document.querySelector(".editorial-outils [aria-label=Gras]").click()')
+    await page(`Boolean(${champ}.querySelector('b,strong,[style*="bold"]'))`, 'Mise en forme de la sélection')
+    await evaluer('document.querySelector(".editorial-outils [aria-label=Souligné]").click()')
+    await page(`Boolean(${champ}.querySelector('u,[style*="underline"]'))`, 'Soulignement')
+    await evaluer(`document.querySelector('.editorial-outils [aria-label="Ajouter ou modifier un lien"]').click()`)
+    await page('Boolean([...document.querySelectorAll("dialog[open] h2")].find(h => h.textContent === "Lien du texte"))', 'Dialogue de lien')
+    await evaluer(`(() => {
+      const input = [...document.querySelectorAll("dialog[open]")].at(-1).querySelector('input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '/Contact')
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    })()`)
+    await cliquer('Appliquer')
+    await page(`Boolean(${champ}.querySelector('a[href="/Contact"]'))`, 'Lien inséré dans la sélection')
+    await cliquer('Appliquer au brouillon')
+    await cliquer('Prévisualiser')
+    await page('Boolean(document.querySelector("dialog strong"))', 'Mise en forme dans la prévisualisation')
+    await touche('Escape')
+    await page('!document.querySelector("dialog")', 'Fermeture de l’aperçu')
+    await evaluer('document.querySelector(".editorial-image-en-place .editorial-crayon button").click()')
+    await page('Boolean(document.querySelector("dialog[open] .editorial-apercu-image"))', 'Image actuelle dans sa modale')
+    await evaluer('document.querySelector("dialog[open] input[type=checkbox]").click()')
+    await cliquer('Appliquer au brouillon')
+    await page('Boolean(document.querySelector(".editorial-image-en-place figcaption"))', 'Image marquée masquée dans le brouillon')
+    const publiee = await evaluer("fetch('/api/documents/benevoles').then(r => r.json()).then(r => r.page.sections.flatMap(s => s.images).length)", true)
+    assert.equal(publiee, 2)
+    await cliquer('Annuler la saisie')
+    await cliquer('Annuler les modifications en cours')
+    await page('!document.querySelector("dialog")', 'Saisie locale abandonnée')
+    const modifierTexte = () => evaluer('document.querySelector(".editorial-page-en-place .texte-col .editorial-crayon button").click()')
+    await modifierTexte()
+    await page(`Boolean(${champ})`, 'Réouverture de la section')
+    assert(await evaluer('!document.querySelector("dialog .editorial-apercu-image, dialog input[type=file]")'))
+    const placerFin = selecteur => evaluer(`(() => {
+      const cible=${champ}.querySelector(${JSON.stringify(selecteur)})
+      const plage=document.createRange(); plage.selectNodeContents(cible); plage.collapse(false)
+      const selection=document.getSelection(); selection.removeAllRanges(); selection.addRange(plage)
+      document.dispatchEvent(new Event('selectionchange'))
+    })()`)
+    const saisir = texte => evaluer('document.execCommand("insertText",false,' + JSON.stringify(texte) + ')')
+    await evaluer(`(() => {
+      const champ=${champ}; champ.replaceChildren(document.createElement('p')); champ.focus()
+      const plage=document.createRange(); plage.selectNodeContents(champ.firstChild)
+      const s=document.getSelection(); s.removeAllRanges(); s.addRange(plage)
+    })()`)
+    await saisir('Puces un')
+    await placerFin('p')
+    await evaluer(`document.querySelector('.editorial-outils [aria-label="Liste à puces"]').click()`)
+    await page(`Boolean(${champ}.querySelector('ul li'))`, 'Liste à puces')
+    await placerFin('ul li:last-child')
+    await touche('Enter')
+    await saisir('Puces deux')
+    await page(`${champ}.querySelectorAll('ul li').length===2`, 'Deux puces sur deux lignes')
+    await placerFin('ul li:last-child')
+    await touche('Enter')
+    await touche('Enter')
+    await page(`!document.getSelection().anchorNode?.parentElement?.closest('li')`, 'Sortie de liste avec deux Entrées')
+    await saisir('Numéro un')
+    await evaluer('document.dispatchEvent(new Event("selectionchange"))')
+    await evaluer(`document.querySelector('.editorial-outils [aria-label="Liste numérotée"]').click()`)
+    await page(`Boolean(${champ}.querySelector('ol li'))`, 'Sortie puis liste numérotée')
+    await placerFin('ol li:last-child')
+    await touche('Enter')
+    await saisir('Numéro deux')
+    await page(`${champ}.querySelectorAll('ol li').length===2`, 'Deux numéros')
+    await cliquer('Appliquer au brouillon')
+    await cliquer('Enregistrer le brouillon')
+    await page('document.querySelector("main").textContent.includes("Brouillon enregistré, en attente de publication")', 'Listes enregistrées')
+    assert(await evaluer(`(() => {
+      const reprise=[...document.querySelectorAll('main button')].find(b=>b.textContent.trim()==='Repartir de la version publiée')
+      const colonne=document.querySelector('.editorial-page-en-place')
+      return Boolean(reprise && (reprise.compareDocumentPosition(colonne) & Node.DOCUMENT_POSITION_FOLLOWING))
+    })()`))
+    await modifierTexte()
+    await page(`Boolean(${champ})`, 'Listes du brouillon rouvert')
+    const listes = JSON.parse(await evaluer(`JSON.stringify([...${champ}.querySelectorAll('ul,ol')].map(liste =>
+      [liste.localName,[...liste.children].map(element=>element.textContent.trim())]))`))
+    assert.deepEqual(listes, [['ul',['Puces un','Puces deux']],['ol',['Numéro un','Numéro deux']]])
+    await cliquer('Annuler')
+    await cliquer('Prévisualiser')
+    await page('Boolean([...document.querySelectorAll("dialog li")].find(li=>li.textContent==="Puces deux"))', 'Listes dans l’aperçu')
+    await touche('Escape')
+    await cliquer('Publier')
+    await cliquer('Publier le brouillon')
+    await page('document.querySelector("main").textContent.includes("La page est publiée.")', 'Publication explicite')
+    await naviguer(origine + '/Benevoles')
+    await page('Boolean(document.querySelector(".bloc-texte-benevoles"))', 'Rendu public')
+    assert(await evaluer('!document.querySelector(".editorial-crayon, .editorial-outils")'))
+    assert.equal(await evaluer('document.querySelectorAll(".bloc-texte-benevoles img").length'), 2)
+    assert(await evaluer('[...document.querySelectorAll(".bloc-texte-benevoles ol li")].some(li=>li.textContent==="Numéro deux")'))
+  })
+}

@@ -9,6 +9,12 @@ const addNbspBeforePunct = (text) => {
     .replace(/ ([!:?])/g, '\u00A0$1'); // espace insécable avant :, !, ?
 };
 
+export function ActionPrincipale({ to, children, className = '', ...props }) {
+  const classes = 'bouton bouton-action ' + className;
+  return to ? <NavLink to={to} className={classes} {...props}>{children}</NavLink> :
+    <button type="button" className={classes} {...props}>{children}</button>;
+}
+
 const Buttons = ({ to, children, className = "" }) => {
   
   const processedChildren = typeof children === "string" ? addNbspBeforePunct(children) : children;

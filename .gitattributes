@@ -1,0 +1,36 @@
+# Les sources du bundle doivent être identiques dans une archive et un checkout.
+src/** text=auto eol=lf
+index.html text eol=lf
+vite.config.js text eol=lf
+
+# Les lanceurs Neon B comparent le SHA-256 des octets avant toute connexion.
+/package-lock.json text eol=lf
+/scripts/auth/runtime-postgres-js.js text eol=lf
+/scripts/auth/runtime-qualification-neon-b.js text eol=lf
+/scripts/recette/amorcer-neon-b.mjs text eol=lf
+/scripts/recette/migrer-neon-b.mjs text eol=lf
+/scripts/recette/nettoyer-fixtures-neon-b.mjs text eol=lf
+/scripts/recette/parcours-auth-neon-b.mjs text eol=lf
+/scripts/recette/qualifier-auth-neon-b.mjs text eol=lf
+/scripts/recette/qualifier-ddl-neon-b.mjs text eol=lf
+/scripts/recette/qualifier-neon-b.mjs text eol=lf
+/scripts/recette/qualifier-persistance-neon-b.mjs text eol=lf
+/scripts/recette/qualifier-sessions-neon-b.mjs text eol=lf
+/server/auth/activation-code.js text eol=lf
+/server/auth/comptes.js text eol=lf
+/server/auth/configuration.js text eol=lf
+/server/auth/cookies.js text eol=lf
+/server/auth/documentaire.js text eol=lf
+/server/auth/http.js text eol=lf
+/server/auth/journal.js text eol=lf
+/server/auth/limitation.js text eol=lf
+/server/auth/limites.js text eol=lf
+/server/auth/maintenance.js text eol=lf
+/server/auth/permissions.js text eol=lf
+/server/auth/sessions.js text eol=lf
+/server/auth/transaction.js text eol=lf
+/server/documents/alertes-techniques.js text eol=lf
+/server/documents/preparations-postgres.js text eol=lf
+/shared/espaces-administrables.js text eol=lf
+db/propositions/admin-plus-amorcage-post-009.sql text eol=lf
+db/propositions/admin-plus-confidentialite-neon.sql text eol=lf

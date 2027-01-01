@@ -20,6 +20,9 @@
   object-fit: cover;
   border-radius: 1rem;
 }
+.bloc-texte-benevoles .texte-col ul, .editorial-saisie ul { list-style-type: disc; padding-inline-start: 1.5rem; }
+.bloc-texte-benevoles .texte-col ol, .editorial-saisie ol { list-style-type: decimal; padding-inline-start: 1.5rem; }
+.bloc-texte-benevoles .texte-col li, .editorial-saisie li { display: list-item; margin-block: .2rem; }
 .bloc-texte-benevoles .image-col.multi-image {
   gap: 10rem;
 }

@@ -1,5 +1,56 @@
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
-  ]
+  "framework": "vite",
+  "buildCommand": "node scripts/recette/marquer-preview.mjs",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60
+    },
+    "api/pdf-runtime.js": {
+      "maxDuration": 75,
+      "includeFiles": "{qualification-runtime/**,scripts/documents/{qualifier-pdf-linux.mjs,borner-processus-pdf.py,sonde-capacite-{pdf.py,worker.mjs},inspecter-docx-local.py,verifier-fixture-pdf-preview.mjs,ports-validation-locale.mjs,worker-documents-livraison.mjs}}"
+    }
+  },
+  "regions": [
+    "fra1"
+  ],
+  "routes": [
+    {
+      "src": "/docs/([^/]+)",
+      "dest": "/api/index?__peri_path=/api/__document-historique/$1"
+    },
+    {
+      "src": "/api/(?:index|pdf-runtime)(?:[.]js)?/?",
+      "status": 404
+    },
+    {
+      "src": "(/api/(?:mesurer-pdf/(?:court|distinct|volume|duree)|qualification/capacite-pdf))",
+      "dest": "/api/pdf-runtime?__peri_path=$1"
+    },
+    {
+      "src": "(/api/admin/(?:documents/[a-f0-9-]+/(?:fichier|depot-direct|finaliser-depot-direct|composer-local(?:/[a-f0-9-]+/[0-9]+)?)|apercu-visuel|apercu-alias|equipe|benevoles/image))",
+      "dest": "/api/pdf-runtime?__peri_path=$1"
+    },
+    {
+      "src": "(/api(?:/[A-Za-z0-9._~-]+)*/?)",
+      "dest": "/api/index?__peri_path=$1"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(?!api(?:/|$)|docs(?:/|$)|assets(?:/|$))(.*)",
+      "dest": "/"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "feature/qualification-distante-20261222": false,
+      "feature/sonde-capacite-pdf-locale": false,
+      "feature/qualification-blob-secours-isoles": false,
+      "feature/qualification-secours-isolee": false,
+      "feature/livraison-consolidee-20261228": false,
+      "feature/finalisation-integree-20261229": false
+    }
+  }
 }

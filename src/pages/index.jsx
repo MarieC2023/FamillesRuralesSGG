@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 
 import BlocImageTexte from '@partials/BlocImageTexte';
 import Buttons from '@partials/Buttons';
+import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
 import CardDocument from "@partials/CardDocument";
 
 import entreePeri from '@/assets/entreePeri.webp';
@@ -76,6 +77,8 @@ const Index = () => {
                         ]}
                     />
                 </div>
+                <ProjectionsCatalogue emplacement="documents-administratifs" titre="Autres documents administratifs" presentation="liens" />
+                <ProjectionsCatalogue categorie="administratif" titre="Documents complémentaires" presentation="liens" />
             </section>
 
             <div className="text-center">

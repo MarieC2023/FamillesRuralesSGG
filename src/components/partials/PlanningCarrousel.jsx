@@ -1,57 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import './planningCarrousel.css';
+import { useEffect, useId, useRef, useState } from 'react'
+import './planningCarrousel.css'
+import useFermetureModale from '@/admin/useFermetureModale.js'
 
-const PlanningCarrousel = ({ images, titre }) => {
-  const [open, setOpen] = useState(false);
+function Agrandissement({ images, titre, fermer }) {
+  const dialogue = useRef(null)
+  const entete = useRef(null)
+  const titreId = useId()
+  const interactions = useFermetureModale(fermer)
 
-  // Bloquer le scroll en arrière-plan quand la modale est ouverte
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-
+    const element = dialogue.current
+    const bandeau = entete.current
+    element.showModal()
+    const mesurerEntete = () => element.style.setProperty('--planning-hauteur-entete', bandeau.getBoundingClientRect().height + 'px')
+    mesurerEntete()
+    const mesure = new ResizeObserver(mesurerEntete)
+    mesure.observe(bandeau)
     return () => {
-      document.body.style.overflow = '';
-    };
-  }, [open]);
+      mesure.disconnect()
+      element.close()
+    }
+  }, [])
 
-  return (
-    <div className="planning-wrapper d-flex flex-column align-items-center text-center">
-      <h3 className="planning-titre mb-3">{titre}</h3>
-
-      <div 
-        className="planning-miniature-container"
-        onClick={() => setOpen(true)}
-      >
-        <img
-          src={images[0]}
-          alt={`Aperçu du planning\u00A0${titre}`} // espace insécable avant le titre
-          className="planning-miniature"
-        />
+  return <dialog ref={dialogue} className="modal-overlay planning-agrandissement" aria-labelledby={titreId}
+    {...interactions}>
+    <header ref={entete}>
+      <h3 id={titreId}>{titre}</h3>
+      <div>
+        <button type="button" className="close-btn" aria-label="Fermer l’agrandissement" autoFocus onClick={fermer}>×</button>
       </div>
-
-      {open && (
-        <div className="modal-overlay" onClick={() => setOpen(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <button className="close-btn" onClick={() => setOpen(false)}>×</button>
-            <h3>{titre}</h3>
-            <div className="carousel">
-              {images.map((img, i) => (
-                <img
-                  key={i}
-                  src={img}
-                  alt={`Page\u00A0${i + 1}\u00A0du planning\u00A0${titre}`} // espaces insécables autour des nombres et titres
-                  className="carousel-img"
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+    </header>
+    <div className="carousel" tabIndex={0} role="region" aria-label="Pages du visuel">
+      {images.map((src, index) => <div className="planning-page" key={index}>
+        <img key={src} src={src} alt={`Page\u00A0${index + 1}\u00A0du planning\u00A0${titre}`}
+          onLoad={({ currentTarget: image }) => {
+            image.style.setProperty('--planning-largeur-image', image.naturalWidth + 'px')
+            image.style.setProperty('--planning-ratio-image', image.naturalWidth / image.naturalHeight)
+          }} />
+      </div>)}
     </div>
-  );
-};
+  </dialog>
+}
 
-export default PlanningCarrousel;
+export default function PlanningCarrousel({ images, titre, modeAdministration = false }) {
+  const [ouvert, setOuvert] = useState(false)
+  const declencheur = useRef(null)
+  const ouvrir = () => setOuvert(true)
+  function ouvrirAuClavier(event) {
+    if (event.key === 'Enter' || (!modeAdministration && event.key === ' ')) {
+      event.preventDefault()
+      ouvrir()
+    }
+  }
+  function fermer() {
+    setOuvert(false)
+    requestAnimationFrame(() => declencheur.current?.focus())
+  }
+  const classe = 'planning-miniature-container'
+
+  return <div className="planning-wrapper d-flex flex-column align-items-center text-center">
+    <h3 className="planning-titre mb-3">{titre}</h3>
+    {modeAdministration ?
+      <button ref={declencheur} className={classe} type="button" aria-label={'Agrandir · ' + titre}
+        onClick={ouvrir} onKeyDown={ouvrirAuClavier}>
+        <img src={images[0]} alt="" className="planning-miniature" />
+      </button> :
+      <div ref={declencheur} className={classe} role="button" tabIndex={0} onClick={ouvrir} onKeyDown={ouvrirAuClavier}>
+        <img src={images[0]} alt={`Aperçu du planning\u00A0${titre}`} className="planning-miniature" />
+      </div>}
+    {ouvert && <Agrandissement images={images} titre={titre} fermer={fermer} />}
+  </div>
+}

@@ -1,0 +1,106 @@
+.equipe-commandes,
+.equipe-carte-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.equipe-gestion .team-grid {
+  margin-block: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 576px) {
+  .equipe-gestion .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 992px) {
+  .equipe-gestion .team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .equipe-gestion .team-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.equipe-gestion .team-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.equipe-gestion .equipe-carte-actions {
+  margin-top: auto;
+  padding-top: .75rem;
+}
+
+.equipe-carte-actions {
+  flex-direction: column;
+  justify-content: center;
+  gap: .45rem;
+}
+
+.equipe-carte-etat,
+.equipe-carte-outils {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem;
+}
+
+.equipe-carte-outils .equipe-action-icone {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+}
+
+.equipe-carte-actions .equipe-publier-brouillon {
+  padding: .3rem .75rem;
+  font-size: .9rem;
+}
+
+.equipe-carte-actions button {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.equipe-formulaire fieldset,
+.equipe-formulaire label {
+  display: grid;
+  gap: .35rem;
+}
+
+.equipe-formulaire fieldset {
+  min-width: 0;
+  gap: .8rem;
+}
+
+.equipe-formulaire input,
+.equipe-formulaire textarea {
+  max-width: 100%;
+}
+
+.equipe-formulaire .equipe-visibilite {
+  display: flex;
+  gap: .6rem;
+  align-items: center;
+}
+
+.equipe-apercu {
+  margin-inline: auto;
+}
+
+.equipe-corbeille li {
+  margin-block: .75rem;
+}
+.equipe-confirmation-action p {
+  position: fixed;
+  inset-block-start: 4.5rem;
+  inset-inline-end: 1rem;
+  z-index: 20;
+  max-inline-size: min(27rem, calc(100vw - 2rem));
+  margin: 0;
+  pointer-events: none;
+}

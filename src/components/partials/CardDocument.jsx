@@ -2,7 +2,7 @@ import React from "react";
 import LinkDoc from "./LinkDoc";
 import "./card.css";
 
-const CardDocument = ({ emoji, titre, description, fichiers }) => {
+const CardDocument = ({ emoji, titre, description, fichiers, complement }) => {
   // Ajout d'espace insécable avant les deux-points dans description et titre
   // (Si description ne contient pas déjà un espace insécable avant :)
   const descriptionWithNbsp = description.replace(/ :/g, "\u00A0:");
@@ -18,6 +18,7 @@ const CardDocument = ({ emoji, titre, description, fichiers }) => {
             <LinkDoc href={fichier.href} label={fichier.label} />
           </li>
         ))}
+        {complement}
       </ul>
     </div>
   );

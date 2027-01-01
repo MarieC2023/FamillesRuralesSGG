@@ -1,0 +1,121 @@
+import Icone from '../../src/components/partials/Icone.jsx'
+import { useEffect, useRef, useState } from 'react'
+import Connexion from '../../src/admin/Connexion.jsx'
+import logo from '../../src/assets/logo.png'
+import accueil from '../../src/assets/entreePeri.webp'
+import '../../src/variables.css'
+import './styles.css'
+import { activites, connecter, indicateurs, publications } from './donnees.js'
+
+function ConnexionAtelier({ surConnexion }) {
+  const [ouverte, setOuverte] = useState(true)
+  const bouton = useRef(null)
+
+  async function authentifier({ identifiant, valeur }) {
+    if (!await connecter({ identifiant, motDePasse: valeur })) throw new Error('identifiants')
+    return { etape: 'connecte' }
+  }
+
+  return <>
+    <header className="entete"><a className="marque" href="./"><img src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" /></a>
+      <nav aria-label="Navigation de démonstration"><a href="#accueil">Accueil</a><a href="#contact">Contact</a><button ref={bouton}
+        onClick={() => setOuverte(true)}>Connexion</button></nav>
+    </header>
+    <main id="accueil" className="fond-connexion"><img src={accueil} alt="" />
+      <div><h1>Grandir et vivre ensemble</h1><p>Accueil périscolaire, centre de loisirs et restauration scolaire.</p></div>
+    </main>
+    <footer id="contact">Familles Rurales – Saint-Georges-des-Gardes</footer>
+    {ouverte && <Connexion authentifier={authentifier} surConnexion={surConnexion}
+      messageErreur={() => 'Identifiant ou mot de passe incorrect.'}
+      surFermeture={() => {
+        setOuverte(false)
+        requestAnimationFrame(() => bouton.current?.focus())
+      }} />}
+  </>
+}
+
+const navigation = [['tableau', 'Tableau de bord'], ['repas', 'Restauration scolaire'], ['loisirs', 'Centre de loisirs'],
+  ['fichier', 'Documents administratifs'], ['corbeille', 'Corbeille'], ['compte', 'Utilisateurs']]
+const actions = ['Ajouter un menu', 'Ajouter une fiche d’allergènes', 'Ajouter un planning', 'Actualiser un document']
+
+function Tableau({ surDeconnexion }) {
+  const [menu, setMenu] = useState(false)
+  const boutonMenu = useRef(null)
+  const navigationMobile = useRef(null)
+  useEffect(() => { if (menu) navigationMobile.current?.focus() }, [menu])
+  function fermerMenu() {
+    setMenu(false)
+    boutonMenu.current?.focus()
+  }
+  const [filtre, setFiltre] = useState('')
+  const [message, setMessage] = useState('')
+  const [panneau, setPanneau] = useState('')
+  const titre = useRef(null)
+  useEffect(() => { titre.current.focus() }, [])
+  const visibles = publications.filter(publication => !filtre || publication.statut === filtre)
+  function annoncer(nom) {
+    setMessage('« ' + nom + ' » sera disponible dans son écran dédié.')
+    if (menu) {
+      setMenu(false)
+      titre.current.focus()
+    }
+  }
+  return <div className="administration" onKeyDown={event => {
+    if (menu && event.key === 'Escape') fermerMenu()
+  }}>
+    <header className="entete administration-entete">
+      <div className="entete-gauche"><button className="icone-bouton bascule-nav" ref={boutonMenu} aria-label="Navigation" aria-expanded={menu} aria-controls="navigation" onClick={() => menu ? fermerMenu() : setMenu(true)}><Icone nom="menu" /></button>
+        <div className="marque"><img src={logo} alt="Familles Rurales Saint-Georges-des-Gardes" /><span>Espace de gestion</span></div></div>
+      <div className="entete-droite">
+        <button className="icone-bouton" aria-label="Notifications" aria-expanded={panneau === 'Notifications'} onClick={() => setPanneau(panneau === 'Notifications' ? '' : 'Notifications')}><Icone nom="cloche" /></button>
+        <button className="avatar" aria-label="Mon compte" aria-expanded={panneau === 'Mon compte'} onClick={() => setPanneau(panneau === 'Mon compte' ? '' : 'Mon compte')}>D</button>
+      </div>
+      {panneau && <section className="panneau-entete" aria-label={panneau}><strong>{panneau}</strong>
+        <p>{panneau === 'Notifications' ? 'Un menu et une fiche arrivent à échéance le 18 décembre.' : 'Direction · Compte de démonstration'}</p>
+        {panneau === 'Mon compte' && <button className="secondaire" onClick={surDeconnexion}>Se déconnecter</button>}
+      </section>}
+    </header>
+    <div className={menu ? 'espace avec-menu' : 'espace'}>
+      <aside className="barre" id="navigation" data-ouvert={menu}>
+        <nav aria-label="Administration"><button className="bascule-nav" ref={navigationMobile} onClick={fermerMenu}>Fermer le menu</button>{navigation.map(([icone, libelle], index) => <button key={libelle} aria-current={index === 0 ? 'page' : undefined}
+          onClick={() => {
+            if (index) annoncer(libelle)
+            else { setFiltre(''); setMessage(''); setMenu(false); titre.current.focus() }
+          }}><Icone nom={icone} />{libelle}</button>)}</nav>
+        <div className="barre-bas">
+          <div className="stockage"><strong>Stockage</strong><progress value="286" max="1000" aria-label="Stockage fictif utilisé" /><small>286 Mo utilisés sur 1 000 Mo</small></div>
+          <button onClick={surDeconnexion}><Icone nom="accueil" />Retour au site</button>
+          <button onClick={surDeconnexion}><Icone nom="sortie" />Déconnexion</button>
+        </div>
+      </aside>
+      <main className="tableau">
+        <div className="titre-tableau"><div><h1 ref={titre} tabIndex={-1}>Tableau de bord</h1><p>Bienvenue dans votre espace de gestion</p></div><span className="profil">Direction</span></div>
+        <div className="indicateurs" aria-label="Publications par statut">{indicateurs.map(({ titre: libelle, valeur, icone, ton, filtre: valeurFiltre = libelle }) =>
+          <button key={libelle} className="indicateur" aria-pressed={filtre === valeurFiltre} onClick={() => setFiltre(filtre === valeurFiltre ? '' : valeurFiltre)}>
+            <span className={'pastille ' + ton}><Icone nom={icone} /></span><span>{libelle}<strong>{valeur}</strong></span>
+          </button>)}</div>
+        <div className="disposition">
+          <section className="carte suivis"><div className="titre-carte"><h2>Publications à suivre</h2>{filtre && <button className="lien-aide" onClick={() => setFiltre('')}>Effacer le filtre</button>}</div>
+            <ul>{visibles.map(item => <li key={item.titre}><Icone nom="fichier" /><div><strong>{item.titre}</strong><small>{item.rubrique} · {item.date}</small></div>
+              <span className={'statut ' + item.ton}>{item.statut}</span></li>)}</ul>
+          </section>
+          <div className="colonne">
+            <section className="carte raccourcis"><h2>Actions rapides</h2>
+              {actions.map(action => <button key={action} onClick={() => annoncer(action)}><Icone nom="plus" taille={17} />{action}</button>)}
+              <span role="status">{message}</span>
+            </section>
+            <section className="carte entretien"><h2>Nettoyage</h2><p><Icone nom="check" taille={17} /> Dernier passage réussi · aujourd’hui</p><p><strong>2 documents</strong> à vérifier · 8 Mo récupérables</p></section>
+          </div>
+        </div>
+        <section className="carte activites"><h2>Dernières activités</h2><ul>{activites.map(([objet, auteur, date]) =>
+          <li key={objet}><strong>{objet}</strong><span>{auteur}</span><small>{date}</small></li>)}</ul></section>
+      </main>
+    </div>
+    <footer>Familles Rurales · Saint-Georges-des-Gardes</footer>
+  </div>
+}
+
+export function Atelier() {
+  const [session, setSession] = useState(false)
+  return session ? <Tableau surDeconnexion={() => setSession(false)} /> : <ConnexionAtelier surConnexion={() => setSession(true)} />
+}

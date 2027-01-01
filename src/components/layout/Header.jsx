@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import Collapse from 'bootstrap/js/dist/collapse'; 
+import Collapse from 'bootstrap/js/dist/collapse';
 import logo from '@/assets/logo.png';
 import './header.css';
 
@@ -65,7 +65,7 @@ const Header = () => {
             <li className="nav-item">
               <NavLink className="nav-link" to="/AccueilDeLoisirs">Accueil de Loisirs</NavLink>
             </li>
-            
+
             <li className="nav-item">
               <NavLink className="nav-link" to="/Periscolaire">Périscolaire</NavLink>
             </li>

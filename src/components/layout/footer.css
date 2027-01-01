@@ -5,7 +5,7 @@
   color: var(--color-background);
   padding: var(--spacing-l) 0;
   border-top: 2px solid var(--color-primary);
-  width: 100vw; 
+  width: 100%;
   overflow-x: hidden;
 }
 
