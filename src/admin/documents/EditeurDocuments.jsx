@@ -5,7 +5,7 @@ import { configurationEditeur } from './configurationEditeur.js'
 import ActionsDocument from './ActionsDocument.jsx'
 import ModaleGestion from '../ModaleGestion.jsx'
 import ConfirmationGestion from '../ConfirmationGestion.jsx'
-import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
+import { libelleLienAdministratif, pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 import './documents.css'
 import { instantsParis } from '../../../server/documents/dates.js'
 import CompositionLocale from './CompositionLocale.jsx'
@@ -465,7 +465,7 @@ export default function EditeurDocuments({ source, categories, initialCategorie 
           {brouillon.slot && <section aria-label="Emplacements publics">
             <h3 className="h5">Emplacements mis à jour avec ce document</h3>
             <ul>{pagesAdministratives.flatMap(page => page.liens.filter(lien => lien.slot === brouillon.slot)
-              .map(lien => <li key={page.route}>{page.titre} · {lien.label}</li>))}</ul>
+              .map(lien => <li key={page.route}>{page.titre} · {libelleLienAdministratif(lien, brouillon.titrePublie)}</li>))}</ul>
           </section>}
           {composition && <CompositionLocale document={brouillon} source={source} confirmer={confirmerComposition}
             fichierInitial={depot?.fichier}

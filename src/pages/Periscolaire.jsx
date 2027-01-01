@@ -9,9 +9,12 @@ import extPeri from '@/assets/peri2.webp';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import Buttons from '@partials/Buttons';
 import CardDocument from "@partials/CardDocument";
+import { usePublicationsAdministratives } from '@partials/usePublicationsAdministratives';
+import { liensAdministratifsPublies } from '../../shared/emplacements-administratifs.js';
 
 
 const Peri = () => {
+    const publicationsAdministratives = usePublicationsAdministratives();
     return (
         <div className="wrapper periscolaire-page">
                 <title>Périscolaire - Familles Rurales Saint-Georges-des-Gardes</title>
@@ -78,7 +81,7 @@ const Peri = () => {
                         emoji="🧒"
                         titre="Périscolaire"
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
-                        fichiers={[
+                        fichiers={liensAdministratifsPublies([
                             {
                                 href: "/docs/DossierInscription.pdf",
                                 label: "Dossier d’inscription",
@@ -91,7 +94,7 @@ const Peri = () => {
                                 href: "/docs/ReglementInterieurCentre.pdf",
                                 label: "Règlement intérieur de l'accueil périscolaire",
                             },
-                        ]}
+                        ], publicationsAdministratives)}
                     />
                 </div>
             </section>

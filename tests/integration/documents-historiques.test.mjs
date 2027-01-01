@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { pagesAdministratives } from '../../shared/emplacements-administratifs.js'
+import { liensAdministratifsPublies, pagesAdministratives } from '../../shared/emplacements-administratifs.js'
 import { pdfVierge } from '../documents/fixtures-migration.mjs'
 import { password } from '../auth/fixture-integration.mjs'
 import { lancerRecetteLocale } from './lancer-recette-locale.mjs'
@@ -101,4 +101,74 @@ test('un PDF historique partagé change sur ses trois pages, puis retrouve sa ve
   maintenant = endAt
   assert.equal((await fetch(origine+'/docs/CouponInscription.pdf')).status,404)
   assert.equal((await fetch(origine+'/docs/DossierInscription.pdf')).status,200)
+})
+
+test('le titre seul se publie sur tous les emplacements historiques avec le même fichier', async t => {
+  const { hote, origine, releverCatalogue } = await lancerRecetteLocale({
+    modeCatalogue:'v3', cataloguePublic:true, pdfHistoriques:true, titresMetier:true
+  })
+  t.after(() => hote.close())
+  const connexion = await fetch(origine + '/api/auth/sign-in/username', {
+    method:'POST', headers:{ origin:origine, 'content-type':'application/json' },
+    body:JSON.stringify({ username:'test_compte', password })
+  })
+  assert.equal(connexion.status, 200)
+  const cookie = connexion.headers.getSetCookie().map(entree => entree.split(';', 1)[0]).join('; ')
+  const appeler = (chemin, method = 'GET', objet) => fetch(origine + chemin, {
+    method, headers:{ origin:origine, cookie, ...objet && { 'content-type':'application/json', 'idempotency-key':randomUUID() } },
+    body:objet && JSON.stringify(objet)
+  })
+  const lirePublications = async () => {
+    const reponse = await fetch(origine + '/api/documents?categorie=administratif')
+    assert.equal(reponse.status, 200)
+    assert.equal(reponse.headers.get('cache-control'), 'no-store')
+    return reponse.json()
+  }
+  const initiales = await lirePublications()
+  const liste = await (await appeler('/api/admin/documents')).json()
+  const avant = releverCatalogue()
+  for (const [slot, titre, attendu] of [
+    ['coupon-inscription', 'Inscriptions de Noël', 1],
+    ['reglement-centre', 'Règlement commun 2027', 2],
+    ['dossier-inscription', 'Dossier commun 2027', 3]
+  ]) {
+    const document = liste.find(doc => doc.slot === slot)
+    const endpoint = '/api/admin/documents/' + document.id
+    const emplacements = pagesAdministratives.flatMap(page => page.liens.filter(lien => lien.slot === slot)
+      .map(lien => ({ href:'/docs/' + lien.fichier, label:lien.label })))
+    assert.equal(emplacements.length, attendu)
+    const href = emplacements[0].href
+    assert.deepEqual(liensAdministratifsPublies(emplacements, initiales), emplacements)
+    const brouillon = await appeler(endpoint, 'PATCH', { title:titre, version:document.version })
+    assert.equal(brouillon.status, 200)
+    const preparation = await (await appeler(endpoint)).json()
+    assert.equal(preparation.title, titre)
+    assert.equal(preparation.titrePublie, document.titrePublie)
+    assert.equal(preparation.nomOriginalPublie, null)
+    assert.equal((await lirePublications()).find(publication => publication.alias === href).title, document.titrePublie)
+
+    const publication = await appeler('/api/admin/documents/actions', 'POST',
+      { action:'publier', documentId:document.id, version:preparation.version })
+    assert.equal(publication.status, 200)
+    const publie = await (await appeler(endpoint)).json()
+    assert.equal(publie.titrePublie, titre)
+    assert.equal(publie.brouillonDistinct, false)
+    assert.equal(publie.programme, false)
+    const projections = await lirePublications()
+    assert.deepEqual(liensAdministratifsPublies(emplacements, projections),
+      emplacements.map(lien => ({ ...lien, label:titre })))
+    assert.equal(releverCatalogue().documents[document.id].current.fileId, avant.documents[document.id].current.fileId)
+  }
+  assert.deepEqual(releverCatalogue().files, avant.files)
+  assert.equal((await appeler('/api/admin/notifications')).status, 200)
+  assert(!(releverCatalogue().notificationsMetier?.evenements ?? []).some(evenement =>
+    ['publication','programmation'].includes(evenement.type)))
+  const retirer = liste.find(doc => doc.slot === 'coupon-inscription')
+  const version = releverCatalogue().documents[retirer.id].version
+  assert.equal((await appeler('/api/admin/documents/actions', 'POST', {
+    action:'retirer', documentId:retirer.id, version, debutPublication:releverCatalogue().documents[retirer.id].current.startAt
+  })).status, 200)
+  const lienRetire = [{ href:'/docs/CouponInscription.pdf', label:'Ancien libellé' }]
+  assert.deepEqual(liensAdministratifsPublies(lienRetire, await lirePublications()), [])
+  assert.deepEqual(liensAdministratifsPublies(lienRetire, null), lienRetire)
 })

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
+import { ActionPrincipale } from '@partials/Buttons';
 import Collapse from 'bootstrap/js/dist/collapse';
 import logo from '@/assets/logo.png';
 import './header.css';
@@ -19,7 +20,7 @@ const Header = () => {
 
   // Fermeture auto du menu burger
   useEffect(() => {
-    const navLinks = document.querySelectorAll(".nav-link");
+    const navLinks = document.querySelectorAll(".navbar-nav a[href]");
     const menuToggle = document.getElementById("navbarSupportedContent");
 
     const handler = () => {
@@ -77,6 +78,9 @@ const Header = () => {
             </li>
             <li className="nav-item">
               <NavLink className="nav-link" to="/Contact">Contact</NavLink>
+            </li>
+            <li className="nav-item">
+              <ActionPrincipale to="/administration">Connexion</ActionPrincipale>
             </li>
           </ul>
         </div>

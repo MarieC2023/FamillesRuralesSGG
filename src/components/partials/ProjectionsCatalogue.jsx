@@ -40,13 +40,13 @@ export function VisuelsPublications({ publications, titre, modeAdministration })
   })
 }
 
-export default function ProjectionsCatalogue({ emplacement, categorie, titre, enfantsHistoriques, presentation = 'documents', inclureRubriques = true }) {
+export default function ProjectionsCatalogue({ emplacement, categorie, titre, enfantsHistoriques, presentation = 'documents', inclureRubriques = true, publicationsFournies }) {
   const [donnees, setDonnees] = useState(null)
   const [indisponible, setIndisponible] = useState(false)
   const active = Boolean(document.querySelector('meta[name="catalogue-public"][content="actif"]'))
 
   useEffect(() => {
-    if (!active) return
+    if (!active || publicationsFournies !== undefined) return
     const controleur = new AbortController()
     async function lire(parametre) {
       const reponse = await fetch('/api/documents?' + parametre, {
@@ -65,13 +65,15 @@ export default function ProjectionsCatalogue({ emplacement, categorie, titre, en
       if (!controleur.signal.aborted) setIndisponible(true)
     })
     return () => controleur.abort()
-  }, [active, emplacement, categorie])
+  }, [active, emplacement, categorie, publicationsFournies])
 
-  if (!active || !donnees || indisponible) return enfantsHistoriques ?? null
-  // Les liens historiques restent affichés dans les blocs d’inscription du site.
+  const catalogue = publicationsFournies === undefined ? donnees :
+    publicationsFournies && { publications: publicationsFournies, rubriques: [] }
+  if (!active || !catalogue || indisponible) return enfantsHistoriques ?? null
+  // Les alias gardent leur place dans les cartes historiques.
   const conserverNouveaux = documents => documents.filter(document => !document.alias)
-  const publications = conserverNouveaux(donnees.publications)
-  const rubriques = (inclureRubriques ? donnees.rubriques : []).map(rubrique => ({ ...rubrique,
+  const publications = conserverNouveaux(catalogue.publications)
+  const rubriques = (inclureRubriques ? catalogue.rubriques : []).map(rubrique => ({ ...rubrique,
     publications: conserverNouveaux(rubrique.publications) })).filter(rubrique => rubrique.publications.length)
   if (!publications.length && !rubriques.length) return null
   if (presentation === 'liens') return publications.length > 0 && <ul aria-label={titre}>

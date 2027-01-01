@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { collecterAlertesDocumentaires, lireAlertesDocumentaires, marquerAlertesLues } from '../../server/documents/alertes.js'
+import { evenementsAlertes, collecterAlertesDocumentaires, lireAlertesDocumentaires, marquerAlertesLues } from '../../server/documents/alertes.js'
 import { acteur, documentaire, id, portMemoire } from './fixtures.mjs'
+import { normaliserPublication } from '../../server/documents/regles.js'
 
 test('les alertes planifiées persistent sans session et les lectures restent propres au compte', async () => {
   const catalogue = documentaire()
@@ -89,4 +90,27 @@ test('une collecte incertaine confirme une ecriture observable sans rejouer la m
   assert.equal(await collecterAlertesDocumentaires(stockage,date),0)
   assert.equal(stockage.lireEtat().notificationsMetier.evenements.length,1)
   assert.equal(stockage.traces.filter(trace=>trace === 'ecriture-conditionnelle').length,2)
+})
+
+test('une publication immédiate ne devient pas une notification de programmation', () => {
+  const catalogue = documentaire()
+  const documentId = id(1)
+  const doc = catalogue.documents[documentId]
+  const ancien = '2026-12-10T12:00:00Z'
+  const debut = '2026-12-11T12:00:00Z'
+  const immediat = '2026-12-12T12:00:00Z'
+  doc.next = { ...doc.current, startAt: debut }
+  const action = (at, numero) => ({ id:id(numero), documentId, action:'publier', at })
+  catalogue.documentEvents.push(action(ancien, 222))
+  const publications = date => evenementsAlertes(catalogue, date).filter(evenement =>
+    evenement.type === 'publication' && evenement.documentId === documentId)
+
+  assert.deepEqual(publications(ancien), [])
+  assert.equal(publications(debut).length, 1)
+  catalogue.documents[documentId] = normaliserPublication(doc, debut)
+  assert.equal(publications(debut).length, 1)
+
+  catalogue.documents[documentId].current.startAt = immediat
+  catalogue.documentEvents.push(action(immediat, 223))
+  assert.deepEqual(publications(immediat), [])
 })

@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { fichierAdministratifHistorique } from '../../../shared/emplacements-administratifs.js'
 
 const formats = {
   'application/pdf': 'PDF', 'image/webp': 'WebP', 'image/jpeg': 'JPEG', 'image/png': 'PNG',
@@ -11,6 +12,7 @@ export function ImportFichier({ document, depot, historique, preparation, pret, 
   const champ = useRef(null)
   const { publie, avecFichier, brouillonDistinct, nomOriginal, nomOriginalPublie } = document
   const fichierEnLigne = publie || historique
+  const fichierAlias = fichierAdministratifHistorique(document.slot)
   const preparationDistincte = avecFichier && (document.programme ? document.brouillonDiffereDuProgramme :
     !publie || brouillonDistinct || nomOriginal !== nomOriginalPublie)
   const etat = preparation ? 'Préparation du fichier en cours.' : ({
@@ -22,7 +24,7 @@ export function ImportFichier({ document, depot, historique, preparation, pret, 
 
   return <div className="mb-3 text-break">
     {(fichierEnLigne || document.programme) && <p className="mb-2"><strong>Fichier actuellement publié</strong><br />
-      {fichierEnLigne ? nomOriginalPublie ?? 'Nom original indisponible' : 'Aucun fichier en ligne'}</p>}
+      {fichierEnLigne ? nomOriginalPublie ?? (fichierAlias ? 'Lien historique : ' + fichierAlias : 'Nom original indisponible') : 'Aucun fichier en ligne'}</p>}
     {document.programme && <p className="mb-2"><strong>Prochain fichier</strong><br />
       {document.nomOriginalProgramme ?? 'Nom original indisponible'}</p>}
     {depot ? <p className="mb-2"><strong>{fichierEnLigne || avecFichier ? 'Nouveau fichier sélectionné' : 'Fichier sélectionné'}</strong><br />

@@ -1,14 +1,16 @@
-# Guide prévu pour l’association
+# Guide de l’association
 
-Les parcours décrits ont été validés en recette locale. L’ouverture du backend public reste soumise à la qualification distante et à la décision de mise en service. Les droits effectifs sont ceux attribués à chaque compte et vérifiés côté serveur. Voir le [référentiel Administration](REFERENTIEL-ADMINISTRATION.md).
+Les droits effectifs sont ceux attribués à chaque compte et vérifiés côté serveur. Voir le [référentiel Administration](REFERENTIEL-ADMINISTRATION.md).
 
 ## Se connecter et récupérer son accès
 
-Ouvrir **Connexion** à côté de **Contact**, puis saisir son identifiant et son mot de passe. Après connexion, **Administration** mène à l’espace correspondant au rôle. Utiliser **Mon compte** pour changer de mot de passe ou se déconnecter. Le compte technique ADMIN+ utilise aussi un code de vérification à six chiffres.
+Ouvrir **Connexion** après **Contact** ou accéder directement à [l’administration](https://familles-rurales-sgg.vercel.app/administration). Sur mobile, ouvrir d’abord le menu. Saisir son identifiant et son mot de passe. Utiliser **Mon compte** pour changer de mot de passe ou se déconnecter. Le compte Admin+ utilise aussi la vérification à deux facteurs.
 
 Pour un accès perdu, ouvrir **Accès perdu ?**. La restauration scolaire contacte la direction, et la direction contacte la responsable technique. Un code temporaire permet de choisir un nouveau mot de passe. Le code est prévu pour 30 minutes. Ne jamais communiquer son mot de passe. La responsable technique dispose d’une procédure séparée.
 
 ## Préparer puis publier un document
+
+Pour modifier seulement le titre d’un document en ligne, éditer **Titre** puis choisir **Publier les modifications**. Le PDF existant reste attaché et les pages concernées utilisent le nouveau titre à leur prochain chargement. **Enregistrer en brouillon** garde le titre de travail dans l’administration.
 
 1. Ouvrir la bonne rubrique, par exemple **Menus**, **Allergènes** ou **Fermetures**. La direction peut aussi gérer les documents des loisirs et les documents administratifs.
 2. Ajouter un titre et les pièces nécessaires. Vérifier les poids, les miniatures et les informations d’accessibilité demandées. Pour déplacer une page ou une pièce, utiliser **Monter** ou **Descendre**. Conserver une copie des originaux auprès de l’association.

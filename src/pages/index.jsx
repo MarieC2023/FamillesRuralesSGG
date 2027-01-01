@@ -5,12 +5,15 @@ import BlocImageTexte from '@partials/BlocImageTexte';
 import Buttons from '@partials/Buttons';
 import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
 import CardDocument from "@partials/CardDocument";
+import { usePublicationsAdministratives } from '@partials/usePublicationsAdministratives';
+import { liensAdministratifsPublies } from '../../shared/emplacements-administratifs.js';
 
 import entreePeri from '@/assets/entreePeri.webp';
 
 import './index.css';
 
 const Index = () => {
+    const publicationsAdministratives = usePublicationsAdministratives();
     return (
         <div className="wrapper homepage">
                 <title>Accueil - Familles Rurales Saint-Georges-des-Gardes</title>
@@ -61,24 +64,24 @@ const Index = () => {
                         emoji="🧒"
                         titre="Accueil de Loisirs / Périscolaire"
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
-                        fichiers={[
+                        fichiers={liensAdministratifsPublies([
                             { href: "/docs/DossierInscription.pdf", label: "Dossier d’inscription" },
                             { href: "/docs/FicheSanitaire.pdf", label: "Fiche sanitaire" }
-                        ]}
+                        ], publicationsAdministratives)}
                     />
 
                     <CardDocument
                         emoji="🍽️"
                         titre="Restaurant scolaire"
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
-                        fichiers={[
+                        fichiers={liensAdministratifsPublies([
                             { href: "/docs/BulletinInscriptionCantine.pdf", label: "Bulletin d’inscription cantine" },
                             { href: "/docs/ReglementInterieur.pdf", label: "Règlement intérieur" }
-                        ]}
+                        ], publicationsAdministratives)}
                     />
                 </div>
                 <ProjectionsCatalogue emplacement="documents-administratifs" titre="Autres documents administratifs" presentation="liens" />
-                <ProjectionsCatalogue categorie="administratif" titre="Documents complémentaires" presentation="liens" />
+                <ProjectionsCatalogue publicationsFournies={publicationsAdministratives} titre="Documents complémentaires" presentation="liens" />
             </section>
 
             <div className="text-center">

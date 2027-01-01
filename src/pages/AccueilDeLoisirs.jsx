@@ -8,6 +8,8 @@ import BlocImageTexte from '@partials/BlocImageTexte';
 import VisuelCatalogue from '@partials/VisuelCatalogue';
 import ProjectionsCatalogue, { VisuelsPublications } from '@partials/ProjectionsCatalogue';
 import CardDocument from "@partials/CardDocument"; 
+import { usePublicationsAdministratives } from '@partials/usePublicationsAdministratives';
+import { liensAdministratifsPublies } from '../../shared/emplacements-administratifs.js';
 
 import entreePeri from '@/assets/entreePeri.webp';
 import intPeri from '@/assets/peri1.webp';
@@ -35,6 +37,7 @@ const titresProjections = {
 const ordreHistorique = [...Object.keys(planningsHistoriques), ...Object.keys(titresProjections)];
 
 const Centre = () => {
+    const publicationsAdministratives = usePublicationsAdministratives();
     const [configuration, setConfiguration] = useState(null);
     useEffect(() => {
         if (!document.querySelector('meta[name="catalogue-public"][content="actif"]')) return;
@@ -154,7 +157,7 @@ const Centre = () => {
                         titre="Accueil de Loisirs"
                         complement={<ProjectionsCatalogue categorie="loisirs.inscriptions" presentation="inscriptions" />}
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
-                        fichiers={[
+                        fichiers={liensAdministratifsPublies([
                              {
                                 href: "/docs/CouponInscription.pdf",
                                 label: "👉 Coupon d'inscription pour les Vacances de la Toussaint 📝",
@@ -171,7 +174,7 @@ const Centre = () => {
                                 href: "/docs/ReglementInterieurCentre.pdf",
                                 label: "Règlement intérieur de l'accueil de loisirs",
                             },
-                        ]}
+                        ], publicationsAdministratives)}
                     />
                 </div>
             </section>

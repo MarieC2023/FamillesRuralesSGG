@@ -6,6 +6,8 @@ import './resto.css';
 import Buttons from '@partials/Buttons';
 import BlocImageTexte from '@partials/BlocImageTexte';
 import CardDocument from "@partials/CardDocument";
+import { usePublicationsAdministratives } from '@partials/usePublicationsAdministratives';
+import { liensAdministratifsPublies } from '../../shared/emplacements-administratifs.js';
 import VisuelCatalogue from '@partials/VisuelCatalogue';
 import ProjectionsCatalogue from '@partials/ProjectionsCatalogue';
 
@@ -16,6 +18,7 @@ import allergenes from '@/assets/menu/allergenes.webp';
 //import allergenes2 from '@/assets/menu/allergenes2.webp';
 
 const RestaurantScolaire = () => {
+    const publicationsAdministratives = usePublicationsAdministratives();
     return (
         <div className="wrapper resto-page">
                 <title>Restauration scolaire - Familles Rurales Saint-Georges-des-Gardes</title>
@@ -90,7 +93,7 @@ const RestaurantScolaire = () => {
                         emoji="🍽️"
                         titre="Restaurant scolaire"
                         description="Téléchargez les documents nécessaires à l’inscription&nbsp;:"
-                        fichiers={[
+                        fichiers={liensAdministratifsPublies([
                             {
                                 href: "/docs/FormulaireAdhesionFamillesRurales.pdf",
                                 label: "Formulaire d'adhésion à l'association Familles Rurales",
@@ -111,7 +114,7 @@ const RestaurantScolaire = () => {
                                 href: "/docs/DroitALimage.pdf",
                                 label: "Droit à l'image",
                             },
-                        ]}
+                        ], publicationsAdministratives)}
                     />
 
                     <img

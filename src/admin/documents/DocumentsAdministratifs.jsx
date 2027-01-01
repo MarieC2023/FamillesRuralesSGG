@@ -1,5 +1,5 @@
 import Icone from '@/components/partials/Icone'
-import { pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
+import { libelleLienAdministratif, pagesAdministratives } from '../../../shared/emplacements-administratifs.js'
 
 export default function DocumentsAdministratifs({ documents, ouvrir }) {
   const parEmplacement = new Map(documents.filter(document => document.slot && !document.trashedAt).map(doc => [doc.slot, doc]))
@@ -12,7 +12,7 @@ export default function DocumentsAdministratifs({ documents, ouvrir }) {
         return <li key={lien.slot}>
           <button type="button" className="gestion-ligne" disabled={!document} onClick={() => ouvrir(document)}>
             <Icone nom="fichier" />
-            <span><strong>{document?.titrePublie ?? lien.label}</strong><small>{document ?
+            <span><strong>{libelleLienAdministratif(lien, document?.titrePublie)}</strong><small>{document ?
               partage ? 'Document partagé' : 'Document propre à cette page' : 'Document indisponible'}</small></span>
             <Icone nom="fleche" taille={16} />
           </button>

@@ -27,7 +27,8 @@ export function evenementsAlertes(catalogue, maintenant) {
     if (!publication || exigerInstant(publication.startAt) > borne) continue
     const start = exigerInstant(publication.startAt)
     const publiee = catalogue.documentEvents.findLast(ev => ev.documentId === id && ev.action === 'publier' && exigerInstant(ev.at) <= start)
-    if (doc.next === publication || publiee) {
+    // Pour une publication immédiate, le journal et le début ont le même instant.
+    if (doc.next === publication || (publiee && exigerInstant(publiee.at) < start)) {
       ajouter(candidats,'publication',doc.category,id,publication.startAt,publication.startAt, publication.title)
     }
     if (publication.endAt) {

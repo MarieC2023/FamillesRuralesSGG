@@ -1,5 +1,16 @@
 # ROADMAP — Familles Rurales Saint-Georges-des-Gardes
 
+## 1er janvier 2027 — Lot correctif titres et accès Connexion
+
+La clôture fonctionnelle reste suspendue. La production demeure au SHA `47ef75bcb07560cc75839dbc0232e24050f14593`, déploiement `dpl_35zsksZz6SVpyMfrU9etZQzRZQAX`. Lecture publique du catalogue par l’API : le coupon publié portait déjà le titre des vacances de Noël. En-têtes HTTP `no-store` et `X-Vercel-Cache: MISS`. Le site et les emplacements de la modale utilisaient les libellés historiques fixes. Les notifications assimilaient une publication immédiate à une publication programmée arrivée à échéance. L’amorçage ne renseignait pas le nom source des fichiers repris.
+
+Le correctif local utilise le titre publié sur les emplacements historiques, y compris les documents partagés. Il conserve les libellés spécifiques à chaque page tant que le titre officiel initial est inchangé, maintient la séparation brouillon/publication et indique le nom du lien historique lorsque le nom source manque. La notification de programmation accomplie s’appuie sur la programmation effective. L’accès Connexion après Contact ouvre directement `/administration`. Ce menu est une exception de parité autorisée.
+
+Worktree `D:/Marie/FamillesRurales-hotfix-titres-20270101`, branche `hotfix/titres-documents-publics-20270101` basée sur l’arbre de production. Huit tests Node ciblés, deux parcours navigateur, build Vite et ESLint ciblé réussis. Chrome couvre notamment 320, 390 et 992 px. Firefox couvre le menu de bureau. Les tests de titre seul préservent les objets de la fixture et distinguent programmation et publication immédiate. Aucun accès d’administration de production utilisé pendant le diagnostic.
+
+Prochaine étape après autorisation explicite : figer le correctif, préparer un seul déploiement avec vérification du catalogue réel sans rejouer l’amorçage, attester la nouvelle génération avant de lui attribuer le registre d’écriture et vérifier le titre existant, les liens historiques et Connexion en lecture. La configuration, les migrations et les données de production sont conservées. Direction, export chiffré des données en service, restauration de contrôle et copie MARIE restent à clôturer.
+
+
 Dernière mise à jour : 21/12/2026
 
 La recette fonctionnelle locale est entièrement validée, y compris le dernier ajustement Équipe salariée. Le candidat de référence est `FamillesRurales-equipe-ergonomie-isolee` sur `http://127.0.0.1:4188/`. La consolidation de livraison est isolée sur `feature/livraison-locale` avec le socle fonctionnel `95503ca`. La clôture hors réseau ajoute la politique des alertes sur PostgreSQL jetable, la fixture GnuPG pour un second ordinateur, une analyse des documents historiques, la reproductibilité du build public sous Windows et le nettoyage ciblé des nouveaux profils de test. L’étape suivante est l’attestation de Vercel Preview, Neon et Blob. Voir [le rapport de clôture](RAPPORT-CLOTURE-HORS-RESEAU.md). La restauration sur un second poste, les qualifications distantes, la décision de production et le nettoyage restent ouverts. Voir [le rapport de suite locale](RAPPORT-SUITE-LOCALE.md). Voir [le rapport directeur](FINALISATION.md), [le plan opérateur](PLAN-QUALIFICATION-DISTANTE-OPERATEUR.md) et [l’index documentaire](INDEX-DOCUMENTATION.md).

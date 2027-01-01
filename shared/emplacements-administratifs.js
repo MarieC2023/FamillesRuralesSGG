@@ -105,3 +105,32 @@ export const pagesAdministratives = [
     ]
   }
 ]
+
+const liensHistoriques = new Map()
+for (const { liens } of pagesAdministratives) {
+  for (const lien of liens) {
+    if (!liensHistoriques.has(lien.slot)) liensHistoriques.set(lien.slot, lien)
+  }
+}
+
+export function fichierAdministratifHistorique(slot) {
+  return liensHistoriques.get(slot)?.fichier
+}
+
+export function libelleLienAdministratif(lien, titrePublie) {
+  const titreInitial = liensHistoriques.get(lien.slot)?.label
+  return !titrePublie || titrePublie === titreInitial ? lien.label : titrePublie
+}
+
+const parAlias = new Map(Array.from(liensHistoriques.values(), lien => ['/docs/' + lien.fichier, lien.slot]))
+
+export function liensAdministratifsPublies(liens, publications) {
+  if (!publications) return liens
+  const titres = new Map(publications.map(publication => [publication.alias, publication.title]))
+  return liens.flatMap(lien => {
+    const slot = parAlias.get(lien.href)
+    if (!slot) return [lien]
+    if (!titres.has(lien.href)) return []
+    return [{ ...lien, label: libelleLienAdministratif({ ...lien, slot }, titres.get(lien.href)) }]
+  })
+}
